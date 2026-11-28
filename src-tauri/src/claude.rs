@@ -291,9 +291,42 @@ pub fn merge_claude_settings(
         for name in TIER_MODEL_ENV {
             env.insert(name.to_string(), Value::String(model_str.to_string()));
         }
+        apply_window_env(&mut env, model_str);
     }
     root.insert("env".to_string(), Value::Object(env));
     Ok(Value::Object(root))
+}
+
+/// Claude Code 认不出非 Claude 模型的上下文窗口，会按自己的默认值估算，
+/// 自动压缩和上下文占比都会偏。这两个变量告诉它模型的真实窗口和输出上限
+/// （见 code.claude.com/docs/en/model-config「Correct the window for a gateway
+/// or custom model ID」）。Claude 模型由 Claude Code 自己识别，不写。
+pub const WINDOW_ENV: [&str; 2] = [
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+];
+
+fn apply_window_env(env: &mut serde_json::Map<String, Value>, model: &str) {
+    let limits = crate::model_limits::limits_for(model);
+    let [context_var, output_var] = WINDOW_ENV;
+    if limits.is_claude {
+        env.remove(context_var);
+        env.remove(output_var);
+        return;
+    }
+    env.insert(
+        context_var.to_string(),
+        Value::String(limits.context.to_string()),
+    );
+    // 认不出的模型不设输出上限，沿用 Claude Code 自己的默认值
+    match limits.known.then_some(limits.max_output) {
+        Some(output) => {
+            env.insert(output_var.to_string(), Value::String(output.to_string()));
+        }
+        None => {
+            env.remove(output_var);
+        }
+    }
 }
 
 /// Claude Code 三档默认模型变量，AI Helper 配置时都写成同一个模型。
@@ -560,6 +593,31 @@ mod tests {
         assert_eq!(json["model"], "claude-test");
         for name in TIER_MODEL_ENV {
             assert_eq!(json["env"][name], "claude-test");
+        }
+    }
+
+    #[test]
+    fn non_claude_models_tell_claude_code_their_window() {
+        let json = prepare_claude_json("https://api.example.com", "sk-test", Some("kimi-k3.1-pro"));
+        assert_eq!(json["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "1048576");
+        assert_eq!(json["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "65536");
+
+        // An unknown model gets the conservative window and keeps Claude Code's output default.
+        let json = prepare_claude_json("https://api.example.com", "sk-test", Some("mystery-1"));
+        assert_eq!(json["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "128000");
+        assert!(json["env"].get("CLAUDE_CODE_MAX_OUTPUT_TOKENS").is_none());
+
+        // Switching to a Claude model drops the values written for the previous one.
+        let previous = prepare_claude_json("https://api.example.com", "sk-test", Some("glm-5.3"));
+        let json = merge_claude_settings(
+            previous,
+            "https://api.example.com",
+            "sk-test",
+            Some("claude-sonnet-5-5"),
+        )
+        .unwrap();
+        for name in WINDOW_ENV {
+            assert!(json["env"].get(name).is_none(), "{name}");
         }
     }
 

@@ -474,6 +474,11 @@ fn managed_models_declare_image_input() {
     for model in fresh.get("models").and_then(Yaml::as_sequence).unwrap() {
         assert_eq!(modalities(model), Some(vec!["text".into(), "image".into()]));
     }
+    let fresh_list = fresh.get("models").and_then(Yaml::as_sequence).unwrap();
+    assert_eq!(
+        fresh_list[0].get("contextWindow").and_then(Yaml::as_u64),
+        Some(1_000_000)
+    );
 
     // Entries written before keep their fields and gain the declaration; an
     // explicit user value wins.
@@ -483,6 +488,11 @@ fn managed_models_declare_image_input() {
     .unwrap();
     let merged = route_value(DshRouteKind::Domestic, &base, &models, Some(&previous));
     let list = merged.get("models").and_then(Yaml::as_sequence).unwrap();
+    // The user's window is kept; a missing one is filled from the model's specs.
+    assert_eq!(
+        list[1].get("contextWindow").and_then(Yaml::as_u64),
+        Some(1_000_000)
+    );
     assert_eq!(
         list[0].get("contextWindow").and_then(Yaml::as_u64),
         Some(1_000_000)

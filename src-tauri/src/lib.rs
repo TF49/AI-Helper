@@ -17,6 +17,7 @@ mod image_fetch;
 mod installer_download;
 mod instance_auth;
 mod model_fetch;
+mod model_limits;
 mod network;
 mod paid_request;
 mod process_manager;

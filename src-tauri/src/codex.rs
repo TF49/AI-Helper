@@ -404,6 +404,9 @@ fn clean_query_parameters(
     Ok(())
 }
 
+/// Top-level key with the selected model's context window; managed like `model`.
+pub const CONTEXT_WINDOW_KEY: &str = "model_context_window";
+
 /// Only this helper's `custom` provider is managed. Keep every other provider,
 /// profile, sandbox setting, and unrelated header intact.
 pub fn merge_codex_managed_fields(
@@ -414,6 +417,10 @@ pub fn merge_codex_managed_fields(
     align_active_managed_profile(doc, model)?;
     if let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) {
         doc["model"] = toml_edit::value(model);
+        // Codex only knows the windows of OpenAI's own models; for anything
+        // else it cannot tell when to compact or how full the context is.
+        let limits = crate::model_limits::limits_for(model);
+        doc[CONTEXT_WINDOW_KEY] = toml_edit::value(i64::from(limits.context));
     }
     doc["model_provider"] = toml_edit::value(MANAGED_PROVIDER);
     if doc.get("model_providers").is_none() {
@@ -1567,6 +1574,14 @@ base_url = "https://api.openai.com/v1"
         let text = String::from_utf8(cleaned).unwrap();
         assert!(!text.contains("sk-inline"));
         assert!(!text.contains("model_provider"));
+    }
+
+    #[test]
+    fn saving_a_model_writes_its_context_window() {
+        let doc = prepare_codex_doc("https://bob-api.com/v1", Some("kimi-k3.1-pro")).unwrap();
+        assert_eq!(doc[CONTEXT_WINDOW_KEY].as_integer(), Some(1_048_576));
+        let doc = prepare_codex_doc("https://bob-api.com/v1", Some("gpt-6-sol")).unwrap();
+        assert_eq!(doc[CONTEXT_WINDOW_KEY].as_integer(), Some(922_000));
     }
 
     #[test]

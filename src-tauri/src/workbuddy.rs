@@ -1347,8 +1347,8 @@ fn set_workbuddy_config_inner(
 /// 读写时原样保留；我们靠它区分"自己写的"和"用户自己配的"同名模型。
 pub const OWNER_FIELD: &str = "aiHelperManaged";
 
-/// 按模型名推断的能力参数。模型列表接口不返回能力信息，所以按名字保守判断：
-/// 认不出的模型不开图片、输出上限取较小值，宁可少用功能也不让请求报错。
+/// 写进 WorkBuddy 的能力参数，来自共用的 [`crate::model_limits`]：
+/// 网关给出的上限优先，其次按模型名查官方规格，认不出时取保守值。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelProfile {
     pub supports_images: bool,
@@ -1360,76 +1360,13 @@ pub struct ModelProfile {
 }
 
 pub fn model_profile(id: &str) -> ModelProfile {
-    let lower = id.trim().to_ascii_lowercase();
-    let has = |markers: &[&str]| markers.iter().any(|marker| lower.contains(marker));
-    let family = lower.rsplit('/').next().unwrap_or(&lower).to_string();
-    let starts = |prefixes: &[&str]| prefixes.iter().any(|prefix| family.starts_with(prefix));
-
-    let only_reasoning = has(&["reasoner", "-r1", "qwq"]) || starts(&["o1", "o3", "o4"]);
-    let supports_reasoning = only_reasoning
-        || has(&[
-            "thinking",
-            "glm-4.5",
-            "glm-4.6",
-            "glm-4.7",
-            "glm-5",
-            "qwen3",
-            "kimi-k2",
-            "deepseek-v3.1",
-            "deepseek-v3.2",
-            "deepseek-v4",
-            "gpt-5",
-            "claude",
-            "gemini-2.5",
-            "gemini-3",
-            "minimax-m",
-            "doubao-seed",
-            "grok-4",
-        ]);
-    let glm_vision =
-        family.starts_with("glm") && (family.ends_with('v') || has(&["v-", "4v", "5v"]));
-    let supports_images = glm_vision
-        || has(&[
-            "-vl",
-            "vl-",
-            "vision",
-            "omni",
-            "gpt-4o",
-            "gpt-4.1",
-            "gpt-5",
-            "claude",
-            "gemini",
-            "kimi-k2.5",
-            "doubao-seed",
-            "qwen3.5",
-            "grok-4",
-        ]);
-
-    let (max_input_tokens, max_output_tokens) = if has(&["claude"]) {
-        (200_000, 32_000)
-    } else if has(&["gemini"]) {
-        (1_000_000, 32_768)
-    } else if has(&["gpt-5"]) {
-        (272_000, 32_768)
-    } else if has(&["gpt-4.1"]) {
-        (1_000_000, 32_768)
-    } else if has(&["deepseek"]) {
-        // DeepSeek 非思考模型的输出上限是 8K，超过会直接报参数错误
-        (128_000, if only_reasoning { 32_768 } else { 8_192 })
-    } else if has(&["glm-4.5", "glm-4.6", "glm-4.7", "glm-5"]) {
-        (200_000, 32_768)
-    } else if has(&["qwen3", "kimi-k2", "minimax-m"]) {
-        (256_000, 32_768)
-    } else {
-        (128_000, 8_192)
-    };
-
+    let limits = crate::model_limits::limits_for(id);
     ModelProfile {
-        supports_images,
-        supports_reasoning,
-        only_reasoning,
-        max_input_tokens,
-        max_output_tokens,
+        supports_images: limits.supports_images,
+        supports_reasoning: limits.supports_reasoning,
+        only_reasoning: limits.only_reasoning,
+        max_input_tokens: limits.context,
+        max_output_tokens: limits.max_output,
     }
 }
 

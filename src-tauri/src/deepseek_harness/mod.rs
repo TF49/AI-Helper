@@ -464,6 +464,15 @@ fn route_value(
                         Yaml::Sequence(kind.input_modalities().iter().map(|m| ystr(m)).collect()),
                     );
                 }
+                // Without `contextWindow` DSH falls back to its own default and
+                // compacts too early or too late; a user value is kept.
+                if !map.contains_key("contextWindow") {
+                    let limits = crate::model_limits::limits_for(id);
+                    map.insert(
+                        ystr("contextWindow"),
+                        Yaml::Number(u64::from(limits.context).into()),
+                    );
+                }
             }
             model
         })

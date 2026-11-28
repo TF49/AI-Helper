@@ -27,7 +27,16 @@ pub struct FetchedModel {
 
 #[derive(Deserialize)]
 struct ModelsResponse {
-    data: Option<Vec<FetchedModel>>,
+    data: Option<Vec<serde_json::Value>>,
+}
+
+/// 列表里的每一项：取 id / owned_by，顺便记下网关给出的上下文和输出上限
+/// （OpenRouter、LiteLLM、vLLM 等会返回；new-api 不返回时按模型名推断）。
+fn listed_model(item: serde_json::Value) -> Result<FetchedModel, String> {
+    let model = FetchedModel::deserialize(&item)
+        .map_err(|error| format!("Failed to parse response: {error}"))?;
+    crate::model_limits::remember_listed(&model.id, &item);
+    Ok(model)
 }
 
 pub async fn fetch_models(base_url: &str, api_key: &str) -> Result<Vec<FetchedModel>, String> {
@@ -95,7 +104,12 @@ async fn fetch_models_with_client(
                 .json()
                 .await
                 .map_err(|error| format!("Failed to parse response: {error}"))?;
-            let mut models = payload.data.unwrap_or_default();
+            let mut models: Vec<FetchedModel> = payload
+                .data
+                .unwrap_or_default()
+                .into_iter()
+                .map(listed_model)
+                .collect::<Result<_, _>>()?;
             models.sort_by(|a, b| a.id.cmp(&b.id));
             return Ok(models);
         }

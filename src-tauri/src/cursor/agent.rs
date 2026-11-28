@@ -1897,7 +1897,15 @@ fn anthropic_messages_body(model: &str, messages: &[Value], tools: Option<Vec<Va
         || lower_model.contains("opus")
         || lower_model.contains("thinking");
 
-    let max_tokens = if is_thinking_model { 16384 } else { 8192 };
+    // 认得出的模型按官方输出上限放宽（最多 32K，避免中转渠道拒绝过大的 max_tokens）；
+    // 认不出的沿用原来的保守值。上游仍报 max_tokens 错误时下面会退回 8192 重试。
+    let fallback: u32 = if is_thinking_model { 16384 } else { 8192 };
+    let limits = crate::model_limits::limits_for(model);
+    let max_tokens = if limits.known {
+        limits.max_output.min(32_000).max(fallback)
+    } else {
+        fallback
+    };
     let mut body = json!({
         "model": model,
         "messages": merged,

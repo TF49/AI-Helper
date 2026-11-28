@@ -803,13 +803,15 @@ fn parse_snapshot_json(snapshot: Option<&[u8]>) -> Option<Value> {
         .ok()
 }
 
-const CLAUDE_MANAGED_ENV: [&str; 6] = [
+const CLAUDE_MANAGED_ENV: [&str; 8] = [
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_MODEL",
     crate::claude::TIER_MODEL_ENV[0],
     crate::claude::TIER_MODEL_ENV[1],
     crate::claude::TIER_MODEL_ENV[2],
+    crate::claude::WINDOW_ENV[0],
+    crate::claude::WINDOW_ENV[1],
 ];
 
 fn reconcile_claude(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec<u8>>, AppError> {
@@ -950,7 +952,7 @@ fn reconcile_codex(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec
 
     // Top-level selection, only while it points at the managed provider.
     if doc.get("model_provider").and_then(Item::as_str) == Some("custom") {
-        for key in ["model_provider", "model"] {
+        for key in ["model_provider", "model", crate::codex::CONTEXT_WINDOW_KEY] {
             set_toml_entry(doc.as_table_mut(), key, snapshot_value(&[key]));
         }
     }
@@ -2217,6 +2219,30 @@ mod tests {
             "{:?}",
             restore.warnings
         );
+    }
+
+    #[test]
+    fn reset_removes_the_context_settings_ai_helper_wrote() {
+        let current = br#"{"env":{"ANTHROPIC_MODEL":"kimi-k3","CLAUDE_CODE_MAX_CONTEXT_TOKENS":"1048576","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"65536"},"model":"kimi-k3","a":1}"#;
+        let cleaned = reconcile_claude(current, None).unwrap().unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&cleaned).unwrap(),
+            serde_json::json!({"a": 1})
+        );
+        // The user's own value from before AI Helper comes back.
+        let snapshot = br#"{"env":{"CLAUDE_CODE_MAX_CONTEXT_TOKENS":"300000"}}"#;
+        let cleaned = reconcile_claude(current, Some(snapshot)).unwrap().unwrap();
+        let value = serde_json::from_slice::<Value>(&cleaned).unwrap();
+        assert_eq!(value["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "300000");
+        assert!(value["env"].get("CLAUDE_CODE_MAX_OUTPUT_TOKENS").is_none());
+
+        let current = b"model = \"kimi-k3\"\nmodel_provider = \"custom\"\nmodel_context_window = 1048576\n[model_providers.custom]\nbase_url = \"https://bob-api.com/v1\"\n";
+        let cleaned = reconcile_codex(current, Some(b"model = \"gpt-user\"\n"))
+            .unwrap()
+            .unwrap();
+        let text = String::from_utf8(cleaned).unwrap();
+        assert!(!text.contains("model_context_window"), "{text}");
+        assert!(text.contains("gpt-user"));
     }
 
     #[test]

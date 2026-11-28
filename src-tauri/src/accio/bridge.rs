@@ -886,87 +886,9 @@ async fn custom_model_list() -> Json<Value> {
     ))
 }
 
-/// 根据模型名称返回对应的上下文窗口大小
+/// 根据模型名称返回对应的上下文窗口大小（与其他客户端共用 `model_limits`）
 fn get_model_context_window(model: &str) -> u64 {
-    let lower = model.to_lowercase();
-
-    // Claude 系列
-    if lower.contains("claude-3-7") || lower.contains("claude-3.7") {
-        return 200000;
-    }
-    if lower.contains("claude-3-5") || lower.contains("claude-3.5") {
-        return 200000;
-    }
-    if lower.contains("claude-3") {
-        return 200000;
-    }
-    if lower.contains("claude-2") {
-        return 100000;
-    }
-
-    // GPT 系列 - 更具体的型号优先（新型号在前）
-    // GPT-6 系列: gpt-6-sol, gpt-6.1-sol, gpt-6-luna 等，官方上下文窗口: 1,050,000 tokens
-    if lower.contains("gpt-6") {
-        return 1050000;
-    }
-    // GPT-5 系列: 官方上下文窗口: 400,000 tokens
-    if lower.contains("gpt-5") {
-        return 400000;
-    }
-    if lower.contains("gpt-4.1-mini") {
-        return 128000;
-    }
-    if lower.contains("gpt-4.1") {
-        // GPT-4.1 官方上下文窗口: 1,047,576 tokens
-        return 1047576;
-    }
-    if lower.contains("gpt-4.5") || lower.contains("gpt-4-turbo") || lower.contains("gpt-4o") {
-        return 128000;
-    }
-    if lower.contains("gpt-4") {
-        return 8192;
-    }
-    if lower.contains("gpt-3.5") || lower.contains("gpt-35") {
-        return 16385;
-    }
-
-    // o 系列
-    if lower.starts_with("o1") || lower.starts_with("o3") || lower.starts_with("o4") {
-        return 200000;
-    }
-
-    // DeepSeek 系列
-    if lower.contains("deepseek-chat") {
-        return 64000;
-    }
-    if lower.contains("deepseek-reasoner") || lower.contains("deepseek-r1") {
-        return 64000;
-    }
-    if lower.contains("deepseek-coder") {
-        return 16000;
-    }
-
-    // Qwen 系列 - 更具体的型号优先
-    if lower.contains("qwen-2.5-max") || lower.contains("qwen2.5-max") {
-        return 128000;
-    }
-    if lower.contains("qwen-max") || lower.contains("qwen-plus") {
-        return 32000;
-    }
-    if lower.contains("qwen-2.5") || lower.contains("qwen2.5") {
-        return 128000;
-    }
-
-    // Gemini 系列
-    if lower.contains("gemini-2") || lower.contains("gemini-1.5") {
-        return 1000000;
-    }
-    if lower.contains("gemini-1.0") || lower.contains("gemini-pro") {
-        return 32000;
-    }
-
-    // 默认值
-    128000
+    u64::from(crate::model_limits::limits_for(model).context)
 }
 
 /// POST /api/tool/rlab/call: 处理 Accio 内部的自动模型路由请求 (model_routing)
@@ -3051,29 +2973,15 @@ mod tests {
 
     #[test]
     fn test_get_model_context_window() {
-        // GPT-6 系列 - 1,050,000 tokens
-        assert_eq!(get_model_context_window("gpt-6.1-sol"), 1050000);
-        assert_eq!(get_model_context_window("gpt-6-sol"), 1050000);
-        assert_eq!(get_model_context_window("gpt-6-luna"), 1050000);
-        assert_eq!(get_model_context_window("gpt-6"), 1050000);
-
-        // GPT-5 系列 - 400,000 tokens
-        assert_eq!(get_model_context_window("gpt-5"), 400000);
-        assert_eq!(get_model_context_window("gpt-5.6-sol"), 400000);
-
-        // GPT-4 系列 - 测试更具体型号优先
-        assert_eq!(get_model_context_window("gpt-4.1"), 1047576); // 官方规格
-        assert_eq!(get_model_context_window("gpt-4.1-mini"), 128000);
-        assert_eq!(get_model_context_window("gpt-4"), 8192); // 不应该匹配 gpt-4.1
-
-        // Qwen 系列 - 测试更具体型号优先
-        assert_eq!(get_model_context_window("qwen-max"), 32000);
-        assert_eq!(get_model_context_window("qwen-2.5-max"), 128000); // 应该先匹配 qwen-2.5-max
-        assert_eq!(get_model_context_window("qwen-2.5"), 128000);
-
-        // Claude 系列
-        assert_eq!(get_model_context_window("claude-3-7-sonnet"), 200000);
-        assert_eq!(get_model_context_window("claude-3.7-sonnet"), 200000);
+        // 与 model_limits 共用一份规格；这里只抽查 Accio 常用的几个
+        assert_eq!(get_model_context_window("gpt-6.1-sol"), 922_000);
+        assert_eq!(get_model_context_window("gpt-5"), 400_000);
+        assert_eq!(get_model_context_window("gpt-4.1"), 1_047_576);
+        assert_eq!(get_model_context_window("gpt-4.1-mini"), 128_000);
+        assert_eq!(get_model_context_window("kimi-k3.1-pro"), 1_048_576);
+        assert_eq!(get_model_context_window("claude-3-7-sonnet"), 200_000);
+        assert_eq!(get_model_context_window("claude-sonnet-5-5"), 1_000_000);
+        assert_eq!(get_model_context_window("unknown-model"), 128_000);
     }
 
     #[test]
