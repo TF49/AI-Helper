@@ -87,6 +87,8 @@ let cachedAgentsConfigMap: Record<
 
 // 首屏主推的两款软件；其余收在「更多软件」里
 const PRIMARY_CARD_IDS = ["workbuddy-app", "accio-work"];
+/** 配置成功的结果在卡片上停留多久 */
+const DONE_PHASE_MS = 60_000;
 const MORE_EXPANDED_KEY = "ai_helper_more_apps_expanded";
 const LAST_CONFIGURED_KEY = "ai_helper_last_configured_card";
 
@@ -1312,7 +1314,26 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
             }
             if (activeTerminalTarget.type === "claude") void warnClaudeEnvConflicts();
             if (!mountedRef.current) return;
-            setCardPhase((prev) => ({ ...prev, [cardId]: undefined }));
+            // 卡片上保留一段时间「几点几分配置成功、加了几个模型」，之后回到平常的状态
+            const succeeded = connected && !needsAttention.includes(cardId);
+            if (succeeded) {
+              const now = new Date();
+              const time = `${String(now.getHours()).padStart(2, "0")}:${String(
+                now.getMinutes(),
+              ).padStart(2, "0")}`;
+              const text = `${time} 配置成功${modelSummary ? `，${modelSummary}` : "，模型已检查可用"}`;
+              setCardPhase((prev) => ({ ...prev, [cardId]: { kind: "done", text } }));
+              window.setTimeout(() => {
+                if (!mountedRef.current) return;
+                setCardPhase((prev) =>
+                  prev[cardId]?.kind === "done" && prev[cardId]?.text === text
+                    ? { ...prev, [cardId]: undefined }
+                    : prev,
+                );
+              }, DONE_PHASE_MS);
+            } else {
+              setCardPhase((prev) => ({ ...prev, [cardId]: undefined }));
+            }
             // 用户正在看技术日志时保留窗口，否则任务结束即收起
             if (!detailsVisibleRef.current) setActiveTerminalTarget(null);
           }}

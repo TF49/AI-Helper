@@ -20,6 +20,11 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  // 窗口右下角显示的构建时间和发布标签（package-macos.sh 构建时设置 AI_HELPER_RELEASE_TAG）
+  define: {
+    __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+    __APP_RELEASE_TAG__: JSON.stringify(process.env.AI_HELPER_RELEASE_TAG ?? ""),
+  },
   clearScreen: false,
   envPrefix: ["VITE_", "TAURI_"],
 });

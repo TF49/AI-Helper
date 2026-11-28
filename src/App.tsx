@@ -22,6 +22,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { motion, AnimatePresence } from "motion/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
+import { BuildBadge } from "./components/BuildBadge";
 import { BrandLogo } from "./components/BrandIcons";
 import { WorkspaceView } from "./components/views/WorkspaceView";
 import { AnnouncementModal, LATEST_ANNOUNCEMENT_ID } from "./components/AnnouncementModal";
@@ -1043,6 +1044,9 @@ function AppContent() {
           </p>
         </div>
       )}
+
+      {/* ── 右下角版本号与构建时间 ── */}
+      <BuildBadge appVersion={appVersion} />
 
       {/* ── 全局 Toast 通知 ── */}
       <Toaster

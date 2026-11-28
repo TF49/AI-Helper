@@ -40,7 +40,11 @@ export interface AgentCardItem {
 }
 
 /** 一次配置任务在卡片内的进度：进行中，或失败后等待用户重试。 */
-export type CardPhase = { kind: "working"; text: string } | { kind: "failed"; text: string };
+export type CardPhase =
+  | { kind: "working"; text: string }
+  | { kind: "failed"; text: string }
+  /** 刚配置成功：卡片保留一段时间结果，免得看起来和配置前一模一样 */
+  | { kind: "done"; text: string };
 
 /**
  * 脱敏展示 API Key，格式对齐终端日志 sk-...XXXX
@@ -155,12 +159,15 @@ function describe(agent: AgentCardItem, phase: CardPhase | null, opening: boolea
       };
     }
     const where = agent.doneHint ? `${agent.doneHint}` : "";
+    const doneText = phase?.kind === "done" ? phase.text : null;
     return {
-      badge: "已配置",
+      badge: doneText ? "配置成功" : "已配置",
       badgeDot: green,
-      sentence: agent.running
-        ? `已配置好${model}。${where || `重新打开 ${agent.name} 后生效`}`
-        : `已配置好${model}。${where}`,
+      sentence: doneText
+        ? `${doneText}。${agent.running ? `重新打开 ${agent.name} 后生效` : where}`
+        : agent.running
+          ? `已配置好${model}。${where || `重新打开 ${agent.name} 后生效`}`
+          : `已配置好${model}。${where}`,
       tone: "good",
       mainLabel: opening
         ? "正在打开…"
