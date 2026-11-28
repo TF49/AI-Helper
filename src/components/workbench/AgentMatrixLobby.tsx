@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { MousePointerClick, ShieldCheck, ChevronDown, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
-import { VoxelMorphHero } from "./VoxelMorphHero";
+import { BrandHero } from "./BrandHero";
 import { AgentCard, type AgentCardItem, type CardPhase } from "./AgentCard";
 import {
   Dialog,
@@ -44,10 +44,12 @@ import {
   restoreClientToOfficial,
   type ResetClient,
 } from "../../lib/api";
+import type { WorkbuddySyncResult } from "../../lib/api";
+import { warnClaudeEnvConflicts } from "../../lib/envConflicts";
 import { useAuth } from "../../lib/useAuth";
 import {
+  describeWorkbuddySync,
   resolveWorkbuddyQuickModels,
-  saveWorkbuddyExtraModels,
   workbuddyQuickPayload,
 } from "../../lib/workbuddyQuick";
 import type {
@@ -64,6 +66,9 @@ import {
   DSH_QUICK_GROUP,
   DSH_QUICK_MODEL,
 } from "../../lib/dshQuickPayload";
+
+/** 窗口重新聚焦后重新检测各软件状态的最短间隔 */
+const FOCUS_REFRESH_MIN_INTERVAL_MS = 3000;
 
 interface AgentMatrixLobbyProps {
   onSelectTool: (tool: AgentTool) => void;
@@ -263,6 +268,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   const actionInFlight = useRef(false);
   const mountedRef = useRef(true);
   const sessionRef = useRef(authSessionGeneration);
+  const workbuddySyncRef = useRef<WorkbuddySyncResult | null>(null);
   const observedSessionRef = useRef(authSessionGeneration);
   sessionRef.current = authSessionGeneration;
   useEffect(() => {
@@ -566,15 +572,27 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   useEffect(() => {
     void refreshAgentStatuses();
 
-    // 监听窗口聚焦与外部 Token 同步事件，实时对齐已配置参数
+    // 监听窗口聚焦与外部 Token 同步事件，实时对齐已配置参数。
+    // 来回切换窗口时 focus 会连续触发：上一轮还没结束或刚结束不久就不再重扫。
+    let focusRefreshRunning = false;
+    let lastFocusRefreshAt = 0;
+    const handleFocus = () => {
+      const now = Date.now();
+      if (focusRefreshRunning || now - lastFocusRefreshAt < FOCUS_REFRESH_MIN_INTERVAL_MS) return;
+      focusRefreshRunning = true;
+      lastFocusRefreshAt = now;
+      void refreshAgentStatuses().finally(() => {
+        focusRefreshRunning = false;
+      });
+    };
     const handleSync = () => {
       void refreshAgentStatuses();
     };
-    window.addEventListener("focus", handleSync);
+    window.addEventListener("focus", handleFocus);
     window.addEventListener("ai_helper_sync_all_tokens", handleSync);
 
     return () => {
-      window.removeEventListener("focus", handleSync);
+      window.removeEventListener("focus", handleFocus);
       window.removeEventListener("ai_helper_sync_all_tokens", handleSync);
     };
   }, []);
@@ -1067,7 +1085,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         {/* ──── 左侧：一句话说明这款工具做什么 ──── */}
         <div className="w-full [@media(min-width:900px)_and_(max-width:1023px)]:w-[300px] lg:w-[380px] xl:w-[410px] 2xl:w-[440px] flex-shrink-0 flex flex-col justify-between gap-4 [@media(min-width:900px)]:h-full py-1.5 lg:py-2.5 select-none">
           <div className="flex flex-col space-y-3.5 xl:space-y-4">
-            <VoxelMorphHero />
+            <BrandHero />
 
             <div className="space-y-1 xl:space-y-1.5">
               <h1 className="text-2xl lg:text-[27px] xl:text-[29px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
@@ -1125,7 +1143,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
                   加入社群
                 </span>
                 <span className="block text-[11px] xl:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  扫码找到我们，遇到问题来这里问
+                  找到我们的群，遇到问题来这里问
                 </span>
               </span>
             </button>
@@ -1208,6 +1226,10 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           cursorPayload={activeTerminalTarget.cursorPayload}
           accioPayload={activeTerminalTarget.accioPayload}
           workbuddyPayload={activeTerminalTarget.workbuddyPayload}
+          workbuddyExtraModels={activeTerminalTarget.workbuddyExtraModels}
+          onWorkbuddySynced={(result) => {
+            workbuddySyncRef.current = result;
+          }}
           dshPayload={activeTerminalTarget.dshPayload}
           // 只判断账号会话是否仍是发起时的那个。用户中途切到别的页面时任务照常
           // 完成写入与连接服务启动，回到首页即可看到结果；不能因为页面卸载就静默中止
@@ -1248,20 +1270,12 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
             } catch {}
 
             // WorkBuddy：默认模型已检查并写入，再把分组下其余模型一并写入
+            // WorkBuddy：默认模型和分组里其余模型已在检查通过后一次写入
             let modelSummary = "";
-            const { workbuddyPayload, workbuddyExtraModels, session } = activeTerminalTarget;
-            if (workbuddyPayload && workbuddyExtraModels && workbuddyExtraModels.length > 0) {
-              const { saved, failed } = await saveWorkbuddyExtraModels(
-                workbuddyPayload,
-                workbuddyExtraModels,
-                () => session === sessionRef.current,
-              );
-              modelSummary = `共添加 ${saved + 1} 个模型`;
-              if (failed.length > 0) {
-                toast.warning(`有 ${failed.length} 个模型没能添加`, {
-                  description: failed.slice(0, 5).join("、"),
-                });
-              }
+            const synced = workbuddySyncRef.current;
+            workbuddySyncRef.current = null;
+            if (activeTerminalTarget.workbuddyExtraModels && synced) {
+              modelSummary = describeWorkbuddySync(synced);
             }
 
             let connected = true;
@@ -1296,6 +1310,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
                 modelSummary ? { description: modelSummary } : undefined,
               );
             }
+            if (activeTerminalTarget.type === "claude") void warnClaudeEnvConflicts();
             if (!mountedRef.current) return;
             setCardPhase((prev) => ({ ...prev, [cardId]: undefined }));
             // 用户正在看技术日志时保留窗口，否则任务结束即收起

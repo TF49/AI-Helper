@@ -1221,13 +1221,6 @@ pub(crate) fn set_workbuddy_default_config(payload: WorkbuddySavePayload) -> Res
     set_workbuddy_config_inner(payload, true, None)
 }
 
-pub(crate) fn set_workbuddy_default_config_at_generation(
-    payload: WorkbuddySavePayload,
-    generation: u64,
-) -> Result<(), AppError> {
-    set_workbuddy_config_inner(payload, true, Some(generation))
-}
-
 fn set_workbuddy_config_inner(
     payload: WorkbuddySavePayload,
     make_default: bool,
@@ -1255,16 +1248,8 @@ fn set_workbuddy_config_inner(
                     )?;
                 }
                 let mut entries = aggregate_models(&documents);
-                let normalized_url = if payload.use_custom_protocol {
-                    payload.url.trim().to_string()
-                } else {
-                    let trimmed = payload.url.trim().trim_end_matches('/');
-                    if trimmed.ends_with("/v1") {
-                        trimmed.to_string()
-                    } else {
-                        format!("{}/v1", trimmed)
-                    }
-                };
+                let normalized_url =
+                    normalized_workbuddy_url(&payload.url, payload.use_custom_protocol);
 
                 let model_id = payload.model.trim().to_string();
 
@@ -1348,6 +1333,293 @@ fn set_workbuddy_config_inner(
                     finish_failed_config_commit(&paths, capture, error, recovered_missing_primary)
                 })?;
                 Ok(())
+            },
+        )
+    };
+    if let Some(generation) = generation {
+        crate::reset::with_config_write_at_generation(generation, operation)
+    } else {
+        crate::reset::with_config_write(operation)
+    }
+}
+
+/// AI Helper 写入的 WorkBuddy 条目上的归属标记。WorkBuddy 不认识这个字段，
+/// 读写时原样保留；我们靠它区分"自己写的"和"用户自己配的"同名模型。
+pub const OWNER_FIELD: &str = "aiHelperManaged";
+
+/// 按模型名推断的能力参数。模型列表接口不返回能力信息，所以按名字保守判断：
+/// 认不出的模型不开图片、输出上限取较小值，宁可少用功能也不让请求报错。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelProfile {
+    pub supports_images: bool,
+    pub supports_reasoning: bool,
+    /// 只能以思考模式运行（不能关闭思考）
+    pub only_reasoning: bool,
+    pub max_input_tokens: u32,
+    pub max_output_tokens: u32,
+}
+
+pub fn model_profile(id: &str) -> ModelProfile {
+    let lower = id.trim().to_ascii_lowercase();
+    let has = |markers: &[&str]| markers.iter().any(|marker| lower.contains(marker));
+    let family = lower.rsplit('/').next().unwrap_or(&lower).to_string();
+    let starts = |prefixes: &[&str]| prefixes.iter().any(|prefix| family.starts_with(prefix));
+
+    let only_reasoning = has(&["reasoner", "-r1", "qwq"]) || starts(&["o1", "o3", "o4"]);
+    let supports_reasoning = only_reasoning
+        || has(&[
+            "thinking",
+            "glm-4.5",
+            "glm-4.6",
+            "glm-4.7",
+            "glm-5",
+            "qwen3",
+            "kimi-k2",
+            "deepseek-v3.1",
+            "deepseek-v3.2",
+            "deepseek-v4",
+            "gpt-5",
+            "claude",
+            "gemini-2.5",
+            "gemini-3",
+            "minimax-m",
+            "doubao-seed",
+            "grok-4",
+        ]);
+    let glm_vision =
+        family.starts_with("glm") && (family.ends_with('v') || has(&["v-", "4v", "5v"]));
+    let supports_images = glm_vision
+        || has(&[
+            "-vl",
+            "vl-",
+            "vision",
+            "omni",
+            "gpt-4o",
+            "gpt-4.1",
+            "gpt-5",
+            "claude",
+            "gemini",
+            "kimi-k2.5",
+            "doubao-seed",
+            "qwen3.5",
+            "grok-4",
+        ]);
+
+    let (max_input_tokens, max_output_tokens) = if has(&["claude"]) {
+        (200_000, 32_000)
+    } else if has(&["gemini"]) {
+        (1_000_000, 32_768)
+    } else if has(&["gpt-5"]) {
+        (272_000, 32_768)
+    } else if has(&["gpt-4.1"]) {
+        (1_000_000, 32_768)
+    } else if has(&["deepseek"]) {
+        // DeepSeek 非思考模型的输出上限是 8K，超过会直接报参数错误
+        (128_000, if only_reasoning { 32_768 } else { 8_192 })
+    } else if has(&["glm-4.5", "glm-4.6", "glm-4.7", "glm-5"]) {
+        (200_000, 32_768)
+    } else if has(&["qwen3", "kimi-k2", "minimax-m"]) {
+        (256_000, 32_768)
+    } else {
+        (128_000, 8_192)
+    };
+
+    ModelProfile {
+        supports_images,
+        supports_reasoning,
+        only_reasoning,
+        max_input_tokens,
+        max_output_tokens,
+    }
+}
+
+fn is_owned_entry(entry: &WorkbuddyModelEntry) -> bool {
+    entry
+        .extra
+        .get(OWNER_FIELD)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+        || (entry.vendor == "Custom" && crate::reset::managed_url(&entry.url))
+}
+
+fn is_tagged_entry(entry: &WorkbuddyModelEntry) -> bool {
+    entry
+        .extra
+        .get(OWNER_FIELD)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
+fn normalized_workbuddy_url(url: &str, custom_protocol: bool) -> String {
+    if custom_protocol {
+        return url.trim().to_string();
+    }
+    let trimmed = url.trim().trim_end_matches('/');
+    if trimmed.ends_with("/v1") {
+        trimmed.to_string()
+    } else {
+        format!("{}/v1", trimmed)
+    }
+}
+
+fn quick_entry(url: &str, api_key: &str, model_id: &str) -> WorkbuddyModelEntry {
+    let profile = model_profile(model_id);
+    let mut extra = serde_json::Map::new();
+    extra.insert(OWNER_FIELD.to_string(), serde_json::Value::Bool(true));
+    WorkbuddyModelEntry {
+        id: model_id.to_string(),
+        name: model_id.to_string(),
+        vendor: "Custom".to_string(),
+        url: url.to_string(),
+        api: Some("openai-responses".to_string()),
+        api_key: (!api_key.is_empty()).then(|| api_key.to_string()),
+        supports_tool_call: true,
+        supports_images: profile.supports_images,
+        supports_reasoning: profile.supports_reasoning,
+        only_reasoning: profile.only_reasoning.then_some(true),
+        use_custom_protocol: false,
+        reasoning: profile.supports_reasoning.then(|| WorkbuddyReasoning {
+            supported_efforts: Some(vec!["medium".to_string()]),
+            default_effort: None,
+            can_disable_thinking: profile.only_reasoning.then_some(false),
+            extra: serde_json::Map::new(),
+        }),
+        max_input_tokens: Some(profile.max_input_tokens),
+        max_output_tokens: Some(profile.max_output_tokens),
+        temperature: None,
+        disabled: None,
+        extra,
+    }
+}
+
+/// 一键配置的结果：写入了哪些、因为用户自己配过同名模型而跳过了哪些、
+/// 清掉了哪些上次写入但这次分组里已经没有（或用的是旧密钥）的模型。
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct WorkbuddySyncResult {
+    pub written: Vec<String>,
+    pub skipped: Vec<String>,
+    pub removed: Vec<String>,
+}
+
+/// 把一组模型写进 WorkBuddy（同一个事务、一次提交）：
+/// - 用户自己配的同名模型不覆盖，记入 `skipped`；
+/// - `prune` 为真时，清掉 AI Helper 以前写入、这次不在列表里的模型
+///   （带归属标记的；以及没有标记、但用的不是这次密钥的旧条目）；
+/// - 每个模型按名字设置能力参数；`models[0]` 作为默认项放在最前。
+fn sync_entries(
+    entries: &mut Vec<WorkbuddyModelEntry>,
+    url: &str,
+    api_key: &str,
+    models: &[String],
+    prune: bool,
+) -> WorkbuddySyncResult {
+    let mut wanted = Vec::<String>::new();
+    for model in models {
+        let model = model.trim();
+        if !model.is_empty() && !wanted.iter().any(|existing| existing == model) {
+            wanted.push(model.to_string());
+        }
+    }
+    let mut result = WorkbuddySyncResult::default();
+
+    if prune {
+        entries.retain(|entry| {
+            let stale = is_owned_entry(entry)
+                && !wanted.contains(&entry.id)
+                && (is_tagged_entry(entry) || entry.api_key.as_deref().unwrap_or("") != api_key);
+            if stale {
+                result.removed.push(entry.id.clone());
+            }
+            !stale
+        });
+    }
+
+    for (index, model) in wanted.iter().enumerate() {
+        let mut updated = quick_entry(url, api_key, model);
+        match entries.iter().position(|entry| &entry.id == model) {
+            Some(position) if !is_owned_entry(&entries[position]) => {
+                result.skipped.push(model.clone());
+                continue;
+            }
+            Some(position) => {
+                preserve_unmanaged_fields(&mut updated, &entries[position]);
+                if index == 0 {
+                    entries.remove(position);
+                    entries.insert(0, updated);
+                } else {
+                    entries[position] = updated;
+                }
+            }
+            None if index == 0 => entries.insert(0, updated),
+            None => entries.push(updated),
+        }
+        result.written.push(model.clone());
+    }
+    result
+}
+
+/// 一键配置：`payload.model` 是已通过连接检查的默认模型，`extra_models` 是分组里的其余模型。
+pub fn sync_workbuddy_models(
+    payload: WorkbuddySavePayload,
+    extra_models: Vec<String>,
+) -> Result<WorkbuddySyncResult, AppError> {
+    sync_workbuddy_models_inner(payload, extra_models, true, None)
+}
+
+pub(crate) fn sync_workbuddy_models_at_generation(
+    payload: WorkbuddySavePayload,
+    extra_models: Vec<String>,
+    prune: bool,
+    generation: u64,
+) -> Result<WorkbuddySyncResult, AppError> {
+    sync_workbuddy_models_inner(payload, extra_models, prune, Some(generation))
+}
+
+fn sync_workbuddy_models_inner(
+    payload: WorkbuddySavePayload,
+    extra_models: Vec<String>,
+    prune: bool,
+    generation: Option<u64>,
+) -> Result<WorkbuddySyncResult, AppError> {
+    crate::credential_policy::validate_key_destination(
+        &payload.api_key,
+        payload.url.trim(),
+        &crate::credential_policy::default_managed_origins(),
+        crate::credential_policy::loopback_http_allowed(),
+    )
+    .map_err(|e| AppError::Other(e.to_string()))?;
+    let url = normalized_workbuddy_url(&payload.url, false);
+    let api_key = payload.api_key.trim().to_string();
+    let mut models = vec![payload.model.trim().to_string()];
+    models.extend(extra_models);
+
+    let paths = transaction_paths()?;
+    let operation = || {
+        with_workbuddy_transaction_and_capture(
+            &paths,
+            |active, capture, recovered_missing_primary| {
+                let documents = load_documents(active)?;
+                if let Some(capture) = capture.as_ref() {
+                    validate_reset_capture_snapshot(
+                        &documents,
+                        capture,
+                        recovered_missing_primary,
+                    )?;
+                }
+                let mut entries = aggregate_models(&documents);
+                let before = entries.clone();
+                let result = sync_entries(&mut entries, &url, &api_key, &models, prune);
+                let capture = capture
+                    .take()
+                    .ok_or_else(|| AppError::Other("WorkBuddy 恢复基线未捕获".into()))?;
+                if entries == before {
+                    crate::reset::discard_capture(capture)?;
+                    return Ok(result);
+                }
+                commit_documents(&paths, &documents, &entries).map_err(|error| {
+                    finish_failed_config_commit(&paths, capture, error, recovered_missing_primary)
+                })?;
+                Ok(result)
             },
         )
     };
@@ -2709,6 +2981,154 @@ mod tests {
         assert_eq!(entries[0].id, "gpt-5.6-sol");
         assert_eq!(entries[0].api_key, Some("sk-new".to_string()));
         assert_eq!(entries[0].max_input_tokens, Some(65536));
+    }
+
+    fn entry(id: &str, url: &str, key: Option<&str>, tagged: bool) -> WorkbuddyModelEntry {
+        let mut value = serde_json::json!({"id": id, "name": id, "vendor": "Custom", "url": url});
+        if let Some(key) = key {
+            value["apiKey"] = key.into();
+        }
+        if tagged {
+            value[OWNER_FIELD] = true.into();
+        }
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn sync_never_overwrites_the_users_own_same_named_model() {
+        let mut entries = vec![entry(
+            "deepseek-chat",
+            "https://api.deepseek.com/v1",
+            Some("mine"),
+            false,
+        )];
+        let result = sync_entries(
+            &mut entries,
+            "https://bob-api.com/v1",
+            "new",
+            &strings(&["glm-5.3", "deepseek-chat"]),
+            true,
+        );
+        assert_eq!(result.written, ["glm-5.3"]);
+        assert_eq!(result.skipped, ["deepseek-chat"]);
+        let own = entries.iter().find(|e| e.id == "deepseek-chat").unwrap();
+        assert_eq!(own.url, "https://api.deepseek.com/v1");
+        assert_eq!(own.api_key.as_deref(), Some("mine"));
+        assert_eq!(entries[0].id, "glm-5.3");
+        assert_eq!(
+            entries[0].extra.get(OWNER_FIELD),
+            Some(&serde_json::Value::Bool(true))
+        );
+    }
+
+    #[test]
+    fn sync_removes_models_it_wrote_before_that_are_no_longer_in_the_group() {
+        let mut entries = vec![
+            entry("old-tagged", "https://bob-api.com/v1", Some("new"), true),
+            entry("old-key", "https://bob-api.com/v1", Some("old"), false),
+            entry(
+                "manual-same-key",
+                "https://bob-api.com/v1",
+                Some("new"),
+                false,
+            ),
+            entry(
+                "user-elsewhere",
+                "https://example.com/v1",
+                Some("mine"),
+                false,
+            ),
+        ];
+        let result = sync_entries(
+            &mut entries,
+            "https://bob-api.com/v1",
+            "new",
+            &strings(&["glm-5.3"]),
+            true,
+        );
+        assert_eq!(result.removed, ["old-tagged", "old-key"]);
+        let ids: Vec<_> = entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["glm-5.3", "manual-same-key", "user-elsewhere"]);
+
+        // 不清理模式（账号一键应用单个模型）不删除任何条目
+        let mut entries = vec![entry(
+            "old-tagged",
+            "https://bob-api.com/v1",
+            Some("new"),
+            true,
+        )];
+        let result = sync_entries(
+            &mut entries,
+            "https://bob-api.com/v1",
+            "new",
+            &strings(&["glm-5.3"]),
+            false,
+        );
+        assert!(result.removed.is_empty());
+        assert_eq!(entries.len(), 2);
+    }
+
+    #[test]
+    fn sync_sets_capabilities_per_model() {
+        let mut entries = Vec::new();
+        sync_entries(
+            &mut entries,
+            "https://bob-api.com/v1",
+            "k",
+            &strings(&[
+                "glm-5.3",
+                "qwen3-vl-plus",
+                "deepseek-chat",
+                "deepseek-reasoner",
+            ]),
+            true,
+        );
+        let find = |id: &str| entries.iter().find(|e| e.id == id).unwrap().clone();
+        assert!(!find("glm-5.3").supports_images);
+        assert!(find("glm-5.3").supports_reasoning);
+        assert!(find("qwen3-vl-plus").supports_images);
+        assert!(!find("deepseek-chat").supports_reasoning);
+        assert_eq!(find("deepseek-chat").max_output_tokens, Some(8_192));
+        let reasoner = find("deepseek-reasoner");
+        assert_eq!(reasoner.only_reasoning, Some(true));
+        assert_eq!(
+            reasoner.reasoning.unwrap().can_disable_thinking,
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn model_profile_is_conservative_for_unknown_models() {
+        let profile = model_profile("some-new-model");
+        assert!(!profile.supports_images);
+        assert!(!profile.supports_reasoning);
+        assert_eq!(profile.max_output_tokens, 8_192);
+        assert!(model_profile("glm-4.6v").supports_images);
+        assert!(model_profile("claude-sonnet-5-5").supports_images);
+        assert!(model_profile("o3-mini").only_reasoning);
+    }
+
+    #[test]
+    fn sync_writes_every_profile_in_one_transaction() {
+        let directory = tempfile::tempdir().unwrap();
+        fixture(directory.path());
+        in_profile(directory.path(), || {
+            let result =
+                sync_workbuddy_models(payload("glm-5.3"), strings(&["qwen3-max"])).unwrap();
+            assert_eq!(result.written, ["glm-5.3", "qwen3-max"]);
+            for path in profiles(directory.path()) {
+                assert_eq!(ids(&path), ["glm-5.3", "keep", "qwen3-max"]);
+            }
+            let result = sync_workbuddy_models(payload("glm-5.3"), Vec::new()).unwrap();
+            assert_eq!(result.removed, ["qwen3-max"]);
+            for path in profiles(directory.path()) {
+                assert_eq!(ids(&path), ["glm-5.3", "keep"]);
+            }
+        });
     }
 
     #[test]

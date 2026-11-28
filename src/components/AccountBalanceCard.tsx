@@ -69,7 +69,6 @@ export const AccountBalanceCard: React.FC<AccountBalanceCardProps> = ({
   }
 
   const hasValidUsd = Number.isFinite(wallet?.quota_usd);
-  const hasValidCny = Number.isFinite(wallet?.quota_cny);
 
   return (
     <div
@@ -122,11 +121,6 @@ export const AccountBalanceCard: React.FC<AccountBalanceCardProps> = ({
           <div className="text-lg font-bold font-mono text-slate-900 dark:text-white tracking-tight leading-none">
             ${hasValidUsd && wallet ? wallet.quota_usd.toFixed(4) : "0.0000"}
           </div>
-          {hasValidCny && wallet && (
-            <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 mt-1">
-              = ¥{wallet.quota_cny.toFixed(2)} (1¥=4$)
-            </div>
-          )}
           {walletError && <div className="text-[10px] text-amber-600 mt-1">余额未确认，请重试刷新</div>}
         </div>
 

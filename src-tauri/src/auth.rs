@@ -2864,10 +2864,14 @@ pub async fn apply_api_key_to_agents(
                         max_input_tokens: Some(262144),
                         max_output_tokens: None,
                     };
-                    crate::workbuddy::set_workbuddy_default_config_at_generation(
+                    // 只应用一个默认模型，不清理分组里其他已写入的模型
+                    crate::workbuddy::sync_workbuddy_models_at_generation(
                         payload,
+                        Vec::new(),
+                        false,
                         reset_generation,
                     )
+                    .map(|_| ())
                     .map_err(|e| e.to_string())
                 })
                 .await

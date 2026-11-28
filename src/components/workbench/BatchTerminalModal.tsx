@@ -21,7 +21,6 @@ import {
 import {
   setCodexConfig,
   setClaudeConfig,
-  setWorkbuddyConfig,
   setAccioConfig,
   setCursorConfig,
   setDshConfig,
@@ -47,8 +46,9 @@ import type {
 } from "../../types";
 import { maskApiKey } from "./AgentCard";
 import {
+  describeWorkbuddySync,
   resolveWorkbuddyQuickModels,
-  saveWorkbuddyExtraModels,
+  syncWorkbuddyQuickModels,
   workbuddyQuickPayload,
 } from "../../lib/workbuddyQuick";
 import {
@@ -266,7 +266,7 @@ export function BatchTerminalModal({
     setCurrentTarget(null);
     setProgressIndex(0);
 
-    addLog("🚀 启动 AI Helper Agent 矩阵批量一键配置与连通性测试流程...", "info");
+    addLog("🚀 开始依次配置所选软件，每个软件先检查模型能不能用，再保存设置...", "info");
     addLog(
       `📋 待配置客户端共 ${targets.length} 席: ${targets.map((t) => TARGET_DISPLAY_NAMES[t]).join("、")}`,
       "dim",
@@ -298,13 +298,13 @@ export function BatchTerminalModal({
       setCurrentTarget(target);
       setProgressIndex(i + 1);
 
-      addLog(`\n[${i + 1}/${targets.length}] 正在为 ${targetName} 解析专属分组令牌...`, "info");
+      addLog(`\n[${i + 1}/${targets.length}] 正在为 ${targetName} 准备密钥...`, "info");
 
       let resolved;
       try {
         resolved = await onResolveKey(target);
       } catch (err) {
-        addLog(`❌ 获取令牌失败: ${err}`, "error");
+        addLog(`❌ 没能拿到密钥: ${err}`, "error");
         failCount++;
         continue;
       }
@@ -312,12 +312,12 @@ export function BatchTerminalModal({
       if (!openRef.current || !isSessionCurrent()) return;
 
       if (!resolved || !resolved.key) {
-        addLog(`❌ 未能获取或创建 ${targetName} 对应「${group}」分组可用令牌`, "error");
+        addLog(`❌ 没能为 ${targetName} 准备密钥（分组「${group}」）`, "error");
         failCount++;
         continue;
       }
 
-      addLog(`✓ 专属令牌已就绪: ${maskApiKey(resolved.key)} (分组: ${group})`, "dim");
+      addLog(`✓ 密钥已就绪: ${maskApiKey(resolved.key)}`, "dim");
 
       let dshPayload: DshSavePayload | undefined;
       if (target === "dsh") {
@@ -345,7 +345,7 @@ export function BatchTerminalModal({
         }
       }
       addLog(`目标协议端点: ${defaultUrl} | 指定模型: ${model}`, "dim");
-      addLog(`正在向网关发起握手连通性探测...`, "info");
+      addLog(`正在检查模型能不能用...`, "info");
 
       let testSuccess = false;
       const handleEvent = (event: TestStreamEvent) => {
@@ -391,7 +391,7 @@ export function BatchTerminalModal({
           if (quick.fetchError) {
             addLog(`⚠ 没能获取模型列表，只配置 ${model}：${quick.fetchError}`, "warn");
           } else {
-            addLog(`该分组共有 ${workbuddyExtraModels.length + 1} 个可用模型，将全部添加`, "info");
+            addLog(`共有 ${workbuddyExtraModels.length + 1} 个可用模型，将全部添加`, "info");
           }
           testResult = await testWorkbuddyStream(
             defaultUrl,
@@ -417,7 +417,7 @@ export function BatchTerminalModal({
 
         testSuccess = testResult.success;
       } catch (err) {
-        addLog(`❌ 连通性测试请求异常: ${err}`, "error");
+        addLog(`❌ 检查时出错: ${err}`, "error");
         testSuccess = false;
       }
 
@@ -427,26 +427,21 @@ export function BatchTerminalModal({
 
       if (testSuccess) {
         if (!isSessionCurrent()) return;
-        addLog(`✓ ${targetName} 连通性测试通过！正在写入配置文件...`, "success");
+        addLog(`✓ ${targetName} 的模型可以正常使用，正在保存设置...`, "success");
 
         try {
           if (target === "claude") {
             await setClaudeConfig(defaultUrl, resolved.key.trim(), model.trim());
-            addLog(`✓ ~/.claude/settings.json 配置已更新`, "success");
+            addLog(`✓ Claude Code 设置已保存`, "success");
           } else if (target === "chatgpt") {
             await setCodexConfig(defaultUrl, resolved.key.trim(), model.trim());
-            addLog(`✓ ~/.codex/config.toml 配置已更新`, "success");
+            addLog(`✓ ChatGPT / Codex 设置已保存`, "success");
           } else if (target === "workbuddy") {
             const payload = workbuddyQuickPayload(defaultUrl, resolved.key, model);
-            await setWorkbuddyConfig(payload);
-            const { saved, failed } = await saveWorkbuddyExtraModels(
-              payload,
-              workbuddyExtraModels,
-              () => openRef.current && isSessionCurrent(),
-            );
-            addLog(`✓ ~/.workbuddy/models.json 已添加 ${saved + 1} 个模型`, "success");
-            if (failed.length > 0) {
-              addLog(`⚠ 有 ${failed.length} 个模型没能添加：${failed.join("、")}`, "warn");
+            const result = await syncWorkbuddyQuickModels(payload, workbuddyExtraModels);
+            addLog(`✓ WorkBuddy ${describeWorkbuddySync(result)}`, "success");
+            if (result.skipped.length > 0) {
+              addLog(`  没有改动你自己配置的：${result.skipped.join("、")}`, "dim");
             }
           } else if (target === "acciowork") {
             const accCfg = await getAccioConfig().catch(() => null);
@@ -467,7 +462,7 @@ export function BatchTerminalModal({
               const port = await startAccioBridge(payload.bridge_port);
               addLog(`✓ Accio Work 本地中继已启动 (端口: ${port})`, "success");
             } catch (bErr) {
-              addLog(`⚠️ Accio Bridge 告警: ${bErr}`, "warn");
+              addLog(`⚠️ Accio Work 的本地连接服务没有启动: ${bErr}`, "warn");
             }
           } else if (target === "dsh") {
             if (!dshPayload) throw new Error("缺少 DeepSeek Harness 配置载荷");
@@ -491,11 +486,11 @@ export function BatchTerminalModal({
             if (!isSessionCurrent()) return;
             try {
               const port = await startCursorBridge(payload.bridge_port);
-              addLog(`✓ Cursor Connect-RPC Bridge 已启动 (端口: ${port})`, "success");
+              addLog(`✓ Cursor 的本地连接服务已启动`, "success");
               await patchCursorClient(payload.cursor_path || undefined, port);
               addLog(`✓ Cursor 客户端已自动接入 AI Helper 补丁`, "success");
             } catch (bErr) {
-              addLog(`⚠️ Cursor Bridge/Patch 告警: ${bErr}`, "warn");
+              addLog(`⚠️ Cursor 的连接还没有就绪: ${bErr}`, "warn");
             }
           }
 
@@ -520,7 +515,7 @@ export function BatchTerminalModal({
           failCount++;
         }
       } else {
-        addLog(`✗ ${targetName} 连通性测试未通过，保留原配置`, "error");
+        addLog(`✗ ${targetName} 的模型暂时连不上，原来的设置没有变`, "error");
         failCount++;
       }
     }
@@ -529,7 +524,7 @@ export function BatchTerminalModal({
 
     addLog("\n----------------------------------------------------------------", "dim");
     if (failCount === 0) {
-      addLog(`🎉 全部 ${successCount} 席 Agent 矩阵配置部署与连通性测试圆满完成！`, "success");
+      addLog(`🎉 ${successCount} 个软件全部配置好了`, "success");
       setStatus("success");
       toast.success(`已为全部 ${successCount} 个 Agent 完成一键配置与连通性测试`);
     } else if (successCount > 0) {
@@ -540,7 +535,7 @@ export function BatchTerminalModal({
       setStatus("success");
       toast.warning(`部分 Agent 配置完成 (${successCount}/${targets.length})`);
     } else {
-      addLog(`❌ 全部 Agent 连通性测试均失败，请检查网络或令牌`, "error");
+      addLog(`❌ 所有软件都没配置成功，请检查网络后重试`, "error");
       setStatus("error");
       toast.error("所有 Agent 配置写入均未成功");
     }

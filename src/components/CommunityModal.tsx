@@ -13,13 +13,13 @@ export const COMMUNITY_DISMISSED_KEY = "ai_helper_qq_group_dismissed";
 interface CommunityModalProps {
   open: boolean;
   onClose: () => void;
-  /** 后台配置的、带二维码的渠道；为空时弹窗不显示 */
+  /** 后台配置的渠道（名称、账号）；为空时弹窗不显示 */
   channels: CommunityChannel[];
 }
 
 /**
- * 加入社群：QQ 群、微信群、抖音。名称、账号和二维码由管理员在后台配置，
- * 这里只把它们当作文字和图片展示。
+ * 加入社群：QQ 群、微信群、抖音。名称和账号由管理员在后台配置，
+ * 这里只当作文字展示，不显示二维码。
  */
 export function CommunityModal({ open, onClose, channels }: CommunityModalProps) {
   const [activeId, setActiveId] = useState<CommunityChannelId>("qq");
@@ -67,7 +67,7 @@ export function CommunityModal({ open, onClose, channels }: CommunityModalProps)
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">加入社群</h3>
               <p className="text-[11px] text-slate-400 dark:text-gray-500">
-                扫码找到我们，获取帮助和最新消息
+                搜索群号或账号找到我们，获取帮助和最新消息
               </p>
             </div>
           </div>
@@ -117,24 +117,15 @@ export function CommunityModal({ open, onClose, channels }: CommunityModalProps)
               <button
                 type="button"
                 onClick={() => void handleCopyAccount()}
-                className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-gray-400 hover:text-slate-800 dark:hover:text-gray-200 transition-colors cursor-pointer"
+                className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-sm font-semibold text-slate-700 dark:text-gray-100 hover:bg-slate-200 dark:hover:bg-white/15 transition-colors cursor-pointer select-text"
                 title={`点击复制${meta.accountLabel}`}
               >
                 <span>
                   {meta.accountLabel}：{active.account}
                 </span>
-                {copied ? <Check size={12} /> : <Copy size={12} />}
+                {copied ? <Check size={14} /> : <Copy size={14} />}
               </button>
             )}
-          </div>
-
-          <div className="rounded-2xl border border-slate-100 dark:border-white/10 bg-white p-2 shadow-sm">
-            <img
-              src={active.qrImage}
-              alt={`${active.name} ${meta.title}二维码`}
-              className="w-56 h-56 object-contain rounded-xl block"
-              draggable={false}
-            />
           </div>
 
           <p className="text-[11px] text-slate-400 dark:text-gray-500 text-center">

@@ -62,18 +62,55 @@ pub enum TestStreamEvent {
     },
 }
 
+/// 把网络层错误分成用户能处理的几类（参考 cc-switch 的连接诊断）。
+pub(crate) fn classify_request_error(err: &reqwest::Error) -> String {
+    use std::error::Error as _;
+    let mut chain = err.to_string();
+    let mut source = err.source();
+    while let Some(inner) = source {
+        chain.push_str(" | ");
+        chain.push_str(&inner.to_string());
+        source = inner.source();
+    }
+    classify_error_text(err.is_timeout(), err.is_connect(), &chain)
+}
+
+pub(crate) fn classify_error_text(timeout: bool, connect: bool, chain: &str) -> String {
+    let lower = chain.to_ascii_lowercase();
+    if timeout {
+        "请求超时：服务器太久没有回应。请检查网络，或稍后再试".to_string()
+    } else if lower.contains("dns")
+        || lower.contains("failed to lookup")
+        || lower.contains("nodename nor servname")
+        || lower.contains("name or service not known")
+        || lower.contains("no such host")
+    {
+        "找不到服务器：域名解析失败。请检查网络是否已连接，或地址是否写错".to_string()
+    } else if lower.contains("certificate") || lower.contains("tls") || lower.contains("ssl") {
+        "安全连接失败：证书校验没有通过。可能是网络被代理或拦截，请关闭抓包工具或换个网络"
+            .to_string()
+    } else if lower.contains("connection refused") {
+        "服务器拒绝连接：这个地址上没有服务在运行。请检查地址和端口".to_string()
+    } else if lower.contains("connection reset")
+        || lower.contains("broken pipe")
+        || lower.contains("connection closed")
+    {
+        "连接被中断：可能被防火墙、公司网络或代理拦截。请换个网络或检查代理设置".to_string()
+    } else if lower.contains("proxy") {
+        "代理连接失败：请检查系统代理或 VPN 设置".to_string()
+    } else if connect {
+        "网络连接失败：无法连接到服务器。请检查网络、代理或 VPN".to_string()
+    } else {
+        format!("请求异常: {chain}")
+    }
+}
+
 fn handle_stream_request_error(
     err: &reqwest::Error,
     latency_ms: u64,
     on_event: &Channel<TestStreamEvent>,
 ) -> ApiTestResult {
-    let msg = if err.is_timeout() {
-        "请求超时 (超过 60 秒未收到响应)".to_string()
-    } else if err.is_connect() {
-        "网络连接失败: 无法连接至服务节点".to_string()
-    } else {
-        format!("请求异常: {}", err)
-    };
+    let msg = classify_request_error(err);
 
     let _ = on_event.send(TestStreamEvent::Log {
         text: msg.clone(),
@@ -798,13 +835,7 @@ async fn send_test_request(request: reqwest::RequestBuilder) -> ApiTestResult {
         }
         Err(err) => {
             let latency = start.elapsed().as_millis() as u64;
-            let message = if err.is_timeout() {
-                "请求超时 (超过 60 秒未收到响应，请检查网络环境或开启VPN进行重试)".to_string()
-            } else if err.is_connect() {
-                "网络连接失败: 无法连接至服务节点".to_string()
-            } else {
-                format!("连接失败或请求异常: {}", err)
-            };
+            let message = classify_request_error(&err);
             ApiTestResult {
                 success: false,
                 message,
@@ -1374,5 +1405,33 @@ mod tests {
             &messages,
             CursorProbeProtocol::ChatCompletions
         ));
+    }
+}
+
+#[cfg(test)]
+mod error_classification_tests {
+    use super::classify_error_text;
+
+    #[test]
+    fn network_failures_get_a_specific_reason() {
+        assert!(classify_error_text(true, false, "x").starts_with("请求超时"));
+        assert!(
+            classify_error_text(false, true, "dns error: failed to lookup address")
+                .starts_with("找不到服务器")
+        );
+        assert!(classify_error_text(
+            false,
+            true,
+            "tcp connect error: Connection refused (os error 61)"
+        )
+        .starts_with("服务器拒绝连接"));
+        assert!(
+            classify_error_text(false, false, "connection reset by peer").starts_with("连接被中断")
+        );
+        assert!(
+            classify_error_text(false, true, "invalid peer certificate: UnknownIssuer")
+                .starts_with("安全连接失败")
+        );
+        assert!(classify_error_text(false, true, "other").starts_with("网络连接失败"));
     }
 }

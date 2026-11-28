@@ -1,9 +1,12 @@
 // WorkBuddy 一键配置：默认把这把密钥所在分组能用的全部对话模型都写进去，
 // 用户在 WorkBuddy 的模型列表里可以直接挑，不用回来再配。
-import { fetchDshModels, setWorkbuddyConfig } from "./api";
+import { fetchDshModels, syncWorkbuddyModels, type WorkbuddySyncResult } from "./api";
 import type { WorkbuddySavePayload } from "../types";
 
-/** 一键配置写入每个模型时使用的统一能力参数 */
+/**
+ * 一键配置的默认模型参数。整批写入时，每个模型的图片、思考和长度上限
+ * 由应用按模型名单独设置，这里的能力字段只在单独保存时使用。
+ */
 export function workbuddyQuickPayload(
   url: string,
   apiKey: string,
@@ -64,25 +67,29 @@ export async function resolveWorkbuddyQuickModels(
 }
 
 /**
- * 默认模型已通过检查并写入后，把其余模型逐个写入。
- * 单个模型写入失败不影响其他模型；`isCurrent` 为假（账号已切换）时立即停止。
+ * 默认模型已通过检查后，一次写入默认模型和分组里的其余模型：
+ * 不覆盖用户自己配的同名模型，并清掉上次写入、这次分组里已经没有的模型。
  */
-export async function saveWorkbuddyExtraModels(
+export async function syncWorkbuddyQuickModels(
   base: WorkbuddySavePayload,
-  models: string[],
-  isCurrent: () => boolean = () => true,
-): Promise<{ saved: number; failed: string[] }> {
-  let saved = 0;
-  const failed: string[] = [];
-  for (const model of models) {
-    if (!isCurrent()) break;
-    try {
-      await setWorkbuddyConfig({ ...base, model });
-      saved += 1;
-    } catch (error) {
-      console.warn(`WorkBuddy 模型 ${model} 写入失败`, error);
-      failed.push(model);
-    }
+  extraModels: string[],
+): Promise<WorkbuddySyncResult> {
+  const result = await syncWorkbuddyModels(base, extraModels);
+  return {
+    written: result?.written ?? [base.model, ...extraModels],
+    skipped: result?.skipped ?? [],
+    removed: result?.removed ?? [],
+  };
+}
+
+/** 给用户看的一句话结果，例如「共添加 12 个模型，保留了你自己配置的 1 个同名模型」 */
+export function describeWorkbuddySync(result: WorkbuddySyncResult): string {
+  const parts = [`共添加 ${result.written.length} 个模型`];
+  if (result.skipped.length > 0) {
+    parts.push(`保留了你自己配置的 ${result.skipped.length} 个同名模型`);
   }
-  return { saved, failed };
+  if (result.removed.length > 0) {
+    parts.push(`移除了 ${result.removed.length} 个已经用不了的旧模型`);
+  }
+  return parts.join("，");
 }

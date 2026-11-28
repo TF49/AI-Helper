@@ -1,6 +1,7 @@
-// 社群入口（QQ 群 / 微信群 / 抖音）的名称、账号和二维码全部由管理员在后台配置，
-// 应用联网读取并缓存，自身不内置任何渠道：后台一个二维码都没有时，
-// 列表为空，「加入社群」的入口整体不显示。
+// 社群入口（QQ 群 / 微信群 / 抖音）的名称和账号由管理员在后台配置，
+// 应用联网读取并缓存，自身不内置任何渠道。应用里不显示二维码（后台配置的
+// 二维码图片不会被读取）：一个填了名称或账号的启用渠道都没有时，列表为空，
+// 「加入社群」的入口整体不显示。
 import { useEffect, useState } from "react";
 
 export type CommunityChannelId = "qq" | "wechat" | "douyin";
@@ -11,19 +12,17 @@ export interface CommunityChannel {
   name: string;
   /** 群号、微信号或抖音号；可为空 */
   account: string;
-  /** 二维码下方的一句说明；为空时用默认文案 */
+  /** 账号下方的一句说明；为空时用默认文案 */
   hint: string;
-  /** 二维码图片：后台下发的 data:image 内嵌图片 */
-  qrImage: string;
 }
 
 export const COMMUNITY_CHANNEL_META: Record<
   CommunityChannelId,
   { title: string; accountLabel: string; defaultHint: string }
 > = {
-  qq: { title: "QQ 群", accountLabel: "群号", defaultHint: "使用手机 QQ 扫一扫，加入售后服务群" },
-  wechat: { title: "微信群", accountLabel: "微信号", defaultHint: "使用微信扫一扫，加入交流群" },
-  douyin: { title: "抖音", accountLabel: "抖音号", defaultHint: "使用抖音扫一扫，关注我们" },
+  qq: { title: "QQ 群", accountLabel: "群号", defaultHint: "在 QQ 里搜索群号，加入售后服务群" },
+  wechat: { title: "微信群", accountLabel: "微信号", defaultHint: "在微信里搜索微信号，添加后拉你进群" },
+  douyin: { title: "抖音", accountLabel: "抖音号", defaultHint: "在抖音里搜索抖音号，关注我们" },
 };
 
 const CHANNEL_ORDER: CommunityChannelId[] = ["qq", "wechat", "douyin"];
@@ -31,10 +30,9 @@ const CACHE_KEY = "ai_helper_community_config";
 const TELEMETRY_SERVER_URL_KEY = "ai_helper_telemetry_server_url";
 const REPORT_PATH = /\/api\/telemetry\/report\/?$/;
 const REFRESH_INTERVAL_MS = 10 * 60 * 1000;
+// 联网失败时缓存最多沿用 7 天：过期后不再展示旧的群信息（群可能已解散或换号）
+const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const TEXT_LIMITS = { name: 40, account: 60, hint: 80 } as const;
-// 与后台的校验一致：只接受内嵌的 PNG / JPEG / WebP，不加载任何外链图片
-const IMAGE_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const IMAGE_MAX_CHARS = 600_000;
 
 function configEndpoint(): string {
   let reportUrl = "";
@@ -56,8 +54,8 @@ function cleanText(value: unknown, limit: number): string {
 
 /**
  * 把后台返回的内容规整成可展示的渠道列表。后台内容不可信：
- * 字段只取文字，图片只取符合格式的内嵌图片。
- * 显示规则只有一条：渠道已启用且有二维码才显示，没有二维码就不显示。
+ * 字段只取文字，二维码图片一律忽略。
+ * 显示规则：渠道已启用，且填了名称或账号才显示。
  */
 export function parseCommunityChannels(payload: unknown): CommunityChannel[] {
   const raw = (payload as { channels?: unknown } | null)?.channels;
@@ -68,15 +66,15 @@ export function parseCommunityChannels(payload: unknown): CommunityChannel[] {
       | Record<string, unknown>
       | undefined;
     if (!item || item.enabled !== true) continue;
-    const image = typeof item.qr_image === "string" ? item.qr_image : "";
-    if (!image || image.length > IMAGE_MAX_CHARS || !IMAGE_PATTERN.test(image)) continue;
+    const name = cleanText(item.name, TEXT_LIMITS.name);
+    const account = cleanText(item.account, TEXT_LIMITS.account);
+    if (!name && !account) continue;
     channels.push({
       id,
       // 没填名称时用渠道名（「微信群」「抖音」）顶上
-      name: cleanText(item.name, TEXT_LIMITS.name) || COMMUNITY_CHANNEL_META[id].title,
-      account: cleanText(item.account, TEXT_LIMITS.account),
+      name: name || COMMUNITY_CHANNEL_META[id].title,
+      account,
       hint: cleanText(item.hint, TEXT_LIMITS.hint),
-      qrImage: image,
     });
   }
   return channels;
@@ -98,8 +96,15 @@ function readCache(): CachedConfig | null {
   }
 }
 
+function isCacheExpired(cached: CachedConfig, now = Date.now()): boolean {
+  // 时间戳明显在未来（时钟被改过或数据被篡改）也按过期处理
+  return now - cached.fetchedAt > CACHE_MAX_AGE_MS || cached.fetchedAt - now > CACHE_MAX_AGE_MS;
+}
+
 function channelsFromCache(): CommunityChannel[] {
-  return parseCommunityChannels(readCache()?.config);
+  const cached = readCache();
+  if (!cached || isCacheExpired(cached)) return [];
+  return parseCommunityChannels(cached.config);
 }
 
 let inFlight: Promise<CommunityChannel[]> | null = null;
@@ -147,7 +152,9 @@ export function useCommunityChannels(refreshKey: unknown): CommunityChannel[] {
 
   useEffect(() => {
     const cached = readCache();
-    if (cached && Date.now() - cached.fetchedAt < REFRESH_INTERVAL_MS) return;
+    if (cached && !isCacheExpired(cached) && Date.now() - cached.fetchedAt < REFRESH_INTERVAL_MS) {
+      return;
+    }
     let cancelled = false;
     void refreshCommunityChannels().then((next) => {
       if (!cancelled) setChannels(next);

@@ -205,9 +205,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
 
   // 额度与计算
   const quotaUsd = wallet && typeof wallet.quota_usd === "number" ? wallet.quota_usd : 0;
-  const quotaCny = wallet && typeof wallet.quota_cny === "number" ? wallet.quota_cny : 0;
   const usedUsd = wallet && typeof wallet.used_quota_usd === "number" ? wallet.used_quota_usd : 0;
-  const usedCny = wallet && typeof wallet.used_quota_cny === "number" ? wallet.used_quota_cny : 0;
   const requestCount = wallet && typeof wallet.request_count === "number" ? wallet.request_count : 0;
 
   // 资金总池与百分比进度
@@ -437,10 +435,6 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                 <div className="text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400 tracking-tight pt-0.5 truncate">
                   ${quotaUsd.toFixed(4)}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-gray-400 font-mono flex items-center justify-between">
-                  <span>≈ ¥{quotaCny.toFixed(4)}</span>
-                  <span className="text-[10px] text-slate-400 opacity-80">1¥ = $4.00</span>
-                </div>
               </div>
 
               {/* 已消耗额度 */}
@@ -456,9 +450,6 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                 </div>
                 <div className="text-2xl font-bold font-mono text-slate-800 dark:text-gray-100 tracking-tight pt-0.5 truncate">
                   ${usedUsd.toFixed(4)}
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-gray-400 font-mono">
-                  ≈ ¥{usedCny.toFixed(4)}
                 </div>
               </div>
 

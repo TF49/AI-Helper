@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ChevronDown, ArrowLeft } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
@@ -10,15 +10,18 @@ import {
   CursorIcon,
   DeepSeekHarnessIcon,
 } from "../BrandIcons";
-import { ChatGPTPanel } from "../ChatGPTPanel";
-import { ClaudePanel } from "../ClaudePanel";
-import { WorkbuddyPanel } from "../WorkbuddyPanel";
-import { AccioWorkPanel } from "../AccioWorkPanel";
-import { CursorPanel } from "../CursorPanel";
-import { DshPanel } from "../DshPanel";
 import { AgentMatrixLobby } from "../workbench/AgentMatrixLobby";
 import { cn } from "../../lib/utils";
 import type { AgentTool } from "../../types";
+
+// 高级设置面板只在点进去时才加载，首页启动不用解析它们
+const ChatGPTPanel = lazy(() => import("../ChatGPTPanel").then((m) => ({ default: m.ChatGPTPanel })));
+const ClaudePanel = lazy(() => import("../ClaudePanel").then((m) => ({ default: m.ClaudePanel })));
+const WorkbuddyPanel = lazy(() => import("../WorkbuddyPanel").then((m) => ({ default: m.WorkbuddyPanel })));
+const AccioWorkPanel = lazy(() => import("../AccioWorkPanel").then((m) => ({ default: m.AccioWorkPanel })));
+const CursorPanel = lazy(() => import("../CursorPanel").then((m) => ({ default: m.CursorPanel })));
+const DshPanel = lazy(() => import("../DshPanel").then((m) => ({ default: m.DshPanel })));
+
 
 interface WorkspaceViewProps {
   activeTool: AgentTool;
@@ -216,6 +219,7 @@ export function WorkspaceView({
               transition={{ duration: 0.2 }}
               className="w-full flex-1 min-h-0 overflow-y-auto"
             >
+              <Suspense fallback={<PanelFallback />}>
               {activeTool === "chatgpt" ? (
                 <ChatGPTPanel />
               ) : activeTool === "claude" ? (
@@ -229,10 +233,19 @@ export function WorkspaceView({
               ) : (
                 <CursorPanel />
               )}
+              </Suspense>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
+    </div>
+  );
+}
+
+function PanelFallback() {
+  return (
+    <div className="w-full py-16 flex items-center justify-center text-xs text-slate-400">
+      正在加载…
     </div>
   );
 }

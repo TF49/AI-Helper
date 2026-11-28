@@ -116,9 +116,23 @@ fn restore_onboarding_at(state: &Path, marker: &Path) -> Result<bool, AppError> 
     if !marker.exists() {
         return Ok(false);
     }
+    // 用户后来自己登录了 Anthropic 官方账号：引导已经由官方流程完成，
+    // 不能再把它重置掉，只丢弃我们的归属记录。
+    if signed_in_officially(state) {
+        std::fs::remove_file(marker)?;
+        return Ok(false);
+    }
     let changed = clear_onboarding_at(state)?;
     std::fs::remove_file(marker)?;
     Ok(changed)
+}
+
+fn signed_in_officially(state: &Path) -> bool {
+    std::fs::read(state)
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
+        .and_then(|value| value.get("oauthAccount").cloned())
+        .is_some_and(|account| account.is_object() && !account.as_object().unwrap().is_empty())
 }
 
 /// After configuring Claude Code: make a fresh CLI start straight into the
@@ -271,10 +285,23 @@ pub fn merge_claude_settings(
             Value::String(model_str.to_string()),
         );
         root.insert("model".to_string(), Value::String(model_str.to_string()));
+        // Claude Code 的后台小任务、子代理和 /model 里的三档默认请求 Haiku / Sonnet / Opus。
+        // 中转分组里通常没有这些官方模型名，全部指向同一个已测试通过的模型，
+        // 避免后台请求失败（cc-switch 的第三方预设也是这么做的）。
+        for name in TIER_MODEL_ENV {
+            env.insert(name.to_string(), Value::String(model_str.to_string()));
+        }
     }
     root.insert("env".to_string(), Value::Object(env));
     Ok(Value::Object(root))
 }
+
+/// Claude Code 三档默认模型变量，AI Helper 配置时都写成同一个模型。
+pub const TIER_MODEL_ENV: [&str; 3] = [
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+];
 
 pub fn set_claude_config(
     url: String,
@@ -372,6 +399,23 @@ mod onboarding_tests {
 
     fn read(path: &Path) -> Value {
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn restore_keeps_onboarding_after_an_official_sign_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join(".claude.json");
+        let marker = dir.path().join(".ai-helper/claude_onboarding_skipped");
+        std::fs::write(&state, br#"{"numStartups":1}"#).unwrap();
+        assert!(skip_onboarding_at(&state, &marker).unwrap());
+        // 用户随后用官方账号登录
+        let mut value = read(&state);
+        value["oauthAccount"] = serde_json::json!({"emailAddress": "someone"});
+        std::fs::write(&state, serde_json::to_vec(&value).unwrap()).unwrap();
+
+        assert!(!restore_onboarding_at(&state, &marker).unwrap());
+        assert_eq!(read(&state)["hasCompletedOnboarding"], true);
+        assert!(!marker.exists());
     }
 
     #[test]
@@ -514,6 +558,9 @@ mod tests {
         assert_eq!(json["env"]["ANTHROPIC_AUTH_TOKEN"], "sk-test");
         assert_eq!(json["env"]["ANTHROPIC_MODEL"], "claude-test");
         assert_eq!(json["model"], "claude-test");
+        for name in TIER_MODEL_ENV {
+            assert_eq!(json["env"][name], "claude-test");
+        }
     }
 
     #[test]

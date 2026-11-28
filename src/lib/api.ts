@@ -170,8 +170,9 @@ function previewScenarioResponse(
       };
     }
     case "set_workbuddy_config":
+    case "sync_workbuddy_models":
     case "set_accio_config": {
-      const app = cmd === "set_workbuddy_config" ? "workbuddy" : "acciowork";
+      const app = cmd === "set_accio_config" ? "acciowork" : "workbuddy";
       localStorage.setItem(
         PREVIEW_SCENARIO_KEY,
         JSON.stringify({
@@ -179,6 +180,16 @@ function previewScenarioResponse(
           configured: [...new Set([...(scenario.configured ?? []), app])],
         }),
       );
+      if (cmd === "sync_workbuddy_models") {
+        const p = args as { payload?: { model?: string }; extraModels?: string[] } | undefined;
+        return {
+          value: {
+            written: [p?.payload?.model ?? "glm-5.3", ...(p?.extraModels ?? [])],
+            skipped: [],
+            removed: [],
+          },
+        };
+      }
       return { value: undefined };
     }
     case "restart_target_app":
@@ -221,6 +232,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
         config_exists: true,
         config_path: "~/.workbuddy/models.json",
         configured_models: [],
+        supported_efforts: [],
       } as unknown as T;
     case "get_dsh_config":
       return {
@@ -906,6 +918,43 @@ export async function fetchDshModels(url: string | null, apiKey: string): Promis
 /** 查询各模型按协议会写入哪条 aihelper-* 路由 */
 export async function classifyDshModels(models: string[]): Promise<DshModelRoute[]> {
   return invoke<DshModelRoute[]>("classify_dsh_models", { models });
+}
+
+export interface WorkbuddySyncResult {
+  /** 写入（或更新）了的模型 */
+  written: string[];
+  /** 用户自己配过同名模型，没有覆盖 */
+  skipped: string[];
+  /** 以前写入、这次分组里已经没有的模型，已清掉 */
+  removed: string[];
+}
+
+/** 一键配置：一次写入默认模型和分组里的其余模型，并清掉过期的旧模型 */
+export async function syncWorkbuddyModels(
+  payload: WorkbuddySavePayload,
+  extraModels: string[],
+): Promise<WorkbuddySyncResult> {
+  return invoke<WorkbuddySyncResult>("sync_workbuddy_models", { payload, extraModels });
+}
+
+export interface EnvConflict {
+  name: string;
+  /** 为空表示只在当前登录环境里，应用改不了 */
+  file: string | null;
+  line: number | null;
+}
+
+/** 找出 shell 启动文件里会盖过这里配置的环境变量（目前检查 Claude Code） */
+export async function checkEnvConflicts(client: "claude"): Promise<EnvConflict[]> {
+  return invoke<EnvConflict[]>("check_env_conflicts", { client });
+}
+
+/** 把这些行注释掉（先备份），返回实际停用的行数 */
+export async function disableEnvConflicts(
+  client: "claude",
+  conflicts: EnvConflict[],
+): Promise<number> {
+  return invoke<number>("disable_env_conflicts", { client, conflicts });
 }
 
 export async function deleteWorkbuddyModel(

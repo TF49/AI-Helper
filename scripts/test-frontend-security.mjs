@@ -359,7 +359,7 @@ const rawWallet = (extra = {}) => {
 
 
 
-test("wallet cards display USD and CNY balances accurately using 1:4 rate and 500k quota per unit", async () => {
+test("wallet cards display USD balances only using 1:4 rate and 500k quota per unit", async () => {
 
   for (const component of ["AccountBalanceCard", "PersonalCenterPanel"]) {
 
@@ -389,9 +389,9 @@ test("wallet cards display USD and CNY balances accurately using 1:4 rate and 50
 
     assert.ok(text.includes("327.2761"), `${component} did not display correct USD balance`);
 
-    assert.ok(text.includes("81.82") || text.includes("81.8190"), `${component} did not display correct CNY balance`);
-
-    assert.ok(text.includes("1¥=4$") || text.includes("1¥ = $4.00"), `${component} did not display exchange rate`);
+    // 余额只显示美元，不显示人民币换算金额
+    assert.ok(!text.includes("≈ ¥") && !text.includes("= ¥"), `${component} should not display a CNY amount`);
+    assert.ok(!text.includes("81.82"), `${component} should not display the CNY balance`);
 
   }
 

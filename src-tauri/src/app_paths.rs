@@ -161,6 +161,37 @@ fn in_mac_bundle_named(exe: Option<&Path>, names: &[&str]) -> bool {
         .is_some_and(|stem| names.contains(&stem.as_str()))
 }
 
+/// Whether the bundle's identifier contains one of `markers` (lowercase).
+/// Only a readable XML `Info.plist` can rule a bundle out; a missing or
+/// binary plist is accepted so detection never gets stricter than the name.
+fn mac_bundle_id_matches(bundle: &Path, markers: &[&str]) -> bool {
+    let Ok(text) = std::fs::read_to_string(bundle.join("Contents/Info.plist")) else {
+        return true;
+    };
+    let Some(after) = text.split("<key>CFBundleIdentifier</key>").nth(1) else {
+        return true;
+    };
+    let Some(id) = after
+        .split("<string>")
+        .nth(1)
+        .and_then(|rest| rest.split("</string>").next())
+    else {
+        return true;
+    };
+    let id = id.trim().to_lowercase();
+    markers.iter().any(|marker| id.contains(marker))
+}
+
+/// Like [`in_mac_bundle_named`], and the bundle identifier must also look like
+/// the vendor's, so an unrelated app that happens to be called
+/// `WorkBuddy.app` is never treated (and restarted) as the real one.
+fn in_mac_bundle_identified(exe: Option<&Path>, names: &[&str], id_markers: &[&str]) -> bool {
+    in_mac_bundle_named(exe, names)
+        && exe
+            .and_then(mac_main_bundle_of)
+            .is_some_and(|bundle| mac_bundle_id_matches(&bundle, id_markers))
+}
+
 /// macOS: the path to report for a detected app. A binary inside a bundle is
 /// reported as the bundle itself, which is what `open` expects; opening the
 /// inner binary would start it in a Terminal window instead.
@@ -232,7 +263,7 @@ fn matches_process(
                 || name_lower == "workbuddy"
                 || cmd_line.contains("workbuddyai.exe")
                 || cmd_line.contains("workbuddy.exe")
-                || in_mac_bundle_named(exe_path, &["workbuddy", "workbuddyai"])
+                || in_mac_bundle_identified(exe_path, &["workbuddy", "workbuddyai"], &["workbuddy"])
         }
         "acciowork" => {
             if name_lower.contains("crashpad")
@@ -247,7 +278,7 @@ fn matches_process(
                 || name_lower == "accio work"
                 || cmd_line.contains("accio.exe")
                 || cmd_line.contains("accio work.exe")
-                || in_mac_bundle_named(exe_path, &["accio", "accio work"])
+                || in_mac_bundle_identified(exe_path, &["accio", "accio work"], &["accio"])
         }
         "cursor" => {
             if name_lower.contains("crashpad")
@@ -1220,6 +1251,9 @@ pub fn detect_accio_client_path_internal(
 ) -> DetectedPathInfo {
     // 1. 尝试从运行中进程获取真实可执行路径
     if let Some(path) = running_exe {
+        // 报告 .app 本身：直接打开里面的可执行文件会弹出一个终端窗口
+        #[cfg(target_os = "macos")]
+        let path = mac_launch_path(path);
         return DetectedPathInfo {
             app_type: "acciowork".to_string(),
             path: path.to_string_lossy().to_string(),
@@ -1801,6 +1835,42 @@ mod tests {
     fn test_detect_dsh_client_path_does_not_panic() {
         let detected = detect_dsh_client_path();
         assert_eq!(detected.app_type, "dsh");
+    }
+
+    #[test]
+    fn mac_bundle_with_a_foreign_identifier_is_not_the_app() {
+        let root = tempfile::tempdir().unwrap();
+        let plist = |id: &str| {
+            format!("<?xml version=\"1.0\"?><plist><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>")
+        };
+        let real = root.path().join("WorkBuddy.app");
+        let fake = root.path().join("Other/WorkBuddy.app");
+        for (bundle, id) in [
+            (&real, "com.tencent.workbuddy.mac"),
+            (&fake, "com.example.notes"),
+        ] {
+            std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+            std::fs::write(bundle.join("Contents/Info.plist"), plist(id)).unwrap();
+        }
+        let real_exe = real.join("Contents/MacOS/Electron");
+        let fake_exe = fake.join("Contents/MacOS/Electron");
+        assert!(matches_process(
+            "workbuddy",
+            "electron",
+            "",
+            Some(&real_exe)
+        ));
+        assert!(!matches_process(
+            "workbuddy",
+            "electron",
+            "",
+            Some(&fake_exe)
+        ));
+        // 读不到 Info.plist 时不比按名字匹配更严格
+        let bare = root
+            .path()
+            .join("Bare/WorkBuddy.app/Contents/MacOS/Electron");
+        assert!(matches_process("workbuddy", "electron", "", Some(&bare)));
     }
 
     #[test]

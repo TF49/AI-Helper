@@ -37,6 +37,9 @@ import {
   checkAppProcessStatus,
   restartTargetApp,
 } from "../lib/api";
+import type { WorkbuddySyncResult } from "../lib/api";
+import { describeWorkbuddySync, syncWorkbuddyQuickModels } from "../lib/workbuddyQuick";
+import { friendlyTestFailure } from "../lib/testFailure";
 import type {
   ApiTestResult,
   TestStreamEvent,
@@ -57,6 +60,12 @@ export interface TerminalTestModalProps {
   apiKey: string;
   model: string;
   workbuddyPayload?: WorkbuddySavePayload;
+  /**
+   * 一键配置：传入时，检查通过后把默认模型和这些模型一次写入 WorkBuddy
+   * （不覆盖用户自己的同名模型，清掉过期的旧模型），结果交给 onWorkbuddySynced。
+   */
+  workbuddyExtraModels?: string[];
+  onWorkbuddySynced?: (result: WorkbuddySyncResult) => void;
   accioPayload?: AccioConfig;
   cursorPayload?: CursorConfig;
   /** DeepSeek Harness：逐个测试已启用的分组路由，全部通过后一次写入 */
@@ -87,6 +96,8 @@ export function TerminalTestModal({
   apiKey,
   model,
   workbuddyPayload,
+  workbuddyExtraModels,
+  onWorkbuddySynced,
   accioPayload,
   cursorPayload,
   dshPayload,
@@ -393,7 +404,15 @@ export function TerminalTestModal({
             `💾 正在将配置保存至本地 models.json (多模型拼接保存)...`,
             "info",
           );
-          if (workbuddyPayload) {
+          if (workbuddyPayload && workbuddyExtraModels) {
+            if (!isSessionCurrent()) return;
+            const result = await syncWorkbuddyQuickModels(workbuddyPayload, workbuddyExtraModels);
+            addLog(`✓ ${describeWorkbuddySync(result)}`, "success");
+            if (result.skipped.length > 0) {
+              addLog(`  没有改动你自己配置的：${result.skipped.join("、")}`, "dim");
+            }
+            onWorkbuddySynced?.(result);
+          } else if (workbuddyPayload) {
             if (!isSessionCurrent()) return;
             await setWorkbuddyConfig(workbuddyPayload);
           } else {
@@ -580,7 +599,7 @@ export function TerminalTestModal({
           "error",
         );
         if (!quietRef.current) toast.error(`连通性测试失败，未保存配置`);
-        onFailureRef.current?.("模型暂时连不上，原来的设置没有变");
+        onFailureRef.current?.(friendlyTestFailure(testResult ?? {}));
       }
     } catch (err) {
       if (!openRef.current) return;

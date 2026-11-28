@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Toaster, toast } from "sonner";
 import {
   Minus,
@@ -24,10 +24,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
 import { BrandLogo } from "./components/BrandIcons";
 import { WorkspaceView } from "./components/views/WorkspaceView";
-import { UsageLogsView } from "./components/views/UsageLogsView";
-import { UserCenterView } from "./components/views/UserCenterView";
-import { ToolsEnvironmentView } from "./components/views/ToolsEnvironmentView";
-import { SettingsView } from "./components/views/SettingsView";
 import { AnnouncementModal, LATEST_ANNOUNCEMENT_ID } from "./components/AnnouncementModal";
 import { QuickToolsModal } from "./components/QuickToolsModal";
 import { FeedbackModal } from "./components/FeedbackModal";
@@ -50,6 +46,13 @@ import { ForceUpdateModal, useAppUpdater } from "./components/ForceUpdateModal";
 import { useSettings } from "./lib/useSettings";
 import type { MainNav, AgentTool, UserInfo } from "./types";
 import { dshBindingToolId, DSH_QUICK_MODEL } from "./lib/dshQuickPayload";
+
+// 首页以外的页面点开时才加载，缩短启动时间
+const UsageLogsView = lazy(() => import("./components/views/UsageLogsView").then((m) => ({ default: m.UsageLogsView })));
+const UserCenterView = lazy(() => import("./components/views/UserCenterView").then((m) => ({ default: m.UserCenterView })));
+const ToolsEnvironmentView = lazy(() => import("./components/views/ToolsEnvironmentView").then((m) => ({ default: m.ToolsEnvironmentView })));
+const SettingsView = lazy(() => import("./components/views/SettingsView").then((m) => ({ default: m.SettingsView })));
+
 
 type NetworkState = "checking" | "reachable" | "unreachable";
 
@@ -114,9 +117,15 @@ function AppContent() {
     setHasUnreadAnnouncement(false);
   };
 
-  // 社群渠道全部来自管理员后台；一个带二维码的渠道都没有时，所有入口都不显示
+  // 社群渠道全部来自管理员后台；一个可显示的渠道都没有时，所有入口都不显示
   const communityChannels = useCommunityChannels(qqGroupModalOpen);
   const hasCommunity = communityChannels.length > 0;
+
+  // 弹窗打开期间渠道被后台全部关闭时，弹窗会因没有内容而不渲染；
+  // 同时把打开状态复位，避免渠道恢复后弹窗自己又冒出来
+  useEffect(() => {
+    if (!hasCommunity) setQqGroupModalOpen(false);
+  }, [hasCommunity]);
 
   const handleOpenQqGroup = () => {
     setQqGroupModalOpen(true);
@@ -802,7 +811,7 @@ function AppContent() {
                   transition={{ duration: 0.15 }}
                   className="w-full flex-1 flex flex-col min-h-0 overflow-y-auto"
                 >
-                  <UsageLogsView />
+                  <Suspense fallback={null}><UsageLogsView /></Suspense>
                 </motion.div>
               ) : mainNav === "account" ? (
                 <motion.div
@@ -813,9 +822,11 @@ function AppContent() {
                   transition={{ duration: 0.15 }}
                   className="w-full flex-1 flex flex-col min-h-0 overflow-y-auto"
                 >
+                  <Suspense fallback={null}>
                   <UserCenterView
                     onNavigate={(targetNav) => handleSelectNav(targetNav)}
                   />
+                  </Suspense>
                 </motion.div>
               ) : mainNav === "tools" ? (
                 <motion.div
@@ -826,10 +837,12 @@ function AppContent() {
                   transition={{ duration: 0.15 }}
                   className="w-full flex-1 flex flex-col min-h-0 overflow-y-auto"
                 >
+                  <Suspense fallback={null}>
                   <ToolsEnvironmentView
                     onOpenInitModal={() => setInitModalOpen(true)}
                     onOpenToolsModal={() => setToolsOpen(true)}
                   />
+                  </Suspense>
                 </motion.div>
               ) : (
                 <motion.div
@@ -840,12 +853,14 @@ function AppContent() {
                   transition={{ duration: 0.15 }}
                   className="w-full flex-1 flex flex-col min-h-0 overflow-y-auto"
                 >
+                  <Suspense fallback={null}>
                   <SettingsView
                     appVersion={appVersion}
                     onOpenFeedback={() => setFeedbackModalOpen(true)}
                     onCheckUpdates={() => void checkForUpdates(true)}
                     isCheckingUpdates={isManualChecking}
                   />
+                  </Suspense>
                 </motion.div>
               )}
             </AnimatePresence>

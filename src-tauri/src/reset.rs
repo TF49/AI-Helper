@@ -803,10 +803,13 @@ fn parse_snapshot_json(snapshot: Option<&[u8]>) -> Option<Value> {
         .ok()
 }
 
-const CLAUDE_MANAGED_ENV: [&str; 3] = [
+const CLAUDE_MANAGED_ENV: [&str; 6] = [
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_MODEL",
+    crate::claude::TIER_MODEL_ENV[0],
+    crate::claude::TIER_MODEL_ENV[1],
+    crate::claude::TIER_MODEL_ENV[2],
 ];
 
 fn reconcile_claude(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec<u8>>, AppError> {
@@ -1104,11 +1107,7 @@ fn clean_legacy_claude(raw: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
         .and_then(Value::as_str)
         .map(str::to_owned);
     if let Some(env) = root.get_mut("env").and_then(Value::as_object_mut) {
-        for name in [
-            "ANTHROPIC_BASE_URL",
-            "ANTHROPIC_AUTH_TOKEN",
-            "ANTHROPIC_MODEL",
-        ] {
+        for name in CLAUDE_MANAGED_ENV {
             env.remove(name);
         }
         if env.is_empty() {
