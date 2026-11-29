@@ -1031,6 +1031,9 @@
       <button class="tab-btn" data-tab="settings">
         ⚙️ 监控服务与上报配置
       </button>
+      <a class="tab-btn" href="community-config.html" style="text-decoration: none">
+        📣 社群二维码配置
+      </a>
     </nav>
 
     <!-- ===================================================================== -->
@@ -1512,7 +1515,7 @@
   <div id="toast" class="toast"></div>
 
   <!-- 引入客户端诊断核心引擎 -->
-  <script src="assets/diagnostics-core.js?v=1.0.88"></script>
+  <script src="assets/diagnostics-core.js?v=1.0.89"></script>
 
   <!-- 页面主控制逻辑 (100% 真实数据交互) -->
   <script>
@@ -2378,8 +2381,8 @@
             error_details: {
               errorType: 'InternalDevSimulatedError',
               message: 'AI-Helper Simulated Test Error: Gateway connection timeout during diagnostic probe',
-              stack: 'Error: Gateway timeout\n    at DiagnosticProbe.run (website/assets/diagnostics-core.js?v=1.0.88    at HTMLButtonElement.dispatch (website/diagnostics.html:120)',
-              source_file: 'diagnostics-core.js?v=1.0.88',
+              stack: 'Error: Gateway timeout\n    at DiagnosticProbe.run (website/assets/diagnostics-core.js?v=1.0.89    at HTMLButtonElement.dispatch (website/diagnostics.html:120)',
+              source_file: 'diagnostics-core.js?v=1.0.89',
             },
             breadcrumbs: window.DiagnosticsCore?.breadcrumbs || [],
           }),

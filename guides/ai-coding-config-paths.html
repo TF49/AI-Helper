@@ -17,7 +17,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/guides/ai-coding-config-paths.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.88-1">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -96,7 +96,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / 配置文件路径与环境变量大全</p>
     <article>
       <h1>AI 编程客户端配置文件路径与环境变量大全（Windows &amp; macOS）</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.88</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.89</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>Claude Code 读 <code>~/.claude/settings.json</code>，Codex CLI 读 <code>~/.codex/config.toml</code>，WorkBuddy 读 <code>~/.workbuddy/models.json</code>，DeepSeek Harness 读 <code>~/.dsh/profiles/desktop/cordis.patch.yml</code> 和 <code>~/.dsh/.credentials.yaml</code>。Cursor 和 Accio Work 不能直接填第三方 API，AI Helper 把它们的配置放在 <code>~/.ai-helper/</code> 下，并通过本地 Bridge（<code>127.0.0.1:8969</code> / <code>127.0.0.1:8787</code>）接入。Windows 上 <code>~</code> 即 <code>C:\Users\&lt;用户名&gt;</code>。</p>
