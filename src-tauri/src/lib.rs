@@ -24,6 +24,7 @@ mod process_manager;
 mod reset;
 mod safe_fs;
 mod secret_storage;
+mod tray;
 mod update_trust;
 mod updater;
 mod workbuddy;
@@ -824,8 +825,19 @@ async fn get_channel_group_overview(
 }
 
 #[tauri::command]
-async fn get_user_wallet() -> Result<auth::UserWalletInfo, String> {
-    auth::get_user_wallet().await
+async fn get_user_wallet(app: tauri::AppHandle) -> Result<auth::UserWalletInfo, String> {
+    let wallet = auth::get_user_wallet().await?;
+    tray::record_wallet(&app, &wallet);
+    Ok(wallet)
+}
+
+/// 首页把各软件的状态报给托盘；登录状态变化时也调用它，让托盘重新读一次余额
+#[tauri::command]
+async fn update_tray(app: tauri::AppHandle, clients: Option<Vec<tray::TrayClient>>) {
+    if let Some(clients) = clients {
+        tray::set_clients(&app, clients);
+    }
+    tray::refresh_balance(&app).await;
 }
 
 #[tauri::command]
@@ -867,68 +879,6 @@ async fn get_pricing_data() -> Result<auth::PricingResponse, String> {
     auth::get_pricing_data().await
 }
 
-fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
-    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-
-    let show_item = MenuItemBuilder::with_id("show", "显示 AI Helper 窗口").build(app)?;
-    let hide_item = MenuItemBuilder::with_id("hide", "隐藏主窗口").build(app)?;
-    let sep1 = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItemBuilder::with_id("quit", "彻底退出 AI Helper").build(app)?;
-
-    let menu = MenuBuilder::new(app)
-        .items(&[&show_item, &hide_item, &sep1, &quit_item])
-        .build()?;
-
-    if let Some(icon) = app.default_window_icon().cloned() {
-        let _tray = TrayIconBuilder::new()
-            .icon(icon)
-            .menu(&menu)
-            .show_menu_on_left_click(cfg!(not(target_os = "windows")))
-            .tooltip("AI Helper - 客户端后台守护中")
-            .on_menu_event(|app, event| match event.id.as_ref() {
-                "show" => {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.show();
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    }
-                }
-                "hide" => {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.hide();
-                    }
-                }
-                "quit" => {
-                    app.exit(0);
-                }
-                _ => {}
-            })
-            .on_tray_icon_event(|tray, event| {
-                if let TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                } = event
-                {
-                    let app = tray.app_handle();
-                    if let Some(window) = app.get_webview_window("main") {
-                        if window.is_visible().unwrap_or(false) {
-                            let _ = window.hide();
-                        } else {
-                            let _ = window.show();
-                            let _ = window.unminimize();
-                            let _ = window.set_focus();
-                        }
-                    }
-                }
-            })
-            .build(app)?;
-    }
-
-    Ok(())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -936,8 +886,9 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::default().build())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            if let Err(e) = setup_tray(app) {
+            if let Err(e) = tray::setup(app) {
                 log::warn!("初始化系统托盘失败: {}", e);
             }
 
@@ -1079,6 +1030,7 @@ pub fn run() {
             apply_api_key_to_agents,
             get_channel_group_overview,
             get_user_wallet,
+            update_tray,
             get_auto_start_status,
             set_auto_start_status,
             exit_app,

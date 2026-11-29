@@ -39,7 +39,7 @@ import {
 } from "../lib/api";
 import type { WorkbuddySyncResult } from "../lib/api";
 import { describeWorkbuddySync, syncWorkbuddyQuickModels } from "../lib/workbuddyQuick";
-import { friendlyTestFailure } from "../lib/testFailure";
+import { classifyTestFailure, type FailureFix } from "../lib/testFailure";
 import type {
   ApiTestResult,
   TestStreamEvent,
@@ -72,7 +72,7 @@ export interface TerminalTestModalProps {
   dshPayload?: DshSavePayload;
   onSuccess?: () => void | Promise<void>;
   /** 测试未通过或执行异常时回调（本地配置未被修改或未确认已保存） */
-  onFailure?: (message: string) => void;
+  onFailure?: (message: string, fix?: FailureFix) => void;
   /**
    * 安静模式：照常执行测试与写入，但不渲染终端窗口，也不弹出提示。
    * 首页卡片用它在卡片内显示一句进度；切回 false 即可展开完整技术日志。
@@ -599,7 +599,8 @@ export function TerminalTestModal({
           "error",
         );
         if (!quietRef.current) toast.error(`连通性测试失败，未保存配置`);
-        onFailureRef.current?.(friendlyTestFailure(testResult ?? {}));
+        const failure = classifyTestFailure(testResult ?? {});
+        onFailureRef.current?.(failure.text, failure.fix);
       }
     } catch (err) {
       if (!openRef.current) return;

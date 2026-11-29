@@ -42,10 +42,12 @@ import {
   openUrl,
   previewClientRestore,
   restoreClientToOfficial,
+  updateTray,
   type ResetClient,
 } from "../../lib/api";
+import type { FailureFix } from "../../lib/testFailure";
 import type { WorkbuddySyncResult } from "../../lib/api";
-import { warnClaudeEnvConflicts } from "../../lib/envConflicts";
+import { warnEnvConflicts } from "../../lib/envConflicts";
 import { useAuth } from "../../lib/useAuth";
 import {
   describeWorkbuddySync,
@@ -368,6 +370,26 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       configuredModel: cachedAgentsConfigMap?.["dsh-app"]?.model ?? null,
     },
   ]);
+
+  // 把已配置软件的状态同步到系统托盘菜单；登录状态变化时托盘也会重新读一次余额。
+  // 用拼好的字符串做依赖，状态没变就不重复调用
+  const trayKey = JSON.stringify([
+    authState.is_logged_in,
+    agents
+      .filter((agent) => agent.status === "installed")
+      .map((agent) => [
+        agent.name,
+        agent.attention
+          ? "差一步，打开窗口处理"
+          : agent.appExists === false
+            ? "已配置，软件未安装"
+            : "已配置",
+      ]),
+  ]);
+  useEffect(() => {
+    const [, rows] = JSON.parse(trayKey) as [boolean, [string, string][]];
+    void updateTray(rows.map(([name, status]) => ({ name, status }))).catch(() => {});
+  }, [trayKey]);
 
   // 初始化探测各个真实本地 AI 工具的安装与配置状态
   // 返回仍「差一步」的卡片 id，供配置完成后判断能否报告成功
@@ -1057,6 +1079,19 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     if (target.toolKey) onSelectTool(target.toolKey);
   };
 
+  // 配置失败后卡片主按钮给出的那一步；换模型要进这款软件的设置页
+  const handleFixFailure = (agent: AgentCardItem, fix: FailureFix) => {
+    if (fix === "topup") {
+      void openUrl("https://bob-api.com/console/topup");
+    } else if (fix === "login") {
+      setLoginModalOpen(true);
+    } else if (agent.toolKey && !isWorking) {
+      openAdvanced(agent);
+    } else {
+      void handleCardAction(agent);
+    }
+  };
+
   const renderCard = (agent: AgentCardItem, idx: number, size: "primary" | "compact") => (
     <AgentCard
       key={agent.id}
@@ -1072,6 +1107,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       onInstall={(target) => void handleInstall(target)}
       onRestore={(target) => void handleRestore(target)}
       onResolveAttention={(target) => void handleResolveAttention(target)}
+      onFixFailure={handleFixFailure}
       onShowDetails={
         activeTerminalTarget?.cardId === agent.id ? () => setDetailsVisible(true) : undefined
       }
@@ -1236,11 +1272,11 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           // 只判断账号会话是否仍是发起时的那个。用户中途切到别的页面时任务照常
           // 完成写入与连接服务启动，回到首页即可看到结果；不能因为页面卸载就静默中止
           isSessionCurrent={() => activeTerminalTarget.session === sessionRef.current}
-          onFailure={(message) => {
+          onFailure={(message, fix) => {
             const { cardId } = activeTerminalTarget;
             setCardPhase((prev) => ({
               ...prev,
-              [cardId]: { kind: "failed", text: message },
+              [cardId]: { kind: "failed", text: message, fix },
             }));
           }}
           onSuccess={async () => {
@@ -1312,7 +1348,9 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
                 modelSummary ? { description: modelSummary } : undefined,
               );
             }
-            if (activeTerminalTarget.type === "claude") void warnClaudeEnvConflicts();
+            if (activeTerminalTarget.type === "claude" || activeTerminalTarget.type === "codex") {
+              void warnEnvConflicts(activeTerminalTarget.type);
+            }
             if (!mountedRef.current) return;
             // 卡片上保留一段时间「几点几分配置成功、加了几个模型」，之后回到平常的状态
             const succeeded = connected && !needsAttention.includes(cardId);

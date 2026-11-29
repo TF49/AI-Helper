@@ -54,6 +54,7 @@ prost = "0.13"
 json5 = "0.4"
 serde_norway = "0.9"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
+tauri-plugin-notification = "2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 winreg = "0.52"

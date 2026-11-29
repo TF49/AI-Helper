@@ -1,6 +1,7 @@
 import React from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { FAILURE_FIX_LABELS, type FailureFix } from "@/lib/testFailure";
 import { TactileButton } from "@/components/ui/TactileButton";
 
 export type AgentStatusType = "installed" | "uninstalled" | "unconfigured";
@@ -42,7 +43,7 @@ export interface AgentCardItem {
 /** 一次配置任务在卡片内的进度：进行中，或失败后等待用户重试。 */
 export type CardPhase =
   | { kind: "working"; text: string }
-  | { kind: "failed"; text: string }
+  | { kind: "failed"; text: string; fix?: FailureFix }
   /** 刚配置成功：卡片保留一段时间结果，免得看起来和配置前一模一样 */
   | { kind: "done"; text: string };
 
@@ -90,6 +91,8 @@ interface AgentCardProps {
   onInstall: (agent: AgentCardItem) => void;
   onRestore: (agent: AgentCardItem) => void;
   onResolveAttention: (agent: AgentCardItem) => void;
+  /** 配置失败后，卡片主按钮给出的那一步（去充值、重新登录、换个模型） */
+  onFixFailure?: (agent: AgentCardItem, fix: FailureFix) => void;
   /** 查看本次配置的技术日志 */
   onShowDetails?: (agent: AgentCardItem) => void;
   /** 打开这款软件的高级设置面板 */
@@ -102,11 +105,16 @@ interface CardView {
   sentence: string;
   tone: "normal" | "good" | "warn";
   mainLabel: string;
-  mainAction: "configure" | "open" | "install" | "attention" | "none";
+  mainAction: "configure" | "open" | "install" | "attention" | "fix" | "none";
   busy?: boolean;
 }
 
-function describe(agent: AgentCardItem, phase: CardPhase | null, opening: boolean): CardView {
+function describe(
+  agent: AgentCardItem,
+  phase: CardPhase | null,
+  opening: boolean,
+  canFix: boolean,
+): CardView {
   const configured = agent.status === "installed";
   const grey = "bg-slate-300 dark:bg-slate-600";
   const amber = "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]";
@@ -124,13 +132,16 @@ function describe(agent: AgentCardItem, phase: CardPhase | null, opening: boolea
     };
   }
   if (phase?.kind === "failed") {
+    // 换模型要进这款软件的设置页；没有设置页的软件只给「重试」
+    const fix =
+      phase.fix && canFix && (phase.fix !== "change-model" || agent.toolKey) ? phase.fix : null;
     return {
       badge: configured ? "已配置" : "未配置",
       badgeDot: amber,
       sentence: phase.text,
       tone: "warn",
-      mainLabel: "重试",
-      mainAction: "configure",
+      mainLabel: fix ? FAILURE_FIX_LABELS[fix] : "重试",
+      mainAction: fix ? "fix" : "configure",
     };
   }
   if (configured) {
@@ -218,12 +229,13 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   onInstall,
   onRestore,
   onResolveAttention,
+  onFixFailure,
   onShowDetails,
   onOpenAdvanced,
 }) => {
   const Icon = agent.icon;
   const isPrimary = size === "primary";
-  const view = describe(agent, phase, opening);
+  const view = describe(agent, phase, opening, Boolean(onFixFailure));
   const configured = agent.status === "installed";
   const working = phase?.kind === "working";
 
@@ -232,6 +244,9 @@ export const AgentCard: React.FC<AgentCardProps> = ({
     else if (view.mainAction === "open") onOpenApp(agent);
     else if (view.mainAction === "install") onInstall(agent);
     else if (view.mainAction === "attention") onResolveAttention(agent);
+    else if (view.mainAction === "fix" && phase?.kind === "failed" && phase.fix) {
+      onFixFailure?.(agent, phase.fix);
+    }
   };
 
   const linkClass =
@@ -319,6 +334,16 @@ export const AgentCard: React.FC<AgentCardProps> = ({
             {view.mainLabel}
           </TactileButton>
 
+          {view.mainAction === "fix" && (
+            <button
+              type="button"
+              className={linkClass}
+              disabled={disabled || restoring}
+              onClick={() => onConfigure(agent)}
+            >
+              重试
+            </button>
+          )}
           {phase?.kind === "failed" && onShowDetails && (
             <button type="button" className={linkClass} onClick={() => onShowDetails(agent)}>
               查看详情

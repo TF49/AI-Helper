@@ -8,7 +8,7 @@ use crate::error::AppError;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-const CLAUDE_VARS: [&str; 8] = [
+const CLAUDE_VARS: [&str; 11] = [
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_API_KEY",
@@ -17,7 +17,16 @@ const CLAUDE_VARS: [&str; 8] = [
     "ANTHROPIC_DEFAULT_SONNET_MODEL",
     "ANTHROPIC_DEFAULT_OPUS_MODEL",
     "ANTHROPIC_SMALL_FAST_MODEL",
+    // 让 Claude Code 去别的目录读配置，或改走云厂商通道——这里写的设置就不会被用到
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
 ];
+
+/// Codex 的托管线路把地址和密钥都写在 `config.toml` 的 provider 里，`OPENAI_BASE_URL` /
+/// `OPENAI_API_KEY` 只影响内置的 openai 线路，盖不过它；而且这两个变量别的工具也在用，
+/// 不能替用户停掉。真正会让 Codex 读不到这份配置的只有换配置目录的 `CODEX_HOME`。
+const CODEX_VARS: [&str; 1] = ["CODEX_HOME"];
 
 const COMMENT_MARKER: &str = "# [AI Helper 已停用] ";
 
@@ -33,6 +42,7 @@ pub struct EnvConflict {
 fn variables_for(client: &str) -> &'static [&'static str] {
     match client {
         "claude" | "Claude Code" => &CLAUDE_VARS,
+        "codex" | "Codex CLI" => &CODEX_VARS,
         _ => &[],
     }
 }
@@ -221,6 +231,22 @@ mod tests {
             "alias ll='ls -l'\n# [AI Helper 已停用] export ANTHROPIC_BASE_URL=https://old.example\nexport PATH=$PATH:/x\n"
         );
         assert!(scan(home.path(), &CLAUDE_VARS, |_| false).is_empty());
+    }
+
+    #[test]
+    fn codex_only_flags_the_config_directory_override() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(
+            home.path().join(".zprofile"),
+            "export OPENAI_API_KEY=sk-other-tool\nexport CODEX_HOME=$HOME/work/codex\n",
+        )
+        .unwrap();
+        let found = scan(home.path(), variables_for("codex"), |_| false);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "CODEX_HOME");
+        assert_eq!(found[0].line, Some(2));
+        assert!(variables_for("claude").contains(&"CLAUDE_CONFIG_DIR"));
+        assert!(variables_for("workbuddy").is_empty());
     }
 
     #[test]

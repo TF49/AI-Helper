@@ -77,8 +77,8 @@ interface PreviewScenario {
   configured?: string[];
   running?: string[];
   bridgeDown?: boolean;
-  /** 模拟连接测试失败（目前只作用于 WorkBuddy） */
-  failTest?: boolean;
+  /** 模拟连接测试失败（目前只作用于 WorkBuddy）；填数字时作为返回的 HTTP 状态码，如 402、401、404 */
+  failTest?: boolean | number;
 }
 
 const PREVIEW_SCENARIO_KEY = "ai_helper_preview_scenario";
@@ -944,14 +944,16 @@ export interface EnvConflict {
   line: number | null;
 }
 
-/** 找出 shell 启动文件里会盖过这里配置的环境变量（目前检查 Claude Code） */
-export async function checkEnvConflicts(client: "claude"): Promise<EnvConflict[]> {
+export type EnvConflictClient = "claude" | "codex";
+
+/** 找出 shell 启动文件里会盖过这里配置的环境变量（Claude Code 与 Codex） */
+export async function checkEnvConflicts(client: EnvConflictClient): Promise<EnvConflict[]> {
   return invoke<EnvConflict[]>("check_env_conflicts", { client });
 }
 
 /** 把这些行注释掉（先备份），返回实际停用的行数 */
 export async function disableEnvConflicts(
-  client: "claude",
+  client: EnvConflictClient,
   conflicts: EnvConflict[],
 ): Promise<number> {
   return invoke<number>("disable_env_conflicts", { client, conflicts });
@@ -1039,10 +1041,12 @@ export async function testWorkbuddyStream(
 ): Promise<ApiTestResult> {
   if (!isTauri) {
     onEvent({ type: "log", data: { text: "[Web Preview] 模拟发起 WorkBuddy 连接测试...", level: "info" } });
-    if (readPreviewScenario()?.failTest) {
+    const failTest = readPreviewScenario()?.failTest;
+    if (failTest) {
       const message = "预览模式：模拟模型连不上";
-      onEvent({ type: "finish", data: { success: false, message, latency_ms: 60, status_code: 503 } });
-      return { success: false, message, latencyMs: 60, statusCode: 503 };
+      const statusCode = typeof failTest === "number" ? failTest : 503;
+      onEvent({ type: "finish", data: { success: false, message, latency_ms: 60, status_code: statusCode } });
+      return { success: false, message, latencyMs: 60, statusCode };
     }
     onEvent({ type: "finish", data: { success: true, message: "测试连接成功", latency_ms: 60, status_code: 200 } });
     return { success: true, message: "测试连接成功", latencyMs: 60, statusCode: 200 };
@@ -1456,6 +1460,16 @@ export async function getChannelGroupOverview(
 
 export async function getUserWallet(): Promise<UserWalletInfo> {
   return invoke<UserWalletInfo>("get_user_wallet");
+}
+
+export interface TrayClientStatus {
+  name: string;
+  status: string;
+}
+
+/** 把各软件的状态报给系统托盘，并让托盘重新读一次余额；不传 clients 时只刷新余额 */
+export async function updateTray(clients?: TrayClientStatus[]): Promise<void> {
+  await invoke<void>("update_tray", { clients: clients ?? null });
 }
 
 export async function fetchLatestInstallerInfo(appType: string): Promise<AppInstallerInfo> {
