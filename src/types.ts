@@ -511,6 +511,7 @@ export type MainNav =
   | "logs"
   | "account"
   | "tools"
+  | "skills"
   | "settings";
 
 export type AgentTool = "chatgpt" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh";

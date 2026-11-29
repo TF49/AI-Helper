@@ -98,7 +98,8 @@ All versions are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases
 - **Accio Work bridge.** Model list, chat, image generation, Responses API and MCP proxying, with an instance token, origin checks, rate limiting and payload limits.
 - **Client detection and launch.** Finds Windows, Microsoft Store and macOS installs plus Homebrew / NVM CLIs; launches, restarts and opens config files.
 - **Account and usage** (with a Bob API account). Balance, keys and groups, per-channel success rate and TTFT, call logs.
-- **Tray mode.** Closing the window keeps AI Helper and its bridges running in the system tray.
+- **Skill plaza.** Adds ready-made skills (weekly report, meeting minutes, code review, commit message) to WorkBuddy, Codex / ChatGPT, Claude Code and DeepSeek Harness in one click, or only to the clients you tick. It copies a `SKILL.md` folder into each client's `skills/` directory and touches no config file; a same-named skill of your own is never overwritten, and one you edited is backed up before removal.
+- **Tray mode.** Closing the window keeps AI Helper and its bridges running in the system tray. The tray menu shows your balance and each configured client's status, and a system notification warns once when the balance runs low.
 - **Verified updates.** Checks the official site, a China mirror and GitHub Releases, and verifies signatures, SHA-256 and version order before installing.
 
 ## Security & config
@@ -162,6 +163,7 @@ A group (分组) is the name used to organize API keys inside a Bob API account,
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| [v1.0.88-macos.3](./docs/releases/v1.0.88-macos.3.md) | 2026-11-29 | This repository's Apple Silicon build: skill plaza, tray balance and client status, next-step buttons when setup fails, real context window for every client |
 | [v1.0.88](./docs/releases/v1.0.88.md) | 2026-11-22 | WorkBuddy default context (`maxInputTokens`) raised from 32K to 256K; one-click setup writes it explicitly |
 | [v1.0.87](./docs/releases/v1.0.87.md) | 2026-11-21 | DeepSeek Harness support: one key split into three routes by protocol, multiple keys side by side, lossless YAML writes |
 | [v1.0.86](./docs/releases/v1.0.86.md) | 2026-11-20 | Telemetry moved to `monitor.bob-api.com`, HTTPS end to end |

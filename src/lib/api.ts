@@ -199,6 +199,83 @@ function previewScenarioResponse(
   }
 }
 
+/** 浏览器预览用的技能广场数据；添加 / 移除会改这份内存状态，刷新后复原 */
+const MOCK_SKILL_CLIENTS: SkillClient[] = [
+  { id: "workbuddy", name: "WorkBuddy", available: true },
+  { id: "codex", name: "Codex / ChatGPT", available: true },
+  { id: "claude", name: "Claude Code", available: true },
+  { id: "dsh", name: "DeepSeek Harness", available: false },
+];
+
+function mockSkill(
+  id: string,
+  title: string,
+  summary: string,
+  category: string,
+  tags: string[],
+  preset: Partial<Record<SkillClientId, SkillTargetStatus>> = {},
+): SkillInfo {
+  return {
+    id,
+    title,
+    summary,
+    category,
+    tags,
+    version: 1,
+    content: `---\nname: ${id}\ndescription: ${summary}\n---\n\n# ${title}\n\n（预览模式下的示例内容）\n`,
+    targets: {
+      workbuddy: "not_installed",
+      codex: "not_installed",
+      claude: "not_installed",
+      dsh: "unavailable",
+      ...preset,
+    },
+  };
+}
+
+const mockSkills: SkillInfo[] = [
+  mockSkill("bob-weekly-report", "周报 / 日报整理", "把零散的工作记录整理成一份条理清楚的周报或日报。", "办公", ["周报", "日报", "工作汇报"]),
+  mockSkill("bob-meeting-minutes", "会议纪要", "把会议记录提炼成结论、待办事项和未决问题。", "办公", ["会议", "待办整理", "要点提炼"], {
+    workbuddy: "installed",
+    codex: "installed",
+    claude: "installed",
+  }),
+  mockSkill("bob-code-review", "代码审查", "按固定清单检查代码改动，按严重程度列出问题。", "编程", ["代码质量", "提交前检查", "排查隐患"], {
+    codex: "outdated",
+    claude: "conflict",
+  }),
+  mockSkill("bob-commit-message", "提交说明", "根据当前改动写出规范的 Git 提交说明。", "编程", ["Git", "提交规范", "写说明"], {
+    codex: "modified",
+  }),
+];
+
+function mockSkillAction(args: Record<string, unknown> | undefined, install: boolean): SkillActionResult[] {
+  const skill = mockSkills.find((item) => item.id === args?.id);
+  if (!skill) throw new Error(`没有这个技能：${String(args?.id)}`);
+  const requested = (args?.clients as SkillClientId[] | undefined) ?? [];
+  const targets = requested.length
+    ? requested
+    : MOCK_SKILL_CLIENTS.filter((client) => client.available).map((client) => client.id);
+  return targets.map((client) => {
+    const name = MOCK_SKILL_CLIENTS.find((item) => item.id === client)?.name ?? client;
+    const status = skill.targets[client];
+    const fail = (message: string) => ({ client, client_name: name, ok: false, message });
+    const done = (next: SkillTargetStatus, message: string) => {
+      skill.targets[client] = next;
+      return { client, client_name: name, ok: true, message };
+    };
+    if (status === "unavailable") return fail("这台电脑上没有找到这个软件");
+    if (status === "conflict") return fail("已有一个同名技能，不是由 AI Helper 添加的，已保留不动");
+    if (install) {
+      if (status === "modified") return fail("你修改过这个技能，已保留你的版本；想换回原版请先移除再添加");
+      if (status === "installed") return done("installed", "已经是最新的");
+      return done("installed", status === "outdated" ? "已更新" : "已添加");
+    }
+    if (status === "not_installed") return done("not_installed", "本来就没有添加");
+    return done("not_installed", status === "modified" ? "已移除；你修改过的版本已备份" : "已移除");
+  });
+}
+
 function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
   const scenario = readPreviewScenario();
   if (scenario) {
@@ -206,6 +283,12 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     if (override) return override.value as T;
   }
   switch (cmd) {
+    case "list_skill_catalog":
+      return structuredClone({ clients: MOCK_SKILL_CLIENTS, skills: mockSkills }) as unknown as T;
+    case "install_skill":
+      return mockSkillAction(_args, true) as unknown as T;
+    case "uninstall_skill":
+      return mockSkillAction(_args, false) as unknown as T;
     case "get_credential_status":
     case "confirm_credential_destination":
       return { source: "external", authorized: true, can_confirm: false, origin: String(_args?.destination ?? ""), message: null } as unknown as T;
@@ -957,6 +1040,68 @@ export async function disableEnvConflicts(
   conflicts: EnvConflict[],
 ): Promise<number> {
   return invoke<number>("disable_env_conflicts", { client, conflicts });
+}
+
+export type SkillClientId = "workbuddy" | "codex" | "claude" | "dsh";
+
+/** 某个技能在某个软件里的状态 */
+export type SkillTargetStatus =
+  | "unavailable" // 这台电脑上没有这个软件
+  | "not_installed"
+  | "installed"
+  | "outdated" // 装的是旧版本，可更新
+  | "modified" // 用户改过，不会被覆盖
+  | "conflict"; // 已有同名技能，不是我们添加的
+
+export interface SkillClient {
+  id: SkillClientId;
+  name: string;
+  available: boolean;
+}
+
+export interface SkillInfo {
+  id: string;
+  title: string;
+  summary: string;
+  category: string;
+  tags: string[];
+  version: number;
+  /** SKILL.md 全文 */
+  content: string;
+  targets: Record<SkillClientId, SkillTargetStatus>;
+}
+
+export interface SkillCatalog {
+  clients: SkillClient[];
+  skills: SkillInfo[];
+}
+
+export interface SkillActionResult {
+  client: SkillClientId;
+  client_name: string;
+  ok: boolean;
+  message: string;
+}
+
+/** 技能广场：内置技能列表，以及每个技能在各软件里的状态 */
+export async function listSkillCatalog(): Promise<SkillCatalog> {
+  return invoke<SkillCatalog>("list_skill_catalog");
+}
+
+/** 把技能添加到这些软件；`clients` 为空表示这台电脑上已有的全部软件 */
+export async function installSkill(
+  id: string,
+  clients: SkillClientId[] = [],
+): Promise<SkillActionResult[]> {
+  return invoke<SkillActionResult[]>("install_skill", { id, clients });
+}
+
+/** 从这些软件里移除由 AI Helper 添加的技能；`clients` 为空表示全部 */
+export async function uninstallSkill(
+  id: string,
+  clients: SkillClientId[] = [],
+): Promise<SkillActionResult[]> {
+  return invoke<SkillActionResult[]>("uninstall_skill", { id, clients });
 }
 
 export async function deleteWorkbuddyModel(

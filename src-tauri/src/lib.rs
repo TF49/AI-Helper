@@ -24,6 +24,7 @@ mod process_manager;
 mod reset;
 mod safe_fs;
 mod secret_storage;
+mod skills;
 mod tray;
 mod update_trust;
 mod updater;
@@ -365,6 +366,62 @@ async fn fetch_dsh_models(url: Option<String>, api_key: String) -> Result<Vec<St
 #[tauri::command]
 fn classify_dsh_models(models: Vec<String>) -> Vec<deepseek_harness::DshModelRoute> {
     deepseek_harness::classify_dsh_models(models)
+}
+
+#[tauri::command]
+async fn sync_workbuddy_models(
+    payload: workbuddy::WorkbuddySavePayload,
+    extra_models: Vec<String>,
+) -> Result<workbuddy::WorkbuddySyncResult, error::AppError> {
+    run_blocking(move || workbuddy::sync_workbuddy_models(payload, extra_models))
+        .await
+        .map_err(error::AppError::Other)?
+}
+
+#[tauri::command]
+async fn list_skill_catalog() -> Result<skills::SkillCatalog, error::AppError> {
+    run_blocking(skills::list_skill_catalog)
+        .await
+        .map_err(error::AppError::Other)?
+}
+
+#[tauri::command]
+async fn install_skill(
+    id: String,
+    clients: Vec<String>,
+) -> Result<Vec<skills::SkillActionResult>, error::AppError> {
+    run_blocking(move || skills::install_skill(&id, &clients))
+        .await
+        .map_err(error::AppError::Other)?
+}
+
+#[tauri::command]
+async fn uninstall_skill(
+    id: String,
+    clients: Vec<String>,
+) -> Result<Vec<skills::SkillActionResult>, error::AppError> {
+    run_blocking(move || skills::uninstall_skill(&id, &clients))
+        .await
+        .map_err(error::AppError::Other)?
+}
+
+#[tauri::command]
+async fn check_env_conflicts(
+    client: String,
+) -> Result<Vec<env_conflicts::EnvConflict>, error::AppError> {
+    run_blocking(move || env_conflicts::check_env_conflicts(&client))
+        .await
+        .map_err(error::AppError::Other)?
+}
+
+#[tauri::command]
+async fn disable_env_conflicts(
+    client: String,
+    conflicts: Vec<env_conflicts::EnvConflict>,
+) -> Result<usize, error::AppError> {
+    run_blocking(move || env_conflicts::disable_env_conflicts(&client, conflicts))
+        .await
+        .map_err(error::AppError::Other)?
 }
 
 #[tauri::command]
@@ -965,6 +1022,12 @@ pub fn run() {
             fetch_dsh_models,
             classify_dsh_models,
             delete_workbuddy_model,
+            sync_workbuddy_models,
+            check_env_conflicts,
+            disable_env_conflicts,
+            list_skill_catalog,
+            install_skill,
+            uninstall_skill,
             check_for_updates,
             download_and_install_update,
             check_bob_api_network,

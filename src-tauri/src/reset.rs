@@ -1497,6 +1497,20 @@ fn restore_clients(
                             .push(format!("未能恢复 Claude Code 的首次登录引导：{error}"));
                     }
                 }
+                // Skills added from the skill plaza live outside the snapshot too:
+                // remove the ones we put there, keep any the user has edited.
+                #[cfg(not(test))]
+                match crate::skills::remove_owned_for_reset(client) {
+                    Ok(kept) if !kept.is_empty() => result.warnings.push(format!(
+                        "{client} 中有 {} 个由 AI Helper 添加的技能被修改过，已保留：{}",
+                        kept.len(),
+                        kept.join("、")
+                    )),
+                    Ok(_) => {}
+                    Err(error) => result.warnings.push(format!(
+                        "未能移除 {client} 中由 AI Helper 添加的技能：{error}"
+                    )),
+                }
                 let previous = state
                     .clients
                     .insert(client.into(), ClientBaseline::default());

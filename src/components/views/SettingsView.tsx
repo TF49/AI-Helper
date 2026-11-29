@@ -58,6 +58,7 @@ const STARTUP_PAGES: { id: MainNav; label: string }[] = [
   { id: "logs", label: "使用日志" },
   { id: "account", label: "个人中心" },
   { id: "tools", label: "工具与环境" },
+  { id: "skills", label: "技能广场" },
 ];
 
 export function SettingsView({

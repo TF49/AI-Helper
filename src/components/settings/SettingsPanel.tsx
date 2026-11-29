@@ -98,6 +98,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     <SelectItem value="logs">使用日志 (调用明细与额度消耗)</SelectItem>
                     <SelectItem value="account">个人中心 (账号与钱包资产)</SelectItem>
                     <SelectItem value="tools">工具与环境 (CLI 路径与检测)</SelectItem>
+                    <SelectItem value="skills">技能广场 (一键添加技能)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

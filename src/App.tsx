@@ -17,6 +17,7 @@ import {
   Users,
   Cast,
   HelpCircle,
+  Sparkles,
 } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { motion, AnimatePresence } from "motion/react";
@@ -52,6 +53,7 @@ import { dshBindingToolId, DSH_QUICK_MODEL } from "./lib/dshQuickPayload";
 const UsageLogsView = lazy(() => import("./components/views/UsageLogsView").then((m) => ({ default: m.UsageLogsView })));
 const UserCenterView = lazy(() => import("./components/views/UserCenterView").then((m) => ({ default: m.UserCenterView })));
 const ToolsEnvironmentView = lazy(() => import("./components/views/ToolsEnvironmentView").then((m) => ({ default: m.ToolsEnvironmentView })));
+const SkillsView = lazy(() => import("./components/views/SkillsView").then((m) => ({ default: m.SkillsView })));
 const SettingsView = lazy(() => import("./components/views/SettingsView").then((m) => ({ default: m.SettingsView })));
 
 
@@ -632,6 +634,24 @@ function AppContent() {
               </div>
               <span className="text-[11px] font-medium leading-none">设备管理</span>
             </button>
+
+            {/* 3. 技能广场按钮 */}
+            <button
+              type="button"
+              onClick={() => handleSelectNav("skills")}
+              className={cn(
+                "w-[58px] h-[58px] rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer select-none",
+                mainNav === "skills"
+                  ? "bg-white text-slate-900 shadow-[0_2px_12px_rgba(0,0,0,0.04)] dark:bg-white/15 dark:text-white"
+                  : "text-slate-400 hover:text-slate-700 hover:bg-white/40 dark:text-gray-400 dark:hover:text-white"
+              )}
+              title="技能广场 (给 AI 软件一键添加技能)"
+            >
+              <div className="flex items-center justify-center">
+                <Sparkles size={19} />
+              </div>
+              <span className="text-[11px] font-medium leading-none">技能广场</span>
+            </button>
           </div>
 
           {/* 下半部分：用户头像 + 名字 (纵向排列，与上方导航键同尺寸对齐，点击展开个人资产与功能抽屉) */}
@@ -843,6 +863,19 @@ function AppContent() {
                     onOpenInitModal={() => setInitModalOpen(true)}
                     onOpenToolsModal={() => setToolsOpen(true)}
                   />
+                  </Suspense>
+                </motion.div>
+              ) : mainNav === "skills" ? (
+                <motion.div
+                  key="skills"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="w-full flex-1 flex flex-col min-h-0 overflow-y-auto"
+                >
+                  <Suspense fallback={null}>
+                    <SkillsView />
                   </Suspense>
                 </motion.div>
               ) : (
