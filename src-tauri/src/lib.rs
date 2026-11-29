@@ -11,6 +11,7 @@ mod codex;
 mod credential_policy;
 mod cursor;
 mod deepseek_harness;
+mod env_conflicts;
 mod error;
 mod feedback;
 mod image_fetch;
