@@ -2740,9 +2740,10 @@ const DEFAULT_DOMESTIC_MODEL: &str = "glm-5.3";
 
 fn default_model_for_target(target: &str) -> Option<&'static str> {
     match target {
-        "codex" | "chatgpt" => Some(DEFAULT_CODEX_MODEL),
-        "claude" => Some(DEFAULT_CLAUDE_MODEL),
-        "workbuddy" | "accio" | "acciowork" | "cursor" => Some(DEFAULT_DOMESTIC_MODEL),
+        "chatgpt" => Some(DEFAULT_CODEX_MODEL),
+        // Cursor 与 Claude Code 共用「Claude code Max」分组，模型需与该分组一致
+        "claude" | "cursor" => Some(DEFAULT_CLAUDE_MODEL),
+        "workbuddy" | "accio" | "acciowork" => Some(DEFAULT_DOMESTIC_MODEL),
         _ => None,
     }
 }
@@ -2770,9 +2771,9 @@ pub async fn apply_api_key_to_agents(
     for target in targets {
         crate::reset::ensure_generation(reset_generation).map_err(|error| error.to_string())?;
         match target.as_str() {
-            "codex" | "chatgpt" => {
+            "chatgpt" => {
                 let model = default_model_for_target(&target)
-                    .expect("已知 Codex 目标必须有默认模型")
+                    .expect("已知 ChatGPT 目标必须有默认模型")
                     .to_string();
                 let key = api_key.clone();
                 let outcome = run_config_blocking(move || {
@@ -2799,7 +2800,7 @@ pub async fn apply_api_key_to_agents(
                         results.insert("chatgpt".to_string(), true);
                     }
                     Err(e) => {
-                        error!("应用 Key 到 Codex 失败: {e}");
+                        error!("应用 Key 到 ChatGPT 失败: {e}");
                         results.insert("chatgpt".to_string(), false);
                     }
                 }
@@ -4066,13 +4067,12 @@ mod tests {
     #[test]
     fn one_click_configuration_uses_the_model_for_each_target_group() {
         for (target, expected) in [
-            ("codex", DEFAULT_CODEX_MODEL),
             ("chatgpt", DEFAULT_CODEX_MODEL),
             ("claude", DEFAULT_CLAUDE_MODEL),
             ("workbuddy", DEFAULT_DOMESTIC_MODEL),
             ("accio", DEFAULT_DOMESTIC_MODEL),
             ("acciowork", DEFAULT_DOMESTIC_MODEL),
-            ("cursor", DEFAULT_DOMESTIC_MODEL),
+            ("cursor", DEFAULT_CLAUDE_MODEL),
         ] {
             assert_eq!(default_model_for_target(target), Some(expected));
         }

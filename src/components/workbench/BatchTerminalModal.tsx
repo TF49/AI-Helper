@@ -88,7 +88,7 @@ export interface BatchTerminalModalProps {
 
 const TARGET_DISPLAY_NAMES: Record<BatchApplyTarget, string> = {
   claude: "Claude Code",
-  chatgpt: "Codex",
+  chatgpt: "ChatGPT",
   cursor: "Cursor IDE",
   workbuddy: "WorkBuddy",
   acciowork: "Accio Work",
@@ -98,16 +98,16 @@ const TARGET_DISPLAY_NAMES: Record<BatchApplyTarget, string> = {
 const TARGET_MODELS: Record<BatchApplyTarget, string> = {
   claude: "claude-sonnet-5-5",
   chatgpt: "gpt-5.6-sol",
-  cursor: "glm-5.3",
+  cursor: "claude-sonnet-5-5",
   workbuddy: "glm-5.3",
   acciowork: "glm-5.3",
   dsh: DSH_QUICK_MODEL,
 };
 
 const TARGET_GROUPS: Record<BatchApplyTarget, string> = {
-  claude: "CC-Kiro-Max",
+  claude: "Claude code Max",
   chatgpt: "Codex-不降质",
-  cursor: "国产Token计划",
+  cursor: "Claude code Max",
   workbuddy: "国产Token计划",
   acciowork: "国产Token计划",
   dsh: DSH_QUICK_GROUP,
@@ -136,7 +136,6 @@ export function BatchTerminalModal({
   // 运行中的客户端状态
   const [runningApps, setRunningApps] = useState<{
     chatgpt: boolean;
-    codex: boolean;
     claude: boolean;
     cursor: boolean;
     workbuddy: boolean;
@@ -144,7 +143,6 @@ export function BatchTerminalModal({
     dsh: boolean;
   }>({
     chatgpt: false,
-    codex: false,
     claude: false,
     cursor: false,
     workbuddy: false,
@@ -213,23 +211,21 @@ export function BatchTerminalModal({
   }, [countdown]);
 
   const handleRestart = async (
-    target: "chatgpt" | "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh",
+    target: "chatgpt" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh",
   ) => {
     setRestartingTarget(target);
     const targetName =
       target === "chatgpt"
         ? "ChatGPT 桌面客户端"
-        : target === "codex"
-          ? "Codex CLI"
-          : target === "workbuddy"
-            ? "WorkBuddy 客户端"
-            : target === "acciowork"
-              ? "Accio Work 客户端"
-              : target === "cursor"
-                ? "Cursor 客户端"
-                : target === "dsh"
-                  ? "DeepSeek Harness"
-                  : "Claude Code CLI";
+        : target === "workbuddy"
+          ? "WorkBuddy 客户端"
+          : target === "acciowork"
+            ? "Accio Work 客户端"
+            : target === "cursor"
+              ? "Cursor 客户端"
+              : target === "dsh"
+                ? "DeepSeek Harness"
+                : "Claude Code CLI";
 
     // 用户已选择立即重启：停止自动关闭倒计时，避免重启进行中弹窗被卸载
     if (countdownTimerRef.current) {
@@ -435,7 +431,7 @@ export function BatchTerminalModal({
             addLog(`✓ Claude Code 设置已保存`, "success");
           } else if (target === "chatgpt") {
             await setCodexConfig(defaultUrl, resolved.key.trim(), model.trim());
-            addLog(`✓ ChatGPT / Codex 设置已保存`, "success");
+            addLog(`✓ ChatGPT 设置已保存`, "success");
           } else if (target === "workbuddy") {
             const payload = workbuddyQuickPayload(defaultUrl, resolved.key, model);
             const result = await syncWorkbuddyQuickModels(payload, workbuddyExtraModels);
@@ -542,9 +538,8 @@ export function BatchTerminalModal({
 
     // 探测正在运行的客户端进程
     try {
-      const [cRun, xRun, gRun, curRun, wbRun, aRun, dRun] = await Promise.all([
+      const [cRun, gRun, curRun, wbRun, aRun, dRun] = await Promise.all([
         checkAppProcessStatus("claude").catch(() => false),
-        checkAppProcessStatus("codex").catch(() => false),
         checkAppProcessStatus("chatgpt").catch(() => false),
         checkAppProcessStatus("cursor").catch(() => false),
         checkAppProcessStatus("workbuddy").catch(() => false),
@@ -555,7 +550,6 @@ export function BatchTerminalModal({
       ]);
       setRunningApps({
         claude: cRun,
-        codex: xRun,
         chatgpt: gRun,
         cursor: curRun,
         workbuddy: wbRun,
@@ -563,7 +557,7 @@ export function BatchTerminalModal({
         dsh: dRun,
       });
 
-      const anyRun = cRun || xRun || gRun || curRun || wbRun || aRun || dRun;
+      const anyRun = cRun || gRun || curRun || wbRun || aRun || dRun;
       if (!anyRun) {
         setCountdown(8);
       }
@@ -619,7 +613,6 @@ export function BatchTerminalModal({
 
   const hasAnyRunning =
     runningApps.claude ||
-    runningApps.codex ||
     runningApps.chatgpt ||
     runningApps.cursor ||
     runningApps.workbuddy ||
@@ -816,17 +809,6 @@ export function BatchTerminalModal({
                 >
                   <DeepSeekHarnessIcon size={12} />
                   <span>重启 DeepSeek Harness</span>
-                </button>
-              )}
-              {runningApps.codex && (
-                <button
-                  type="button"
-                  disabled={restartingTarget !== null}
-                  onClick={() => handleRestart("codex")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-xs font-medium text-slate-200 transition-colors disabled:opacity-50"
-                >
-                  <Terminal size={12} />
-                  <span>重启 Codex CLI</span>
                 </button>
               )}
               {runningApps.chatgpt && (

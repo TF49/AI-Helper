@@ -21,7 +21,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/en/guides/deepseek-harness-custom-api.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -36,7 +36,7 @@
         "description": "Use AI Helper to write the BobAPI node, your API key and models to DeepSeek Harness desktop, with models split by protocol across the aihelper-claude, aihelper-codex and aihelper-cn routes.",
         "inLanguage": "en",
         "datePublished": "2026-11-21",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/deepseek-harness-custom-api.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -102,7 +102,7 @@
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Custom API for DeepSeek Harness</p>
     <article>
       <h1>How to connect DeepSeek Harness to Claude, GPT and Chinese models</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.89</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · By <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.90</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>Short answer:</strong> DeepSeek Harness (DSH) desktop keeps its model routes in <code>~/.dsh/profiles/desktop/cordis.patch.yml</code> and its keys in <code>~/.dsh/.credentials.yaml</code>. Claude, GPT and Chinese models speak different protocols, so they need three separate routes. AI Helper, an MIT-licensed open-source app running on your machine, takes one BobAPI API key, fetches every chat model it can use and writes each model to the matching <code>aihelper-*</code> route by protocol — your own routes and your official DeepSeek account stay exactly as they were.</p>
@@ -175,7 +175,7 @@
       <p>No. AI Helper only writes <code>aihelper-*</code> routes and <code>AIHELPER_*</code> key references. Your official DeepSeek account sign-in, the official API-key route and the routes you created yourself are kept exactly as they are, and a default model that points at an official model is left unchanged when you save.</p>
 
       <p><a class="cta" href="/en/#downloads">Download AI Helper</a></p>
-      <p>Related guides: <a href="/en/guides/claude-code-custom-api.html">Change the API endpoint in Claude Code</a> · <a href="/en/guides/codex-cli-custom-api.html">Custom API provider for Codex CLI</a> · <a href="/en/guides/cursor-custom-model.html">Third-party models in Cursor</a></p>
+      <p>Related guides: <a href="/en/guides/claude-code-custom-api.html">Change the API endpoint in Claude Code</a> · <a href="/en/guides/codex-cli-custom-api.html">Custom API provider for ChatGPT Desktop</a> · <a href="/en/guides/cursor-custom-model.html">Third-party models in Cursor</a></p>
       <p>Source code and issues: <a href="https://github.com/TF49/AI-Helper">GitHub (MIT)</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a></p>
     </article>
   </main>

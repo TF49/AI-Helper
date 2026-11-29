@@ -82,7 +82,7 @@ interface PreviewScenario {
 }
 
 const PREVIEW_SCENARIO_KEY = "ai_helper_preview_scenario";
-const PREVIEW_APP_TYPES = ["claude", "codex", "chatgpt", "workbuddy", "acciowork", "cursor", "dsh"];
+const PREVIEW_APP_TYPES = ["claude", "chatgpt", "workbuddy", "acciowork", "cursor", "dsh"];
 const PREVIEW_RESET_CLIENTS: Record<string, string> = {
   WorkBuddy: "workbuddy",
   "Accio Work": "acciowork",
@@ -202,7 +202,7 @@ function previewScenarioResponse(
 /** 浏览器预览用的技能广场数据；添加 / 移除会改这份内存状态，刷新后复原 */
 const MOCK_SKILL_CLIENTS: SkillClient[] = [
   { id: "workbuddy", name: "WorkBuddy", available: true },
-  { id: "codex", name: "Codex / ChatGPT", available: true },
+  { id: "codex", name: "ChatGPT", available: true },
   { id: "claude", name: "Claude Code", available: true },
   { id: "dsh", name: "DeepSeek Harness", available: false },
 ];
@@ -502,7 +502,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     case "stop_accio_bridge":
       return undefined as unknown as T;
     case "get_app_paths":
-      return { claude: null, codex: null, chatgpt: null, workbuddy: null, accio: null } as unknown as T;
+      return { claude: null, chatgpt: null, workbuddy: null, accio: null } as unknown as T;
     case "detect_all_app_paths":
       return [] as unknown as T;
     case "fetch_codex_models":
@@ -911,6 +911,11 @@ export type ResetClient =
   | "Cursor"
   | "DeepSeek Harness";
 
+/** 界面上显示的软件名。恢复模块的客户端名存在本机恢复记录里不能改，Codex 命令行已不再支持。 */
+export function resetClientLabel(client: string): string {
+  return client === "Codex / ChatGPT" ? "ChatGPT" : client;
+}
+
 /** 只把一款软件恢复为官方，其余软件的配置与连接服务不受影响。 */
 export async function restoreClientToOfficial(client: ResetClient): Promise<ResetResult> {
   return invoke<ResetResult>("restore_client_to_official", { client });
@@ -920,7 +925,7 @@ export async function previewClientRestore(client: ResetClient): Promise<ResetPr
   return invoke<ResetPreview>("preview_client_restore", { client });
 }
 
-export type AppType = "claude" | "codex" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh";
+export type AppType = "claude" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh";
 
 export async function detectAppPath(
   appType: AppType,
@@ -1027,9 +1032,9 @@ export interface EnvConflict {
   line: number | null;
 }
 
-export type EnvConflictClient = "claude" | "codex";
+export type EnvConflictClient = "claude";
 
-/** 找出 shell 启动文件里会盖过这里配置的环境变量（Claude Code 与 Codex） */
+/** 找出 shell 启动文件里会盖过这里配置的环境变量（Claude Code） */
 export async function checkEnvConflicts(client: EnvConflictClient): Promise<EnvConflict[]> {
   return invoke<EnvConflict[]>("check_env_conflicts", { client });
 }
@@ -1145,7 +1150,7 @@ export async function testCodexStream(
   onEvent: (event: TestStreamEvent) => void,
 ): Promise<ApiTestResult> {
   if (!isTauri) {
-    onEvent({ type: "log", data: { text: "[Web Preview] 模拟发起 Codex 连接测试...", level: "info" } });
+    onEvent({ type: "log", data: { text: "[Web Preview] 模拟发起 ChatGPT 连接测试...", level: "info" } });
     onEvent({ type: "finish", data: { success: true, message: "测试连接成功", latency_ms: 60, status_code: 200 } });
     return { success: true, message: "测试连接成功", latencyMs: 60, statusCode: 200 };
   }

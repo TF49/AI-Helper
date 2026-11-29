@@ -30,7 +30,7 @@ export const BrandLogo: React.FC<{
 };
 
 /**
- * OpenAI / ChatGPT / Codex 官方图标
+ * OpenAI / ChatGPT 官方图标
  * 参考自 cc-switch (https://github.com/farion1231/cc-switch.git)
  */
 export const OpenAIIcon: React.FC<BrandIconProps> = ({
@@ -55,7 +55,6 @@ export const OpenAIIcon: React.FC<BrandIconProps> = ({
 };
 
 export const ChatGPTIcon = OpenAIIcon;
-export const CodexIcon = OpenAIIcon;
 
 export const CLAUDE_BRAND_COLOR = "#D97757";
 
@@ -326,20 +325,6 @@ export const ClaudeDesktopIcon: React.FC<BrandIconProps> = (props) => {
     <div className="relative inline-flex items-center justify-center">
       <ClaudeIcon {...props} useOfficialColor />
       <span className="absolute -bottom-1 -right-1.5 w-2.5 h-2 rounded-[2px] border border-slate-700 dark:border-slate-300 bg-white dark:bg-black" />
-    </div>
-  );
-};
-
-/**
- * Codex 命令行 CLI 图标 (含终端提示符角标)
- */
-export const CodexCliIcon: React.FC<BrandIconProps> = (props) => {
-  return (
-    <div className="relative inline-flex items-center justify-center">
-      <OpenAIIcon {...props} />
-      <span className="absolute -bottom-1 -right-1 text-[8px] font-mono font-black text-slate-800 dark:text-slate-200">
-        &gt;_
-      </span>
     </div>
   );
 };

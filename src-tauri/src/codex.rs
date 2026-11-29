@@ -32,6 +32,26 @@ impl<'a> KeyBinding<'a> {
     }
 }
 
+/// Message shown when a Claude model is chosen for ChatGPT (Codex).
+pub const CLAUDE_MODEL_REJECTED: &str =
+    "ChatGPT 不支持配置 Claude 模型，请改用 GPT 系列模型；Claude 模型请在 Claude Code 中配置";
+
+/// Claude family names that relays also publish without the `claude` prefix
+/// (`sonnet-4-5`, `opus-5-5`, ...). Matched as whole name segments so that
+/// unrelated names containing these letters are not caught.
+const CLAUDE_FAMILY_SEGMENTS: [&str; 5] = ["sonnet", "opus", "haiku", "fable", "mythos"];
+
+/// Whether `model` names a Claude model, which ChatGPT (Codex) must not be
+/// configured with. Keep in sync with `isClaudeModel` in `src/lib/utils.ts`.
+pub fn is_claude_model(model: &str) -> bool {
+    let lower = model.trim().to_lowercase();
+    lower.contains("claude")
+        || lower.contains("anthropic")
+        || lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|segment| CLAUDE_FAMILY_SEGMENTS.contains(&segment))
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct CodexConfig {
     pub base_url: String,
@@ -266,26 +286,17 @@ fn legacy_key_for_content(
 pub fn get_codex_config() -> Result<CodexConfig, AppError> {
     let path = codex_config_path()?;
     let config_exists = path.exists();
-    let codex_cli = crate::app_paths::detect_codex_cli_path();
     let chatgpt_client = crate::app_paths::detect_chatgpt_client_path();
     let saved_paths = crate::app_paths::load_app_paths();
     let has_saved_path = saved_paths
-        .codex_cli_path
+        .chatgpt_client_path
         .as_deref()
-        .is_some_and(|path| !path.is_empty() && Path::new(path).exists())
-        || saved_paths
-            .chatgpt_client_path
-            .as_deref()
-            .is_some_and(|path| !path.is_empty() && Path::new(path).exists());
-    let is_installed = config_exists || codex_cli.exists || chatgpt_client.exists || has_saved_path;
-    let app_path = if codex_cli.exists {
-        Some(codex_cli.path)
-    } else if chatgpt_client.exists {
+        .is_some_and(|path| !path.is_empty() && Path::new(path).exists());
+    let is_installed = config_exists || chatgpt_client.exists || has_saved_path;
+    let app_path = if chatgpt_client.exists {
         Some(chatgpt_client.path)
     } else if has_saved_path {
-        saved_paths
-            .codex_cli_path
-            .or(saved_paths.chatgpt_client_path)
+        saved_paths.chatgpt_client_path
     } else {
         None
     };
@@ -713,6 +724,9 @@ fn set_codex_config_inner(
 ) -> Result<(), AppError> {
     if api_key.contains('\0') {
         return Err(AppError::Other("API Key 不允许包含 NUL".into()));
+    }
+    if model.as_deref().is_some_and(is_claude_model) {
+        return Err(AppError::Other(CLAUDE_MODEL_REJECTED.into()));
     }
     let url = url.trim();
     crate::credential_policy::validate_key_destination(
@@ -1696,6 +1710,57 @@ custom = { name = "Old", base_url = "https://old.example/v1", api = "openai-resp
             initial_env,
             "Environment must remain unmodified"
         );
+    }
+
+    #[test]
+    fn set_codex_config_rejects_claude_models_before_writing() {
+        let initial_env = std::env::var(LEGACY_ENV_KEY).ok();
+        for model in [
+            "claude-sonnet-4-5",
+            "Claude-Opus-4",
+            "anthropic/CLAUDE-3",
+            "sonnet-4-5",
+        ] {
+            let result = set_codex_config(
+                "https://bob-api.com/".into(),
+                "sk-test".into(),
+                Some(model.into()),
+            );
+            let err = result
+                .expect_err("Claude model must be rejected")
+                .to_string();
+            assert!(err.contains("Claude"), "unexpected error: {err}");
+        }
+        assert_eq!(std::env::var(LEGACY_ENV_KEY).ok(), initial_env);
+    }
+
+    #[test]
+    fn claude_model_detection_covers_aliases_without_false_positives() {
+        for model in [
+            "claude-sonnet-5-5",
+            " CLAUDE-opus-5 ",
+            "anthropic.claude-3-7-sonnet",
+            "anthropic/fable-5-2",
+            "sonnet-4.5",
+            "opus-5-5",
+            "haiku-4-5",
+            "fable-5-2",
+            "kiro/Opus-4.1",
+            "mythos-5",
+        ] {
+            assert!(is_claude_model(model), "{model} must count as Claude");
+        }
+        for model in [
+            "gpt-5.6-sol",
+            "o4-mini",
+            "glm-5.3",
+            "kimi-k3.1-pro",
+            "deepseek-v4",
+            "opusx-1",
+            "",
+        ] {
+            assert!(!is_claude_model(model), "{model} must not count as Claude");
+        }
     }
 
     #[test]

@@ -6,7 +6,6 @@ use sysinfo::System;
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct AppPathsConfig {
     pub claude_cli_path: Option<String>,
-    pub codex_cli_path: Option<String>,
     pub chatgpt_client_path: Option<String>,
     #[serde(default)]
     pub workbuddy_client_path: Option<String>,
@@ -220,10 +219,6 @@ fn matches_process(
     cmd_line: &str,
     exe_path: Option<&Path>,
 ) -> bool {
-    let exe_str = exe_path
-        .map(|p| p.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-
     match target {
         "chatgpt" => {
             (name_lower == "chatgpt.exe"
@@ -235,19 +230,6 @@ fn matches_process(
             name_lower == "claude.exe"
                 || name_lower == "claude"
                 || (name_lower == "node.exe" && cmd_line.contains("claude"))
-        }
-        "codex" => {
-            // 排除 ChatGPT Store 客户端内置的辅助服务 (如 codex-windows-sandbox-service)
-            if exe_str.contains("windowsapps")
-                || name_lower.contains("sandbox")
-                || name_lower.contains("command-runner")
-                || name_lower.contains("service")
-            {
-                return false;
-            }
-            name_lower == "codex.exe"
-                || name_lower == "codex"
-                || (name_lower == "node.exe" && cmd_line.contains("codex"))
         }
         "workbuddy" => {
             if name_lower.contains("supervisor")
@@ -465,84 +447,6 @@ pub fn detect_claude_cli_path_internal(
 pub fn detect_claude_cli_path() -> DetectedPathInfo {
     let (is_running, running_exe) = inspect_target_process("claude");
     detect_claude_cli_path_internal(is_running, running_exe)
-}
-
-/// 探测 Codex CLI 路径 (内部复用进程扫描结果)
-pub fn detect_codex_cli_path_internal(
-    is_running: bool,
-    running_exe: Option<PathBuf>,
-) -> DetectedPathInfo {
-    // 1. 尝试从运行中进程获取
-    if let Some(path) = running_exe {
-        return DetectedPathInfo {
-            app_type: "codex".to_string(),
-            path: path.to_string_lossy().to_string(),
-            exists: true,
-            source: "running_process".to_string(),
-            is_running,
-            extra_info: Some("探测自当前运行中的进程".to_string()),
-        };
-    }
-
-    // 2. 检查全局 npm 目录 (Windows 优先 %APPDATA%\npm\codex.cmd)
-    #[cfg(target_os = "windows")]
-    {
-        if let Ok(appdata) = std::env::var("APPDATA") {
-            let npm_codex = PathBuf::from(&appdata).join("npm").join("codex.cmd");
-            if npm_codex.exists() {
-                return DetectedPathInfo {
-                    app_type: "codex".to_string(),
-                    path: npm_codex.to_string_lossy().to_string(),
-                    exists: true,
-                    source: "npm_global".to_string(),
-                    is_running,
-                    extra_info: Some("探测自全局 npm 目录 (%APPDATA%\\npm)".to_string()),
-                };
-            }
-        }
-    }
-
-    // 2.1 检查 macOS 常见安装目录与 Node 运行环境
-    #[cfg(target_os = "macos")]
-    {
-        if let Some(path) = find_cli_in_macos("codex") {
-            return DetectedPathInfo {
-                app_type: "codex".to_string(),
-                path: path.to_string_lossy().to_string(),
-                exists: true,
-                source: "standard_dir".to_string(),
-                is_running,
-                extra_info: Some(format!("探测自 macOS 系统环境 ({})", path.display())),
-            };
-        }
-    }
-
-    // 3. 检查 PATH 环境变量
-    if let Some(path) = find_in_path("codex") {
-        return DetectedPathInfo {
-            app_type: "codex".to_string(),
-            path: path.to_string_lossy().to_string(),
-            exists: true,
-            source: "path_env".to_string(),
-            is_running,
-            extra_info: Some("探测自系统 PATH 环境变量".to_string()),
-        };
-    }
-
-    DetectedPathInfo {
-        app_type: "codex".to_string(),
-        path: String::new(),
-        exists: false,
-        source: "not_found".to_string(),
-        is_running: false,
-        extra_info: None,
-    }
-}
-
-/// 探测 Codex CLI 路径
-pub fn detect_codex_cli_path() -> DetectedPathInfo {
-    let (is_running, running_exe) = inspect_target_process("codex");
-    detect_codex_cli_path_internal(is_running, running_exe)
 }
 
 /// 探测 Microsoft Store 中的 ChatGPT (OpenAI.Codex) 客户端 (通过当前用户注册表无权限阻断快速定位)
@@ -1634,7 +1538,6 @@ pub fn detect_all_app_paths() -> Vec<DetectedPathInfo> {
     system.refresh_processes(sysinfo::ProcessesToUpdate::All);
 
     let (claude_run, claude_exe) = inspect_target_process_with_system("claude", &system);
-    let (codex_run, codex_exe) = inspect_target_process_with_system("codex", &system);
     let (chatgpt_run, chatgpt_exe) = inspect_target_process_with_system("chatgpt", &system);
     let (workbuddy_run, workbuddy_exe) = inspect_target_process_with_system("workbuddy", &system);
     let (accio_run, accio_exe) = inspect_target_process_with_system("acciowork", &system);
@@ -1643,7 +1546,6 @@ pub fn detect_all_app_paths() -> Vec<DetectedPathInfo> {
 
     let results = vec![
         detect_claude_cli_path_internal(claude_run, claude_exe),
-        detect_codex_cli_path_internal(codex_run, codex_exe),
         detect_chatgpt_client_path_internal(chatgpt_run, chatgpt_exe),
         detect_workbuddy_client_path_internal(workbuddy_run, workbuddy_exe),
         detect_accio_client_path_internal(accio_run, accio_exe),
@@ -1692,11 +1594,6 @@ pub fn browse_path_dialog(app_type: &str) -> Result<Option<String>, String> {
             "命令与可执行文件 (*.cmd;*.exe;*.bat)",
             "*.cmd;*.exe;*.bat",
             "选择 Claude CLI 启动入口 (claude.cmd / claude.exe)",
-        ),
-        "codex" => (
-            "命令与可执行文件 (*.cmd;*.exe;*.bat)",
-            "*.cmd;*.exe;*.bat",
-            "选择 Codex CLI 启动入口 (codex.cmd / codex.exe)",
         ),
         "workbuddy" => (
             "可执行文件 (*.exe)",
@@ -1756,7 +1653,6 @@ pub fn browse_path_dialog(app_type: &str) -> Result<Option<String>, String> {
     let prompt = match app_type {
         "chatgpt" => "选择 ChatGPT 客户端应用 (ChatGPT.app)",
         "claude" => "选择 Claude CLI 执行文件",
-        "codex" => "选择 Codex CLI 执行文件",
         "workbuddy" => "选择 WorkBuddy 客户端应用",
         "acciowork" => "选择 Accio 客户端应用",
         "cursor" => "选择 Cursor 客户端应用 (Cursor.app)",
@@ -1794,13 +1690,6 @@ mod tests {
         let detected = detect_claude_cli_path();
         assert_eq!(detected.app_type, "claude");
         println!("Detected Claude: {:?}", detected);
-    }
-
-    #[test]
-    fn test_detect_codex_cli_path_does_not_panic() {
-        let detected = detect_codex_cli_path();
-        assert_eq!(detected.app_type, "codex");
-        println!("Detected Codex: {:?}", detected);
     }
 
     #[test]
@@ -1936,7 +1825,6 @@ mod tests {
     fn test_app_paths_config_serde() {
         let cfg = AppPathsConfig {
             claude_cli_path: Some("C:\\bin\\claude.cmd".to_string()),
-            codex_cli_path: Some("C:\\bin\\codex.cmd".to_string()),
             chatgpt_client_path: Some("C:\\Program Files\\ChatGPT\\ChatGPT.exe".to_string()),
             workbuddy_client_path: Some(
                 "E:\\Developer Tool\\Workbuddy\\WorkBuddyAI\\WorkBuddyAI.exe".to_string(),
@@ -1954,7 +1842,6 @@ mod tests {
         let deserialized: AppPathsConfig = serde_json::from_str(&json).expect("deserialize");
 
         assert_eq!(deserialized.claude_cli_path, cfg.claude_cli_path);
-        assert_eq!(deserialized.codex_cli_path, cfg.codex_cli_path);
         assert_eq!(deserialized.chatgpt_client_path, cfg.chatgpt_client_path);
         assert_eq!(
             deserialized.workbuddy_client_path,

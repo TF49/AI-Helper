@@ -24,7 +24,7 @@ const ANNOUNCEMENTS = [
     title: "AI Helper v1.0.65 全新工作台与设置中心上线",
     date: "2026-10-16",
     content:
-      "本次版本全面升级了客户端左侧导航栏：引入一体化工作台将四大工具（Codex、Claude Code、WorkBuddy、Accio Work）整合展示；新增独立设置中心，支持 Windows 开机自动启动、最小化至托盘与多语言切换设置；优化了各工具间的配置流转体验。",
+      "本次版本全面升级了客户端左侧导航栏：引入一体化工作台将四大工具（ChatGPT、Claude Code、WorkBuddy、Accio Work）整合展示；新增独立设置中心，支持 Windows 开机自动启动、最小化至托盘与多语言切换设置；优化了各工具间的配置流转体验。",
     tag: "重大更新",
   },
   {

@@ -4,7 +4,7 @@
   <img src="./public/brand-logo.png" alt="Bob AI Helper logo" width="220" />
 </p>
 
-<h1 align="center">Bob AI Helper — 一键配置 Cursor、Claude Code、Codex 的 API 地址、Key 与模型</h1>
+<h1 align="center">Bob AI Helper — 一键配置 Cursor、Claude Code、ChatGPT 的 API 地址、Key 与模型</h1>
 
 <p align="center">
   开源免费的 AI 编程客户端配置管理工具 · Windows / macOS
@@ -29,9 +29,9 @@
   <a href="https://github.com/TF49/AI-Helper/issues">🐞 问题反馈</a>
 </p>
 
-**Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源、免费使用的桌面工具，用于在 Windows 和 macOS 上统一配置 Cursor、Claude Code、OpenAI Codex CLI、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。** 它会自动探测已安装的客户端，写入各自的本地配置文件，发起真实的流式连通性测试，并在需要时重启客户端；对于不直接支持第三方 OpenAI 兼容接口的 Cursor 和 Accio Work，AI Helper 通过内置的本地 Bridge 接入自定义模型；对于 DeepSeek Harness，AI Helper 把一个 API Key 下的模型按协议自动分流到 Claude、GPT 和国产模型三条路由。
+**Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源、免费使用的桌面工具，用于在 Windows 和 macOS 上统一配置 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。** 它会自动探测已安装的客户端，写入各自的本地配置文件，发起真实的流式连通性测试，并在需要时重启客户端；对于不直接支持第三方 OpenAI 兼容接口的 Cursor 和 Accio Work，AI Helper 通过内置的本地 Bridge 接入自定义模型；对于 DeepSeek Harness，AI Helper 把一个 API Key 下的模型按协议自动分流到 Claude、GPT 和国产模型三条路由。
 
-- **当前版本**：<!--ver-->v1.0.89<!--/ver-->（<!--date-->2026-11-29<!--/date-->）
+- **当前版本**：<!--ver-->v1.0.90<!--/ver-->（<!--date-->2026-11-29<!--/date-->）
 - **支持平台**：Windows 10 / 11 x64（需要 Microsoft Edge WebView2 Runtime）；macOS 11+，Apple Silicon 与 Intel 分别构建
 - **许可与费用**：MIT 开源，客户端免费；模型调用按 Bob API 的用量计费
 - **技术栈**：Tauri 2、Rust、React、TypeScript
@@ -40,7 +40,7 @@
 > 名称说明：本项目与 Discourse 的 “AI Helper” 插件以及同名浏览器扩展无关。这里的 Bob AI Helper（简称 AI Helper）指发布在 helper.bob-api.com 与 github.com/TF49/AI-Helper 的桌面配置工具。维护者、与 Bob API 的关系以及分组名称说明见 [关于页](https://helper.bob-api.com/about.html)。
 
 <p align="center">
-  <img src="./README.png" alt="AI Helper 主界面：Agent 矩阵与一键配置，支持 Cursor、Claude Code、Codex、ChatGPT、WorkBuddy、Accio Work 和 DeepSeek Harness" width="1040" />
+  <img src="./README.png" alt="AI Helper 主界面：Agent 矩阵与一键配置，支持 Cursor、Claude Code、ChatGPT、WorkBuddy、Accio Work 和 DeepSeek Harness" width="1040" />
 </p>
 
 <p align="center"><sub>AI Helper 工作台：Agent 矩阵与一键配置</sub></p>
@@ -63,7 +63,6 @@
 
 - 🖱️ 想让 **Cursor 使用 glm-5.3 等第三方模型**，但 Cursor 只改 OpenAI Base URL 接不上。
 - 🟠 需要给 **Claude Code 切换 API 地址和模型**（`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`），不想手动编辑 `~/.claude/settings.json`。
-- ⌨️ 需要给 **OpenAI Codex CLI 配置自定义 API 地址**（`config.toml` 中的 `model_provider` / `model_providers`）。
 - 🐳 想让 **DeepSeek Harness 桌面版接入 Claude、GPT 和国产模型**，不想手动编辑 `~/.dsh` 下的 YAML 配置。
 - 🔄 同时使用多个 AI 编程客户端，经常更换 API Key 或模型，希望一次改完并确认能连通。
 - 🧪 配置后客户端报错，需要用真实流式请求确认是地址、Key 还是模型的问题。
@@ -73,25 +72,24 @@
 | 客户端              | AI Helper 提供的能力                                                                                      | 配置位置                                |
 | ------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | 🟠 Claude Code      | 探测 CLI，写入 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`，流式测试，启动与重启      | `~/.claude/settings.json`（`env` 字段） |
-| ⌨️ OpenAI Codex CLI | 探测 CLI，写入自定义 `model_provider` 的 `base_url`、API Key 与模型，流式测试，启动与重启                 | `~/.codex/config.toml`                  |
 | 🖱️ Cursor           | 通过本地 Connect-RPC / HTTP2 Bridge（默认 `127.0.0.1:8969`）接入自定义模型，客户端修补可还原              | `~/.ai-helper/cursor_config.json`       |
 | 🧩 WorkBuddy        | 维护多个模型，推荐模型置顶，保留用户手动添加的模型                                                        | `~/.workbuddy/models.json`              |
 | ⚡ Accio Work       | 通过本地 Bridge（默认 `127.0.0.1:8787`）接入自定义模型，注入模型列表                                      | `~/.ai-helper/accio_config.json`        |
 | 🐳 DeepSeek Harness | 拉取 Key 下全部可对话模型，按协议写入 `aihelper-claude`（Anthropic Messages）、`aihelper-codex`（OpenAI Responses）、`aihelper-cn`（Chat Completions）三条路由；多个 Key 可并存；启动与重启 | `~/.dsh/profiles/desktop/cordis.patch.yml` 与 `.credentials.yaml`（设置了 `DSH_HOME` 时以其为准） |
-| 💬 ChatGPT Desktop  | 安装状态与路径探测、客户端启动、设备管理（不涉及 API 配置）                                               | 系统安装目录                            |
+| 💬 ChatGPT Desktop  | 探测安装，写入自定义 `model_provider` 的 `base_url`、API Key 与模型，流式测试，启动与重启                 | `~/.codex/config.toml`                  |
 
 > WorkBuddy 同时兼容部分历史版本使用的 `~/.workbuddy-ai/models.json`，AI Helper 会识别实际配置位置。
 
 ## 下载与安装
 
-当前稳定版本：**<!--ver-->v1.0.89<!--/ver-->**
+当前稳定版本：**<!--ver-->v1.0.90<!--/ver-->**
 
 | 平台                       | 安装包                  | 官网直链                                                                                                 | GitHub                                                                                                                  |
 | -------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 🪟 Windows 10 / 11 x64     | 安装版 `Setup.exe`      | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.89-Windows-x64-Setup.exe)                    | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.89/AI-Helper-v1.0.89-Windows-x64-Setup.exe)             |
-| 🪟 Windows 10 / 11 x64     | 便携版 `Standalone.zip` | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.89-Windows-x64-Standalone.zip)               | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.89/AI-Helper-v1.0.89-Windows-x64-Standalone.zip)        |
-| 🍎 macOS 11+ Apple Silicon | `aarch64.dmg`           | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.89-macOS-aarch64.dmg)                        | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.89/AI-Helper-v1.0.89-macOS-aarch64.dmg)                 |
-| 🍎 macOS 11+ Intel         | `x64.dmg`               | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.89-macOS-x64.dmg)                            | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.89/AI-Helper-v1.0.89-macOS-x64.dmg)                     |
+| 🪟 Windows 10 / 11 x64     | 安装版 `Setup.exe`      | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.90-Windows-x64-Setup.exe)                    | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-Windows-x64-Setup.exe)             |
+| 🪟 Windows 10 / 11 x64     | 便携版 `Standalone.zip` | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.90-Windows-x64-Standalone.zip)               | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-Windows-x64-Standalone.zip)        |
+| 🍎 macOS 11+ Apple Silicon | `aarch64.dmg`           | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.90-macOS-aarch64.dmg)                        | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-macOS-aarch64.dmg)                 |
+| 🍎 macOS 11+ Intel         | `x64.dmg`               | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.90-macOS-x64.dmg)                            | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-macOS-x64.dmg)                     |
 
 国内用户也可以在 [官网下载页](https://helper.bob-api.com/#downloads) 选择阿里云 OSS 等加速镜像。所有版本见 [GitHub Releases](https://github.com/TF49/AI-Helper/releases)。
 
@@ -113,7 +111,6 @@
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | 如何给 Cursor 配置 glm-5.3 等第三方模型？               | [Cursor 本地 Bridge 方案](https://helper.bob-api.com/guides/cursor-custom-model.html)                        |
 | Claude Code 如何切换 API 地址与模型？                   | [ANTHROPIC_BASE_URL 配置](https://helper.bob-api.com/guides/claude-code-custom-api.html)                     |
-| OpenAI Codex CLI 如何配置自定义 API 地址？              | [config.toml model_providers 配置](https://helper.bob-api.com/guides/codex-cli-custom-api.html)              |
 | DeepSeek Harness 怎么接入 Claude、GPT 和国产模型？      | [按协议自动分流路由](https://helper.bob-api.com/guides/deepseek-harness-custom-api.html)                     |
 | macOS 打开 AI Helper 提示“已损坏，无法打开”怎么办？     | [清除隔离标记](https://helper.bob-api.com/guides/macos-app-damaged.html)                                     |
 
@@ -125,12 +122,12 @@
 
 首页按客户端展示安装状态、当前密钥分组和模型。登录 Bob API 账号后，一键配置会为每个 Agent 选择（或自动创建）对应分组的 API Key，并同时写入推荐模型，避免只换 Key、保留旧模型导致 `model_not_found`：
 
-| Agent                           | 密钥分组        | 一键配置使用的推荐模型 |
-| ------------------------------- | --------------- | ---------------------- |
-| Claude Code                     | `CC-Kiro-Max`   | `claude-sonnet-5-5`    |
-| Codex / ChatGPT                 | `Codex-不降质`  | `gpt-5.6-sol`          |
-| Cursor / WorkBuddy / Accio Work | `国产Token计划` | `glm-5.3`              |
-| DeepSeek Harness                | `国产Token计划` | 写入该 Key 下全部可对话模型，默认 `deepseek-v4.1-flash` |
+| Agent                    | 密钥分组          | 一键配置使用的推荐模型 |
+| ------------------------ | ----------------- | ---------------------- |
+| Claude Code / Cursor     | `Claude code Max` | `claude-sonnet-5-5`    |
+| ChatGPT                  | `Codex-不降质`    | `gpt-5.6-sol`          |
+| WorkBuddy / Accio Work   | `国产Token计划`   | `glm-5.3`              |
+| DeepSeek Harness         | `国产Token计划`   | 写入该 Key 下全部可对话模型，默认 `deepseek-v4.1-flash` |
 
 「分组」是 Bob API 账号下给 API Key 归类的名称，不是模型名；账号下缺少对应分组的 Key 时会自动创建。详见 [分组说明](https://helper.bob-api.com/about.html#groups)。
 
@@ -158,14 +155,14 @@ Accio Work Bridge 负责模型列表、聊天、图像生成、Responses API 和
 
 ### 设备管理与环境检测 🖥️
 
-- 自动探测 Claude Code、Codex、ChatGPT、Cursor、WorkBuddy、Accio Work 与 DeepSeek Harness；
+- 自动探测 Claude Code、ChatGPT、Cursor、WorkBuddy、Accio Work 与 DeepSeek Harness；
 - 兼容 Windows 常规安装、Microsoft Store 应用和 macOS 常见安装位置；
 - 识别 Homebrew、NVM 等环境中的 CLI；
 - 启动或重启客户端、下载官方安装包、打开或定位配置文件。
 
 ### 技能广场 ✨
 
-侧边栏的「技能广场」提供现成的技能：周报 / 日报整理、会议纪要、代码审查、提交说明。点卡片上的「添加」后选择要添加到哪些软件（默认全选），也可以用右上角的「全部添加」一次装好。支持 WorkBuddy、Codex / ChatGPT、Claude Code 和 DeepSeek Harness。
+侧边栏的「技能广场」提供现成的技能：周报 / 日报整理、会议纪要、代码审查、提交说明。点卡片上的「添加」后选择要添加到哪些软件（默认全选），也可以用右上角的「全部添加」一次装好。支持 WorkBuddy、ChatGPT、Claude Code 和 DeepSeek Harness。
 
 添加技能只是把一个带 `SKILL.md` 的文件夹复制到对应软件的 `skills/` 目录（`~/.workbuddy`、`~/.codex`、`~/.claude`、`~/.dsh`），不改任何配置文件。你自己的同名技能不会被覆盖；你修改过的技能不会被更新覆盖，移除时会先备份到 `~/.ai-helper/skill-backups`；「恢复为官方」只移除没有改动过的技能。添加后在软件里新开一个对话即可使用。
 
@@ -205,8 +202,8 @@ AI Helper 会修改本地 Agent 配置，因此写入和凭据流向是项目的
 - 🔐 **系统级凭据保护**：Windows 使用 DPAPI，macOS 和 Linux 使用 Keychain / Secret Service 保护会话信息与缓存的明文 Key，不在应用目录维护自有明文密钥文件。
 - 🛡️ **凭据出口策略**：所有请求仅走 HTTPS；从 Bob API 账号获取的 Key 只能发往 Bob API 官方域名，携带凭据的请求不跟随重定向，本地回环地址按 Bridge 场景单独处理。
 - 💾 **原子写入与恢复**：配置写入使用文件锁、临时文件替换和备份恢复，降低中断造成配置损坏的风险。
-- 🧩 **保留用户配置**：Codex、Claude Code 和 WorkBuddy 采用合并写入，只更新 API 地址、Key 和模型相关字段。DeepSeek Harness 只管理 `aihelper-*` 路由和 `AIHELPER_*` 密钥引用，你的自建路由、`records`、注释、`!!js` 标签以及 DeepSeek 官方账号和官方 API Key 路由都原样保留，且只改动 `desktop` 配置档。
-- ♻️ **一键恢复客户端原生配置**：设置页可停止 Cursor / Accio Bridge、还原 Cursor 补丁，并把 Codex、Claude Code、WorkBuddy 与 DeepSeek Harness（托管路由和密钥引用）恢复到 AI Helper 首次修改前的快照（保存在 `~/.ai-helper/reset_state.json`）。没有快照的旧版本只清理可识别的受管配置。
+- 🧩 **保留用户配置**：ChatGPT、Claude Code 和 WorkBuddy 采用合并写入，只更新 API 地址、Key 和模型相关字段。DeepSeek Harness 只管理 `aihelper-*` 路由和 `AIHELPER_*` 密钥引用，你的自建路由、`records`、注释、`!!js` 标签以及 DeepSeek 官方账号和官方 API Key 路由都原样保留，且只改动 `desktop` 配置档。
+- ♻️ **一键恢复客户端原生配置**：设置页可停止 Cursor / Accio Bridge、还原 Cursor 补丁，并把 ChatGPT、Claude Code、WorkBuddy 与 DeepSeek Harness（托管路由和密钥引用）恢复到 AI Helper 首次修改前的快照（保存在 `~/.ai-helper/reset_state.json`）。没有快照的旧版本只清理可识别的受管配置。
 - 🌉 **本地 Bridge 防护**：Accio Work Bridge 使用实例令牌、Host / Origin 校验、速率限制与载荷上限。Cursor Bridge 在每条连接的第一个请求上根据对端端口找到发起进程，只接受与 AI Helper 属于同一系统用户的进程（Windows 比较进程令牌 SID，Linux 读取 `/proc/net/tcp`，macOS 使用 libproc），无法确认时一律拒绝，并叠加 Host / Origin 与 Content-Type 校验。
 - 📂 **Cursor Agent 工作区授权**：Agent 只以 Cursor 提供的工作区目录为根，拒绝磁盘根目录、用户主目录本身和 `~/.ai-helper`。读取无需授权；写入、替换、新建目录和删除必须先在 Cursor 面板的「Agent 工作区授权」中允许对应工作区（保存在 `~/.ai-helper/agent_workspaces.json`，可随时撤销）。删除只会移入系统回收站，任何 `.git` 目录都禁止修改。
 - 📡 **遥测加密传输**：客户端诊断与故障上报经 `https://monitor.bob-api.com` 以 HTTPS 发送。
@@ -244,7 +241,7 @@ AI Helper 会修改本地 Agent 配置，因此写入和凭据流向是项目的
 
 ### Bob AI Helper 是什么？
 
-Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，在 Windows 和 macOS 上统一配置 Cursor、Claude Code、OpenAI Codex CLI、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型，并负责连通性测试、本地 Bridge 和客户端启动。
+Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，在 Windows 和 macOS 上统一配置 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型，并负责连通性测试、本地 Bridge 和客户端启动。
 
 ### AI Helper 免费吗？
 
@@ -263,7 +260,7 @@ AI Helper 配合 Bob API 服务使用。各面板可选择 BobAPI 官方节点�
 在 AI Helper 的 Cursor 面板填写 API 地址、Key 和模型，测试通过后保存，AI Helper 会启动本地 Bridge（默认 `127.0.0.1:8969`）；再点击「接入 AI Helper」修补 Cursor 并注入自定义模型，重启 Cursor 后即可在模型列表中选择。详见 [Cursor 配置教程](https://helper.bob-api.com/guides/cursor-custom-model.html)。
 
 <details>
-<summary>更多问题：Cursor Bridge、Claude Code、Codex CLI、DeepSeek Harness、配置覆盖、托盘运行、macOS 提示“已损坏”</summary>
+<summary>更多问题：Cursor Bridge、Claude Code、ChatGPT 桌面端、DeepSeek Harness、配置覆盖、托盘运行、macOS 提示“已损坏”</summary>
 
 ### Cursor 为什么需要本地 Bridge？
 
@@ -273,9 +270,9 @@ Cursor 的部分通信使用 Connect-RPC / HTTP2 和内部消息格式，只修�
 
 Claude Code 从 `~/.claude/settings.json` 的 `env` 字段读取 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN` 和 `ANTHROPIC_MODEL`。AI Helper 会合并写入这三个字段并保留其他设置。详见 [Claude Code 配置教程](https://helper.bob-api.com/guides/claude-code-custom-api.html)。
 
-### Codex CLI 怎么配置自定义 API 地址？
+### ChatGPT 桌面端怎么配置自定义 API 地址？
 
-在 `~/.codex/config.toml` 中声明 `[model_providers.custom]`，并把顶层 `model_provider` 指向它。AI Helper 会自动写入服务地址和模型。Windows 上 Key 放进 `CUSTOM_OPENAI_API_KEY` 用户环境变量（`env_key`）；macOS 上 Key 直接写在该 provider 条目里（`experimental_bearer_token`），因为环境变量传不到 ChatGPT 桌面端，也传不到你自己终端里启动的 Codex。详见 [Codex CLI 配置教程](https://helper.bob-api.com/guides/codex-cli-custom-api.html)。
+ChatGPT 桌面端读取 `~/.codex/config.toml` 中的 `[model_providers.custom]`，并由顶层 `model_provider` 指向它。AI Helper 会自动写入服务地址和模型。Windows 上 Key 放进 `CUSTOM_OPENAI_API_KEY` 用户环境变量（`env_key`）；macOS 上 Key 直接写在该 provider 条目里（`experimental_bearer_token`），因为环境变量传不到 ChatGPT 桌面端。
 
 ### 配置 DeepSeek Harness 会影响我的 DeepSeek 官方账号吗？
 

@@ -15,11 +15,11 @@ import { TerminalTestModal } from "../TerminalTestModal";
 import { BatchTerminalModal, type BatchApplyTarget } from "./BatchTerminalModal";
 import {
   ClaudeCliIcon,
-  CodexCliIcon,
   CursorIcon,
   WorkbuddyIcon,
   AccioWorkIcon,
   DeepSeekHarnessIcon,
+  OpenAIIcon,
 } from "../BrandIcons";
 import {
   detectAllAppPaths,
@@ -97,7 +97,7 @@ const LAST_CONFIGURED_KEY = "ai_helper_last_configured_card";
 // 卡片 → 后端恢复模块的客户端名称
 const RESET_CLIENT_BY_CARD: Record<string, ResetClient> = {
   "claude-cli": "Claude Code",
-  "codex-cli": "Codex / ChatGPT",
+  "chatgpt-app": "Codex / ChatGPT", // 恢复模块里的客户端名沿用旧值
   "cursor-ide": "Cursor",
   "workbuddy-app": "WorkBuddy",
   "accio-work": "Accio Work",
@@ -109,7 +109,7 @@ const OFFICIAL_DOWNLOAD_URL: Record<string, string> = {
   "workbuddy-app": "https://www.workbuddy.cn/",
   "accio-work": "https://www.accio.com/work",
   "cursor-ide": "https://cursor.com/download",
-  "codex-cli": "https://chatgpt.com/download/",
+  "chatgpt-app": "https://chatgpt.com/download/",
   "dsh-app": "https://www.deepseek.com/zh/download/",
   "claude-cli": "https://code.claude.com/docs/zh-CN/quickstart",
 };
@@ -122,7 +122,7 @@ const RESTORE_SUMMARY: Record<string, string> = {
   "cursor-ide":
     "会还原 Cursor 的接入、停止本地连接服务，并删除 AI Helper 为它保存的设置。Cursor 自己的设置不受影响。",
   "claude-cli": "会移除 AI Helper 写入的服务地址、认证和模型，其他偏好会保留。之后需要用 /login 登录。",
-  "codex-cli":
+  "chatgpt-app":
     "会移除 AI Helper 写入的服务商、密钥和模型，账号、会话和项目会保留。之后需要用 ChatGPT 账号登录。",
   "dsh-app": "会移除 AI Helper 管理的模型路由和密钥，官方账号和你自建的路由会保留。",
 };
@@ -135,11 +135,10 @@ function readLastConfiguredCard(): string | null {
   }
 }
 
-// 卡片 → 后端 apply_api_key_to_agents 的写入目标（ChatGPT 桌面端无需写配置，不在此列）
+// 卡片 → 后端 apply_api_key_to_agents 的写入目标（ChatGPT 桌面端写入 ~/.codex/config.toml）
 type ApplyTarget = "claude" | "chatgpt" | "cursor" | "workbuddy" | "acciowork" | "dsh";
 type RestartTarget =
   | "claude"
-  | "codex"
   | "chatgpt"
   | "cursor"
   | "workbuddy"
@@ -148,7 +147,7 @@ type RestartTarget =
 
 const APPLY_TARGET_BY_CARD: Record<string, ApplyTarget> = {
   "claude-cli": "claude",
-  "codex-cli": "chatgpt",
+  "chatgpt-app": "chatgpt",
   "cursor-ide": "cursor",
   "workbuddy-app": "workbuddy",
   "accio-work": "acciowork",
@@ -157,8 +156,7 @@ const APPLY_TARGET_BY_CARD: Record<string, ApplyTarget> = {
 
 const RESTART_TARGET_BY_CARD: Record<string, RestartTarget> = {
   "claude-cli": "claude",
-  // ChatGPT 桌面端与 Codex 合为一张卡：装了桌面端就打开桌面端，否则打开命令行
-  "codex-cli": "codex",
+  "chatgpt-app": "chatgpt",
   "cursor-ide": "cursor",
   "workbuddy-app": "workbuddy",
   "accio-work": "acciowork",
@@ -167,9 +165,9 @@ const RESTART_TARGET_BY_CARD: Record<string, RestartTarget> = {
 
 // 各客户端默认分组与推荐模型配置
 const TARGET_DEFAULT_GROUP: Record<ApplyTarget, string> = {
-  claude: "CC-Kiro-Max",
+  claude: "Claude code Max",
   chatgpt: "Codex-不降质",
-  cursor: "国产Token计划",
+  cursor: "Claude code Max",
   workbuddy: "国产Token计划",
   acciowork: "国产Token计划",
   // DeepSeek Harness 一键配置自动挑选令牌的推荐分组；写入该 Key 可用的全部模型
@@ -179,13 +177,14 @@ const TARGET_DEFAULT_GROUP: Record<ApplyTarget, string> = {
 const TARGET_DEFAULT_MODEL: Record<ApplyTarget, string> = {
   claude: "claude-sonnet-5-5",
   chatgpt: "gpt-5.6-sol",
-  cursor: "glm-5.3",
+  cursor: "claude-sonnet-5-5",
   workbuddy: "glm-5.3",
   acciowork: "glm-5.3",
   dsh: DSH_QUICK_MODEL,
 };
 
 const GROUP_DEFAULT_TOKEN_NAMES: Record<string, string> = {
+  "Claude code Max": "Claude Code 专属令牌 (Claude code Max)",
   "CC-Kiro-Max": "Claude Code 专属令牌 (CC-Kiro-Max)",
   "Codex-不降质": "Codex 专属令牌 (Codex-不降质)",
   "国产Token计划": "国产模型专属令牌 (国产Token计划)",
@@ -221,7 +220,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   const runIdRef = useRef(0);
   const isWorkingRef = useRef(false);
   isWorkingRef.current = Object.values(cardPhase).some((phase) => phase?.kind === "working");
-  const chatgptAppExistsRef = useRef(false);
   const [confirm, setConfirm] = useState<{
     title: string;
     body: string;
@@ -241,7 +239,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
 
   // 单卡片类终端连通性测试模态框状态
   const [activeTerminalTarget, setActiveTerminalTarget] = useState<{
-    type: "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh";
+    type: "chatgpt" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh";
     target: ApplyTarget;
     /** 发起这次配置的卡片，用于在卡片内显示进度与结果 */
     cardId: string;
@@ -334,16 +332,16 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       configuredModel: cachedAgentsConfigMap?.["claude-cli"]?.model ?? null,
     },
     {
-      id: "codex-cli",
-      name: "ChatGPT（含 Codex）",
-      subtitle: "OpenAI 的桌面端与命令行",
+      id: "chatgpt-app",
+      name: "ChatGPT",
+      subtitle: "OpenAI 的桌面客户端",
       category: "desktop",
-      icon: CodexCliIcon,
-      status: cachedAgentsStatusMap?.["codex-cli"] ?? "unconfigured",
+      icon: OpenAIIcon,
+      status: cachedAgentsStatusMap?.["chatgpt-app"] ?? "unconfigured",
       toolKey: "chatgpt",
       modelFamily: "GPT",
-      configuredKey: cachedAgentsConfigMap?.["codex-cli"]?.key ?? null,
-      configuredModel: cachedAgentsConfigMap?.["codex-cli"]?.model ?? null,
+      configuredKey: cachedAgentsConfigMap?.["chatgpt-app"]?.key ?? null,
+      configuredModel: cachedAgentsConfigMap?.["chatgpt-app"]?.model ?? null,
     },
     {
       id: "cursor-ide",
@@ -471,24 +469,20 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
               configuredModel: claudeCfg?.model?.trim() || null,
             };
           }
-          if (item.id === "codex-cli") {
-            // ChatGPT 桌面端与 Codex 命令行共用同一份 Codex 配置，合为一张卡
+          if (item.id === "chatgpt-app") {
+            // ChatGPT 桌面端读取 ~/.codex/config.toml
             const hasKey = Boolean(codexCfg?.api_key && codexCfg.api_key.trim());
             const savedChatgpt = savedPaths?.chatgpt_client_path;
-            chatgptAppExistsRef.current = Boolean(
-              pathMap["chatgpt"]?.exists || (savedChatgpt && savedChatgpt.trim()),
-            );
             const exists = Boolean(
               pathMap["chatgpt"]?.exists ||
                 (savedChatgpt && savedChatgpt.trim()) ||
-                pathMap["codex"]?.exists ||
                 codexCfg?.is_installed,
             );
             return {
               ...item,
               status: (hasKey ? "installed" : exists ? "unconfigured" : "uninstalled") as AgentCardItem["status"],
               appExists: exists,
-              running: isRunning("chatgpt") || isRunning("codex"),
+              running: isRunning("chatgpt"),
               configuredKey: codexCfg?.api_key?.trim() || null,
               configuredModel: codexCfg?.model?.trim() || null,
             };
@@ -685,8 +679,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
 
 
       // 映射到 TerminalTestModal 对应的 target type
-      const modalType: "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh" =
-        target === "chatgpt" ? "codex" : target;
+      const modalType = target;
       let defaultModel = TARGET_DEFAULT_MODEL[target];
       // WorkBuddy：检查通过后一并写入的其余模型（分组下的全部对话模型）
       let workbuddyExtraModels: string[] = [];
@@ -759,7 +752,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         if (cCfg?.base_url?.trim()) {
           targetUrl = cCfg.base_url.trim();
         }
-      } else if (modalType === "codex") {
+      } else if (modalType === "chatgpt") {
         const xCfg = await getCodexConfig().catch(() => null);
         if (xCfg?.base_url?.trim()) {
           targetUrl = xCfg.base_url.trim();
@@ -814,9 +807,9 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   /**
    * 解析指定目标 Agent 一键配置所用的 API Key。
    * 按照专属分组规则进行匹配：
-   * - Claude Code: CC-Kiro-Max (模型: claude-sonnet-5-5)
-   * - Codex / ChatGPT: Codex-不降质 (模型: gpt-5.6-sol)
-   * - Cursor / WorkBuddy / Accio: 国产Token计划 (模型: glm-5.3)
+   * - Claude Code / Cursor: Claude code Max (模型: claude-sonnet-5-5)
+   * - ChatGPT: Codex-不降质 (模型: gpt-5.6-sol)
+   * - WorkBuddy / Accio: 国产Token计划 (模型: glm-5.3)
    * - DeepSeek Harness: 国产Token计划 (默认模型: deepseek-v4.1-flash，写入该分组全部可对话模型)
    *
    * 若用户账号下暂无对应分组的有效 Token，将自动在 Bob API 创建对应分组的专属令牌。
@@ -849,13 +842,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     }
   };
 
-  /** 这张卡片实际会打开的程序：合并卡装了桌面端就开桌面端，否则开命令行。 */
   const restartTargetFor = (agent: AgentCardItem): RestartTarget | undefined =>
-    agent.id === "codex-cli"
-      ? chatgptAppExistsRef.current
-        ? "chatgpt"
-        : "codex"
-      : RESTART_TARGET_BY_CARD[agent.id];
+    RESTART_TARGET_BY_CARD[agent.id];
 
   /** 打开（或重新打开）这款软件，不影响其他软件。 */
   const openApp = async (agent: AgentCardItem) => {
@@ -902,16 +890,14 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   const handleOpenApp = async (agent: AgentCardItem) => {
     const appType = restartTargetFor(agent);
     if (!appType || openingAgentId || actionInFlight.current) return;
-    // 卡片上的运行状态可能已过期（只在窗口聚焦后刷新），点击时现查一次；
-    // 查的是实际会被重启的那个程序（合并卡可能是桌面端，也可能是命令行）
+    // 卡片上的运行状态可能已过期（只在窗口聚焦后刷新），点击时现查一次
     const running = await checkAppProcessStatus(appType).catch(() => Boolean(agent.running));
     if (!mountedRef.current) return;
     if (!running) {
       void openApp(agent);
       return;
     }
-    const label =
-      agent.id === "codex-cli" ? (appType === "chatgpt" ? "ChatGPT 桌面端" : "Codex") : agent.name;
+    const label = agent.name;
     setConfirm({
       title: `重新打开 ${label}？`,
       body: `会先关闭正在运行的 ${label}，再重新打开。请先保存手头的工作。`,
@@ -930,7 +916,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       }
       return;
     }
-    if (agent.id === "codex-cli" && onOpenAppInstaller) {
+    if (agent.id === "chatgpt-app" && onOpenAppInstaller) {
       onOpenAppInstaller("chatgpt");
     } else if (agent.toolKey) {
       onSelectTool(agent.toolKey);
@@ -1348,7 +1334,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
                 modelSummary ? { description: modelSummary } : undefined,
               );
             }
-            if (activeTerminalTarget.type === "claude" || activeTerminalTarget.type === "codex") {
+            if (activeTerminalTarget.type === "claude") {
               void warnEnvConflicts(activeTerminalTarget.type);
             }
             if (!mountedRef.current) return;

@@ -59,7 +59,7 @@ import type {
   WorkbuddyUIConfig,
   AccioConfig,
 } from "../types";
-import { cn } from "../lib/utils";
+import { cn, isClaudeModel, CLAUDE_MODEL_IN_CODEX_MESSAGE } from "../lib/utils";
 import { ButtonToLoaderToSuccess } from "./ui/ButtonToLoaderToSuccess";
 
 interface InitializationModalProps {
@@ -313,20 +313,20 @@ export function InitializationModal({
     );
     addLog(
       "FS:CODEX",
-      "检索本地 ChatGPT (Codex) 运行环境与工作空间路径...",
+      "检索本地 ChatGPT 运行环境与工作空间路径...",
       "scan",
     );
 
     if (!(await delay(800))) return false;
     setStepSubProgress(38);
-    setStepSubPhaseText("正在捕获 Codex CLI 本地配置载荷与运行环境属性...");
+    setStepSubPhaseText("正在读取 ChatGPT 本地配置与运行环境属性...");
 
     let codex: AgentConfig;
     try {
       codex = await getCodexConfig();
       setConfigData((prev) => ({ ...prev, codex }));
     } catch (e) {
-      const msg = `Codex 检索失败: ${e}`;
+      const msg = `ChatGPT 配置读取失败: ${e}`;
       setStep2Status("error");
       setPathError(msg);
       setCheckpoints((prev) => ({ ...prev, scan_codex: "error" }));
@@ -337,7 +337,7 @@ export function InitializationModal({
     if (codex.is_installed) {
       addLog(
         "FS:CODEX",
-        `锁定 ChatGPT (Codex) 运行环境: ${codex.app_path || "已安装"} [配置文件: ${codex.config_exists ? "已就绪" : "待初始化"}]`,
+        `锁定 ChatGPT 运行环境: ${codex.app_path || "已安装"} [配置文件: ${codex.config_exists ? "已就绪" : "待初始化"}]`,
         "match",
       );
       setCheckpoints((prev) => ({
@@ -348,7 +348,7 @@ export function InitializationModal({
     } else {
       addLog(
         "FS:CODEX",
-        "未在系统检索到 ChatGPT (Codex) 运行环境或配置文件",
+        "未在系统检索到 ChatGPT 运行环境或配置文件",
         "warn",
       );
       setCheckpoints((prev) => ({
@@ -514,7 +514,7 @@ export function InitializationModal({
     if (!anyInstalled) {
       setStep2Status("error");
       setPathError(
-        "未在当前电脑检测到 Claude Code、ChatGPT (Codex)、WorkBuddy 或 Accio Work 的安装程序与配置文件。AI Helper 需要配合已安装的 Agent/客户端运行环境使用，请先安装对应应用或在路径管理中指定。",
+        "未在当前电脑检测到 Claude Code、ChatGPT、WorkBuddy 或 Accio Work 的安装程序与配置文件。AI Helper 需要配合已安装的 Agent/客户端运行环境使用，请先安装对应应用或在路径管理中指定。",
       );
       setCheckpoints((prev) => ({ ...prev, acl_verify: "error" }));
       addLog(
@@ -663,7 +663,7 @@ export function InitializationModal({
     setStepSubPhaseText("读取核心模型 (Model) 配置与调用链参数...");
     addLog(
       "PARSE:MODEL",
-      `读取核心模型: Codex -> ${codex.model || "未配置"}, Claude -> ${claude.model || "未配置"}, WorkBuddy -> ${workbuddy.model || "未配置"}, Accio -> ${accio.model || "未配置"}`,
+      `读取核心模型: ChatGPT -> ${codex.model || "未配置"}, Claude -> ${claude.model || "未配置"}, WorkBuddy -> ${workbuddy.model || "未配置"}, Accio -> ${accio.model || "未配置"}`,
       "match",
     );
 
@@ -786,6 +786,10 @@ export function InitializationModal({
       toast.warning("请输入 API Key");
       throw new Error("请输入 API Key");
     }
+    if (editTab === "chatgpt" && isClaudeModel(editModel)) {
+      toast.error(CLAUDE_MODEL_IN_CODEX_MESSAGE);
+      throw new Error(CLAUDE_MODEL_IN_CODEX_MESSAGE);
+    }
     try {
       if (editTab === "chatgpt") {
         await setCodexConfig(
@@ -793,7 +797,7 @@ export function InitializationModal({
           editApiKey.trim(),
           editModel.trim(),
         );
-        toast.success("ChatGPT (Codex) 配置已保存更新");
+        toast.success("ChatGPT 配置已保存更新");
       } else if (editTab === "claude") {
         await setClaudeConfig(
           editUrl.trim(),
@@ -1306,7 +1310,7 @@ export function InitializationModal({
                           },
                           {
                             key: "scan_codex",
-                            label: "ChatGPT (Codex) 本地配置文件",
+                            label: "ChatGPT 本地配置文件",
                             status:
                               checkpoints.scan_codex ||
                               (step2Status === "success" ? "done" : "pending"),
@@ -1316,7 +1320,7 @@ export function InitializationModal({
                                 : configData.codex?.config_exists
                                   ? "已就绪 (config.toml)"
                                   : configData.codex?.is_installed
-                                    ? "CLI 已就绪，待初始化"
+                                    ? "已安装，待初始化"
                                     : checkpoints.scan_codex === "done"
                                       ? "已就绪"
                                       : "正在检索运行环境...",
@@ -1387,12 +1391,12 @@ export function InitializationModal({
                       <div className="relative rounded-2xl overflow-hidden p-1 space-y-3">
                         {step2Status === "running" && <ScannerLaserSweep />}
 
-                        {/* Codex 路径卡片 */}
+                        {/* ChatGPT 路径卡片 */}
                         <div className="p-3.5 rounded-xl border bg-slate-50/80 dark:bg-white/[0.02] border-slate-200 dark:border-white/10 space-y-2 relative">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-slate-800 dark:text-gray-200 flex items-center gap-1.5">
                               <OpenAIIcon size={14} className="text-blue-500" />
-                              ChatGPT (Codex) 配置文件
+                              ChatGPT 配置文件
                             </span>
                             <span
                               className={cn(
@@ -1420,7 +1424,7 @@ export function InitializationModal({
                               ) : configData.codex?.is_installed ? (
                                 <>
                                   <AlertCircle size={10} />
-                                  待初始化 (CLI已就绪)
+                                  待初始化 (已安装)
                                 </>
                               ) : (
                                 <>
@@ -1435,9 +1439,9 @@ export function InitializationModal({
                               {configData.codex?.config_path
                                 ? configData.codex.config_path
                                 : step2Status === "running"
-                                  ? "正在遍历磁盘检索 Codex 路径..."
+                                  ? "正在遍历磁盘检索 ChatGPT 配置路径..."
                                   : configData.codex?.is_installed
-                                    ? "CLI 已检测，待生成 ~/.codex/config.toml"
+                                    ? "已检测到 ChatGPT，待生成 ~/.codex/config.toml"
                                     : "未检测到安装环境，暂无配置文件"}
                             </code>
                             {configData.codex?.config_path ? (
@@ -1464,13 +1468,13 @@ export function InitializationModal({
                                   onClick={() =>
                                     copyToClipboard(
                                       configData.codex?.config_path || "",
-                                      "Codex 路径",
+                                      "ChatGPT 路径",
                                     )
                                   }
                                   className="p-1 rounded hover:bg-slate-200 dark:hover:bg-white/10 text-slate-500 dark:text-gray-400 cursor-pointer"
                                   title="复制路径"
                                 >
-                                  {copiedKey === "Codex 路径" ? (
+                                  {copiedKey === "ChatGPT 路径" ? (
                                     <Check
                                       size={12}
                                       className="text-emerald-500"
@@ -1809,7 +1813,7 @@ export function InitializationModal({
                                     : configData.claude?.is_installed
                                       ? "本机扫描完成！已检测到 Claude Code 运行环境"
                                       : configData.codex?.is_installed
-                                        ? "本机扫描完成！已检测到 ChatGPT (Codex) 运行环境"
+                                        ? "本机扫描完成！已检测到 ChatGPT 运行环境"
                                         : "本机扫描通过！已准备预先配置核心参数。"}
                             </span>
                           </div>
@@ -1856,23 +1860,6 @@ export function InitializationModal({
                                       copyToClipboard(
                                         "npm i -g @anthropic-ai/claude-code",
                                         "Claude 安装命令",
-                                      )
-                                    }
-                                    className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                                    title="复制命令"
-                                  >
-                                    <Copy size={11} />
-                                  </button>
-                                </div>
-                                <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-white dark:bg-black/30 border border-rose-200/60 dark:border-rose-500/20 flex-1">
-                                  <span className="truncate">
-                                    Codex: npm i -g @openai/codex
-                                  </span>
-                                  <button
-                                    onClick={() =>
-                                      copyToClipboard(
-                                        "npm i -g @openai/codex",
-                                        "Codex 安装命令",
                                       )
                                     }
                                     className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
@@ -2013,7 +2000,7 @@ export function InitializationModal({
                           )}
                         >
                           <OpenAIIcon size={13} />
-                          ChatGPT (Codex)
+                          ChatGPT
                           {!configData.codex?.is_installed && (
                             <span className="text-[9px] px-1 py-0.2 rounded bg-slate-200 dark:bg-white/10 text-slate-500 dark:text-gray-400">
                               未安装
@@ -2500,7 +2487,7 @@ export function InitializationModal({
                                     ? "WorkBuddy"
                                     : editTab === "acciowork"
                                       ? "Accio Work"
-                                      : "ChatGPT / Codex"
+                                      : "ChatGPT"
                               }
                               compact
                             />
@@ -2526,12 +2513,23 @@ export function InitializationModal({
                                       : "选择或输入测试模型"
                               }
                             />
+                            {editTab === "chatgpt" && isClaudeModel(editModel) && (
+                              <p
+                                role="alert"
+                                className="text-[11px] text-red-600 dark:text-red-400"
+                              >
+                                {CLAUDE_MODEL_IN_CODEX_MESSAGE}
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex justify-end pt-1">
                             <ButtonToLoaderToSuccess
                               accent="blue"
-                              disabled={savingEdit}
+                              disabled={
+                                savingEdit ||
+                                (editTab === "chatgpt" && isClaudeModel(editModel))
+                              }
                               className="px-4 py-1.5 min-w-[180px] rounded-lg"
                               idleLabel={
                                 <>

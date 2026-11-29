@@ -27,7 +27,7 @@ body:
       multiple: true
       options:
         - Claude Code
-        - Codex
+        - ChatGPT
         - Gemini CLI
         - OpenCode
         - OpenClaw

@@ -280,12 +280,22 @@ function AppContent() {
 
     if (!isAuthReady) return;
 
+    // 强制登录：未登录（含退出登录、会话失效）时锁定在登录弹窗，登录成功后自动关闭
+    if (!authState.is_logged_in) {
+      setLoginModalOpen(true);
+      setInitModalOpen(false);
+      setTokenModalOpen(false);
+      return;
+    }
+    setLoginModalOpen(false);
+
     // 环境初始化向导不再自动弹出：新用户直接进入首页，在卡片上一键配置。
     // 向导仍可从「检查电脑环境」手动打开。
   }, [
     isBootCheckComplete,
     updatePhase,
     isAuthReady,
+    authState.is_logged_in,
     setLoginModalOpen,
     setTokenModalOpen,
   ]);
@@ -965,12 +975,14 @@ function AppContent() {
         onFinish={handleInitFinish}
       />
 
-      {/* ── bob-api.com 登录弹窗 (非强制模式，允许自由关闭) ── */}
+      {/* ── bob-api.com 登录弹窗 (未登录时为强制模式：不可关闭，只能登录或退出程序) ── */}
       <LoginModal
         open={loginModalOpen}
-        mandatory={false}
+        mandatory={!authState.is_logged_in}
         onSuccess={handleLoginSuccess}
-        onClose={() => setLoginModalOpen(false)}
+        onClose={() => {
+          if (authState.is_logged_in) setLoginModalOpen(false);
+        }}
       />
 
       {/* ── API Key 资产与关联弹窗 ── */}
@@ -1002,7 +1014,7 @@ function AppContent() {
                     ? "Accio Work"
                     : activeTool === "dsh"
                       ? "DeepSeek Harness · 国产模型分组"
-                      : "ChatGPT (Codex)"
+                      : "ChatGPT"
             }」成功关联 API Key：${token.name}`,
           );
         }}
@@ -1016,7 +1028,7 @@ function AppContent() {
                 ? "Accio Work"
                 : activeTool === "dsh"
                   ? "DeepSeek Harness"
-                  : "ChatGPT (Codex)"
+                  : "ChatGPT"
         }
         accentColor={
           activeTool === "claude"

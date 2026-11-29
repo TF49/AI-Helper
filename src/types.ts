@@ -17,7 +17,6 @@ export interface NetworkStatus {
 
 export interface AppPathsConfig {
   claude_cli_path?: string | null;
-  codex_cli_path?: string | null;
   chatgpt_client_path?: string | null;
   workbuddy_client_path?: string | null;
   accio_client_path?: string | null;
@@ -26,7 +25,7 @@ export interface AppPathsConfig {
 }
 
 export interface DetectedPathInfo {
-  app_type: "claude" | "codex" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh";
+  app_type: "claude" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh";
   path: string;
   exists: boolean;
   source: string;

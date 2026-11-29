@@ -19,7 +19,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/guides/claude-code-custom-api.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,7 +32,7 @@
         "description": "修改 ~/.claude/settings.json 中的 ANTHROPIC_BASE_URL、ANTHROPIC_AUTH_TOKEN 和 ANTHROPIC_MODEL，或使用 AI Helper 自动写入。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "Claude Code" }],
@@ -49,7 +49,7 @@
           {
             "@type": "Question",
             "name": "测试时返回 401 怎么办？",
-            "acceptedAnswer": { "@type": "Answer", "text": "说明身份认证失败，请检查 API Key 是否完整复制、是否已过期或被禁用。登录 Bob API 账号后也可以使用一键配置，由 AI Helper 从 CC-Kiro-Max 分组中选取 Key。" }
+            "acceptedAnswer": { "@type": "Answer", "text": "说明身份认证失败，请检查 API Key 是否完整复制、是否已过期或被禁用。登录 Bob API 账号后也可以使用一键配置，由 AI Helper 从 Claude code Max 分组中选取 Key。" }
           },
           {
             "@type": "Question",
@@ -95,7 +95,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / Claude Code 切换 API 地址</p>
     <article>
       <h1>Claude Code 如何切换 API 地址与模型</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.89</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.90</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>Claude Code 从 <code>~/.claude/settings.json</code> 的 <code>env</code> 字段读取 API 配置：把 <code>ANTHROPIC_BASE_URL</code> 设为新地址、<code>ANTHROPIC_AUTH_TOKEN</code> 设为 API Key、<code>ANTHROPIC_MODEL</code> 设为模型名，重启 <code>claude</code> 即可。MIT 开源、在本机运行的 AI Helper 可以在选择 BobAPI 官方节点（或 TaijiAI 备用节点）并填入 API Key 和模型后，自动写入这三项，写入前先做流式连通性测试。</p>
@@ -134,14 +134,14 @@
           </tbody>
         </table>
       </div>
-      <div class="note">登录 Bob API 账号后使用「一键配置」时，Claude Code 会使用「CC-Kiro-Max」分组（Bob API 账号下 Claude Code 专用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 API Key，推荐模型为 <code>claude-sonnet-5-5</code>。</div>
+      <div class="note">登录 Bob API 账号后使用「一键配置」时，Claude Code 会使用「Claude code Max」分组（Bob API 账号下 Claude Code 与 Cursor 共用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 API Key，推荐模型为 <code>claude-sonnet-5-5</code>。</div>
 
       <h2>如何恢复原来的配置</h2>
       <p>AI Helper 首次修改 Claude Code 配置前会保存快照（位于 <code>~/.ai-helper/reset_state.json</code>）。在设置页使用一键恢复，即可还原到 AI Helper 修改之前的状态。</p>
 
       <h2>常见问题</h2>
       <h3>测试时返回 401 怎么办？</h3>
-      <p>说明身份认证失败，请检查 API Key 是否完整复制、是否已过期或被禁用。登录 Bob API 账号后也可以使用一键配置，由 AI Helper 从 CC-Kiro-Max 分组中选取 Key。</p>
+      <p>说明身份认证失败，请检查 API Key 是否完整复制、是否已过期或被禁用。登录 Bob API 账号后也可以使用一键配置，由 AI Helper 从 Claude code Max 分组中选取 Key。</p>
       <h3>改了配置但 Claude Code 仍连旧地址？</h3>
       <p>检查系统环境变量中是否也设置了 <code>ANTHROPIC_BASE_URL</code>，并确认已经完全退出并重新启动了 <code>claude</code> 会话。</p>
       <h3>AI Helper 找不到 claude 命令怎么办？</h3>
@@ -156,7 +156,7 @@
       </ul>
 
       <p><a class="cta" href="/#downloads">下载 AI Helper</a></p>
-      <p>相关教程：<a href="/guides/claude-code-401-timeout.html">Claude Code 401/超时排查</a> · <a href="/guides/ai-coding-config-paths.html">AI 编程客户端配置文件路径大全</a> · <a href="/guides/codex-cli-custom-api.html">Codex CLI 配置自定义 API</a> · <a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a></p>
+      <p>相关教程：<a href="/guides/claude-code-401-timeout.html">Claude Code 401/超时排查</a> · <a href="/guides/ai-coding-config-paths.html">AI 编程客户端配置文件路径大全</a> · <a href="/guides/codex-cli-custom-api.html">ChatGPT 桌面端配置自定义 API</a> · <a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a></p>
       <p>源码与问题反馈：<a href="https://github.com/TF49/AI-Helper">GitHub 仓库（MIT 开源）</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a> · <a href="/en/guides/claude-code-custom-api.html" hreflang="en">English version</a></p>
     </article>
   </main>

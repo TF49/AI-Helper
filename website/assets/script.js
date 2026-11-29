@@ -1,6 +1,6 @@
 "use strict";
 
-const CURRENT_VERSION = "v1.0.89";
+const CURRENT_VERSION = "v1.0.90";
 const GITHUB_REPO = "TF49/AI-Helper";
 const GITHUB_RELEASES_URL = "https://github.com/" + GITHUB_REPO + "/releases";
 const GHFAST_PREFIX = "https://ghfast.top/";
@@ -11,7 +11,7 @@ const FINE_POINTER = window.matchMedia("(hover: hover) and (pointer: fine)");
 
 const SIMULATOR_DATA = {
   chatgpt: {
-    title: "OpenAI Codex 配置中心",
+    title: "ChatGPT 桌面端配置中心",
     desc: "统一管理 ~/.codex/config.toml，并兼容 Store 隔离包与 Win32 原生版。",
     configPath: "~/.codex/config.toml",
     apiUrl: "https://api.openai.com/v1",
@@ -20,12 +20,12 @@ const SIMULATOR_DATA = {
     groupName: "Codex-不降质",
     groupRate: "99.9%",
     groupLatency: "75ms",
-    status: "Codex 已就绪",
+    status: "ChatGPT 已就绪",
     sampleTokens: [
       "> [CONNECT] POST https://api.openai.com/v1",
       "> [GROUP] Channel Codex-不降质: 99.9% success · 75ms avg",
       "> [STREAM] High-fidelity token stream · 75ms",
-      "✓ Codex & ChatGPT desktop ready"
+      "✓ ChatGPT desktop ready"
     ]
   },
   claude: {
@@ -35,13 +35,13 @@ const SIMULATOR_DATA = {
     apiUrl: "https://api.anthropic.com/v1",
     model: "claude-sonnet-5-5",
     chips: ["claude-sonnet-5-5", "claude-3-7-sonnet", "claude-3-5-haiku"],
-    groupName: "CC-Kiro-Max",
+    groupName: "Claude code Max",
     groupRate: "100%",
     groupLatency: "138ms",
     status: "Claude 已接管",
     sampleTokens: [
       "> [CONNECT] POST https://api.anthropic.com/v1",
-      "> [GROUP] Channel CC-Kiro-Max: 100% success · 138ms avg",
+      "> [GROUP] Channel Claude code Max: 100% success · 138ms avg",
       "> [STREAM] Extended Thinking & Prompt Caching ready",
       "✓ Claude Code is ready"
     ]
@@ -51,15 +51,15 @@ const SIMULATOR_DATA = {
     desc: "集成 Connect-RPC 规范协议转译与一键修补挂接，精准拦截官方域名并支持多模态防护。",
     configPath: "~/.ai-helper/cursor_config.json",
     apiUrl: "http://127.0.0.1:8969",
-    model: "glm-5.3",
-    chips: ["glm-5.3", "claude-sonnet-5-5", "gpt-5.6-sol", "deepseek-r1"],
-    groupName: "国产Token计划",
+    model: "claude-sonnet-5-5",
+    chips: ["claude-sonnet-5-5", "glm-5.3", "gpt-5.6-sol", "deepseek-r1"],
+    groupName: "Claude code Max",
     groupRate: "99.9%",
     groupLatency: "42ms",
     status: "Bridge 已挂接",
     sampleTokens: [
       "> [CONNECT] Connect-RPC h2c handshake on :8969",
-      "> [GROUP] Channel 国产Token计划: 99.9% · 42ms avg",
+      "> [GROUP] Channel Claude code Max: 99.9% · 42ms avg",
       "> [PATCH] Agent/Composer domain rewrite active",
       "✓ Cursor Bridge is online"
     ]
@@ -141,14 +141,14 @@ const SIMULATOR_DATA = {
 const GROUP_MONITOR_DATA = {
   chatgpt: {
     groupName: "Codex-不降质",
-    tag: "Codex 桌面/命令行专用",
+    tag: "ChatGPT 桌面端专用",
     successRate: 99.9,
     latency: "75ms",
     latencyVal: 75,
     totalRequests: "18,420",
     failed: "0 熔断",
     statusText: "99.9% 运行极佳",
-    guide: "Codex 命令行与 ChatGPT 官方桌面端深度依赖高保真流式代码补全与官方原版逻辑，自动对齐专属不降质分组，拒绝降级。",
+    guide: "ChatGPT 官方桌面端深度依赖高保真流式输出与官方原版逻辑，自动对齐专属不降质分组，拒绝降级；ChatGPT 不能配置 Claude 模型。",
     ribbonPoints: [
       { rate: 100, lat: 76 }, { rate: 100, lat: 75 }, { rate: 100, lat: 78 }, { rate: 99.8, lat: 82 },
       { rate: 100, lat: 74 }, { rate: 100, lat: 77 }, { rate: 100, lat: 79 }, { rate: 100, lat: 75 },
@@ -159,15 +159,15 @@ const GROUP_MONITOR_DATA = {
     ]
   },
   claude: {
-    groupName: "CC-Kiro-Max",
-    tag: "Claude Code 专用",
+    groupName: "Claude code Max",
+    tag: "Claude Code / Cursor 共用",
     successRate: 100.0,
     latency: "138ms",
     latencyVal: 138,
     totalRequests: "12,850",
     failed: "0 熔断",
     statusText: "100% 满额可用",
-    guide: "Claude Code CLI 深度依赖原生流式协议、Extended Thinking 深度思考链与 Prompt Caching，专属 CC-Kiro-Max 彻底规避 400/404 错误。",
+    guide: "Claude Code CLI 深度依赖原生流式协议、Extended Thinking 深度思考链与 Prompt Caching，专属 Claude code Max 分组彻底规避 400/404 错误；Cursor 一键配置同样使用该分组。",
     ribbonPoints: [
       { rate: 100, lat: 140 }, { rate: 100, lat: 142 }, { rate: 100, lat: 139 }, { rate: 100, lat: 145 },
       { rate: 100, lat: 141 }, { rate: 100, lat: 144 }, { rate: 100, lat: 140 }, { rate: 100, lat: 142 },
@@ -178,7 +178,7 @@ const GROUP_MONITOR_DATA = {
     ]
   },
   cursor: {
-    groupName: "国产Token计划",
+    groupName: "Claude code Max",
     tag: "Cursor 自定义模型",
     successRate: 99.9,
     latency: "42ms",
@@ -186,7 +186,7 @@ const GROUP_MONITOR_DATA = {
     totalRequests: "32,450",
     failed: "0 熔断",
     statusText: "99.9% 极速流式",
-    guide: "Cursor 一键配置使用国产Token计划分组的 Key（与 WorkBuddy、Accio Work、DeepSeek Harness 共用），默认预设 glm-5.3。",
+    guide: "Cursor 一键配置使用 Claude code Max 分组的 Key（与 Claude Code 共用），默认预设 claude-sonnet-5-5。",
     ribbonPoints: [
       { rate: 100, lat: 41 }, { rate: 100, lat: 42 }, { rate: 100, lat: 40 }, { rate: 100, lat: 44 },
       { rate: 100, lat: 42 }, { rate: 100, lat: 43 }, { rate: 100, lat: 41 }, { rate: 100, lat: 42 },
@@ -225,7 +225,7 @@ const GROUP_MONITOR_DATA = {
     totalRequests: "9,640",
     failed: "0 熔断",
     statusText: "99.8% 高度稳定",
-    guide: "Accio Work 一键配置与 Cursor、WorkBuddy、DeepSeek Harness 共用国产Token计划分组的 Key，默认预设 glm-5.3；账号下缺少该分组 Key 时会在登录后自动创建并继续写入。",
+    guide: "Accio Work 一键配置与 WorkBuddy、DeepSeek Harness 共用国产Token计划分组的 Key，默认预设 glm-5.3；账号下缺少该分组 Key 时会在登录后自动创建并继续写入。",
     ribbonPoints: [
       { rate: 100, lat: 112 }, { rate: 100, lat: 114 }, { rate: 100, lat: 118 }, { rate: 100, lat: 115 },
       { rate: 100, lat: 113 }, { rate: 100, lat: 116 }, { rate: 99.8, lat: 122 }, { rate: 100, lat: 115 },
@@ -262,25 +262,25 @@ const SCENES = [
     tab: "chatgpt",
     overline: "SCENE 01 · DISCOVERY",
     workspaceTitle: "正在发现本机 AI 开发环境",
-    workspaceDesc: "自动扫描 PATH、注册表、NPM 全局脚本、Store 隔离包与 Spotlight，定位全部 7 款可用客户端。",
+    workspaceDesc: "自动扫描 PATH、注册表、NPM 全局脚本、Store 隔离包与 Spotlight，定位全部 6 款可用客户端。",
     status: "扫描完成",
     copyTitle: "自动发现，不再手动翻路径。",
-    copyBody: "启动即感知 Cursor、Claude Code、Codex、ChatGPT、Workbuddy、Accio Work 与 DeepSeek Harness 的安装位置和运行状态，并自动纠偏失效路径。",
+    copyBody: "启动即感知 Cursor、Claude Code、ChatGPT、Workbuddy、Accio Work 与 DeepSeek Harness 的安装位置和运行状态，并自动纠偏失效路径。",
     bullets: ["PATH 与 NPM 全局脚本扫描", "Win32 注册表与 macOS Spotlight 深度探测", "Cursor Connect-RPC 与 Accio Bridge 自动挂接"],
     terminal: [
       "> scanning PATH, Registry, NPM & Spotlight...",
-      "✓ OpenAI Codex · Win32 / Store",
+      "✓ ChatGPT Desktop · Win32 / Store",
       "✓ Claude Code · NPM global",
       "✓ Cursor IDE · Connect-RPC Bridge",
       "✓ Workbuddy · Native client",
       "✓ Accio Work · RLab Bridge :8787",
       "✓ DeepSeek Harness · Desktop profile"
     ],
-    latency: "7 AGENTS MATRIX",
+    latency: "6 AGENTS MATRIX",
     action: "环境扫描完成",
     writeMode: "complete",
     showDiscovery: true,
-    mobileRows: [["Codex / ChatGPT", "Win32 / Store"], ["Claude Code", "NPM · 已发现"], ["Cursor IDE", "Bridge · 已就绪"], ["Workbuddy", "Native · 已发现"], ["Accio Work", "Bridge · 已发现"], ["DeepSeek Harness", "Desktop · 已发现"]]
+    mobileRows: [["ChatGPT Desktop", "Win32 / Store"], ["Claude Code", "NPM · 已发现"], ["Cursor IDE", "Bridge · 已就绪"], ["Workbuddy", "Native · 已发现"], ["Accio Work", "Bridge · 已发现"], ["DeepSeek Harness", "Desktop · 已发现"]]
   },
   {
     id: "configure",

@@ -674,7 +674,7 @@ export function ApiKeyInput({
                 </span>
               ) : envVarName ? (
                 <span>
-                  Codex 将通过环境变量{" "}
+                  ChatGPT 将通过环境变量{" "}
                   <code
                     className="px-1 py-0.5 rounded font-mono text-[11px] font-medium bg-neutral-100 dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 border border-neutral-200/80 dark:border-neutral-800"
                   >

@@ -19,7 +19,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/guides/cursor-custom-model.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,7 +32,7 @@
         "description": "使用 AI Helper 的本地 Bridge，让 Cursor 通过 OpenAI 兼容接口使用第三方模型。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "Cursor" }],
@@ -96,7 +96,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / Cursor 配置第三方模型</p>
     <article>
       <h1>如何给 Cursor 配置 glm-5.3 等第三方模型</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.89</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.90</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>只改 OpenAI Base URL 不够，因为 Cursor 使用 Connect-RPC / HTTP2 通信。MIT 开源的 AI Helper 在本机运行 Bridge（默认 <code>127.0.0.1:8969</code>），把 Cursor 请求转换后转发到你在面板中选择的 BobAPI 节点，填入 API Key 和模型后即可使用 BobAPI 上的 glm-5.3 等模型。</p>
@@ -133,7 +133,7 @@
         </table>
       </div>
 
-      <div class="note">如果你使用 Bob API 账号登录 AI Helper 并执行「一键配置」，Cursor 会自动使用「国产Token计划」分组（Bob API 账号下国产模型专用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 API Key，推荐模型为 <code>glm-5.3</code>；账号下没有该分组的 Key 时会自动创建。</div>
+      <div class="note">如果你使用 Bob API 账号登录 AI Helper 并执行「一键配置」，Cursor 会自动使用「Claude code Max」分组（Bob API 账号下 Claude Code 与 Cursor 共用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 API Key，推荐模型为 <code>claude-sonnet-5-5</code>；账号下没有该分组的 Key 时会自动创建。手动配置时仍可选择 <code>glm-5.3</code> 等其他模型。</div>
 
       <h2>Bridge 支持哪些能力</h2>
       <ul>
@@ -166,7 +166,7 @@
       </ul>
 
       <p><a class="cta" href="/#downloads">下载 AI Helper</a></p>
-      <p>相关教程：<a href="/guides/cursor-custom-model-not-working.html">Cursor 自定义模型不生效排查</a> · <a href="/guides/accio-work-custom-api.html">Accio Work 接入第三方模型</a> · <a href="/guides/ai-coding-config-paths.html">AI 编程客户端配置文件路径大全</a> · <a href="/guides/claude-code-custom-api.html">Claude Code 切换 API 地址</a> · <a href="/guides/codex-cli-custom-api.html">Codex CLI 配置自定义 API</a></p>
+      <p>相关教程：<a href="/guides/cursor-custom-model-not-working.html">Cursor 自定义模型不生效排查</a> · <a href="/guides/accio-work-custom-api.html">Accio Work 接入第三方模型</a> · <a href="/guides/ai-coding-config-paths.html">AI 编程客户端配置文件路径大全</a> · <a href="/guides/claude-code-custom-api.html">Claude Code 切换 API 地址</a> · <a href="/guides/codex-cli-custom-api.html">ChatGPT 桌面端配置自定义 API</a></p>
       <p>源码与问题反馈：<a href="https://github.com/TF49/AI-Helper">GitHub 仓库（MIT 开源）</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a> · <a href="/en/guides/cursor-custom-model.html" hreflang="en">English version</a></p>
     </article>
   </main>

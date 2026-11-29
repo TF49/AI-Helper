@@ -1,6 +1,6 @@
 //! 技能广场：把随应用内置的 Skill 一键放进各个 Agent 的技能目录。
 //!
-//! 一个 Skill 就是「一个文件夹 + `SKILL.md`」。Codex / ChatGPT、WorkBuddy、DeepSeek Harness
+//! 一个 Skill 就是「一个文件夹 + `SKILL.md`」。ChatGPT（读 `~/.codex`）、WorkBuddy、DeepSeek Harness
 //! 都已在真机上确认：文件夹放进各自的 `skills/` 目录就会被识别，不需要改任何配置文件
 //! （Claude Code 用的是同一套约定的 `~/.claude/skills`）。
 //!
@@ -79,7 +79,8 @@ const CATALOG: [BundledSkill; 4] = [
 /// (id, 展示名, 「恢复为官方」里用的客户端名)
 const CLIENTS: [(&str, &str, &str); 4] = [
     ("workbuddy", "WorkBuddy", "WorkBuddy"),
-    ("codex", "Codex / ChatGPT", "Codex / ChatGPT"),
+    // id 与恢复用的客户端名沿用旧值：已安装的技能记录和恢复快照里存的是它们
+    ("codex", "ChatGPT", "Codex / ChatGPT"),
     ("claude", "Claude Code", "Claude Code"),
     ("dsh", "DeepSeek Harness", crate::deepseek_harness::CLIENT),
 ];

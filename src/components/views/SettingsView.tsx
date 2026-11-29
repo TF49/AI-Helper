@@ -21,7 +21,13 @@ import { toast } from "sonner";
 import { useSettings } from "../../lib/useSettings";
 import { useTheme } from "../theme-provider";
 import { BrandLogo } from "../BrandIcons";
-import { isTauri, openUrl, previewClientReset, resetAllClientConfigs } from "../../lib/api";
+import {
+  isTauri,
+  openUrl,
+  previewClientReset,
+  resetAllClientConfigs,
+  resetClientLabel,
+} from "../../lib/api";
 import { cn } from "../../lib/utils";
 import type { MainNav } from "../../types";
 import type { ResetPreview, ResetResult } from "../../types";
@@ -653,7 +659,7 @@ function ClientResetSection() {
                 className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]"
               >
                 <span className="text-slate-700 dark:text-gray-300">
-                  {item.client}
+                  {resetClientLabel(item.client)}
                 </span>
                 <span
                   className={
@@ -708,7 +714,7 @@ function ClientResetSection() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
                   <span className="font-semibold text-slate-900 dark:text-white">
-                    {plan.client}
+                    {resetClientLabel(plan.client)}
                   </span>
                   <span
                     className={

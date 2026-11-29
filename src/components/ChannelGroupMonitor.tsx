@@ -113,10 +113,10 @@ export interface ToolExclusiveGuide {
 
 export const TOOL_EXCLUSIVE_GUIDES: Record<string, ToolExclusiveGuide> = {
   chatgpt: {
-    title: "ChatGPT (Codex) 专属分组与密钥规则",
-    tag: "Codex 流式专用",
-    desc: "Codex 命令行终端深度依赖高并发流式代码补全与特定上游模型（如 gpt-5-codex、gpt-4o、o3-mini）。必须关联拥有 Codex 专项通道权限的分组。",
-    technicalNote: "若关联普通低频或非代码分组，可能因上游并发限频或缺少 Codex 路由权限导致补全超时。网关地址与对应 Key 将一起保存到当前用户私有的 ~/.codex/config.toml，CLI 重新加载后生效。",
+    title: "ChatGPT 专属分组与密钥规则",
+    tag: "GPT 流式专用",
+    desc: "ChatGPT 桌面端依赖高并发流式输出与特定上游模型（如 gpt-5-codex、gpt-4o、o3-mini）。必须关联拥有 Codex 专项通道权限的分组。",
+    technicalNote: "若关联普通低频分组，可能因上游并发限频或缺少 Codex 路由权限导致响应超时。网关地址与对应 Key 将一起保存到当前用户私有的 ~/.codex/config.toml，ChatGPT 重新打开后生效。",
     recommendedKeywords: ["codex", "svip-codex", "openai", "gpt"],
   },
   claude: {
@@ -2414,7 +2414,7 @@ export function ChannelGroupMonitor({
                       }
                       className="rounded border-neutral-300 dark:border-neutral-700 text-black dark:text-white focus:ring-black dark:focus:ring-white cursor-pointer"
                     />
-                    <span>同时将此生效 Key 同步至全部 4 大本地 Agent (Codex, Claude, Workbuddy, Accio)</span>
+                    <span>同时将此生效 Key 同步至全部 4 大本地 Agent (ChatGPT, Claude, Workbuddy, Accio)</span>
                   </label>
                 </div>
 

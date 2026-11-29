@@ -50,12 +50,13 @@ import type {
 } from "../types";
 import { ButtonToLoaderToSuccess } from "./ui/ButtonToLoaderToSuccess";
 import { runDshConnectivityTests } from "../lib/dshQuickPayload";
+import { CLAUDE_MODEL_IN_CODEX_MESSAGE, isClaudeModel } from "../lib/utils";
 
 
 export interface TerminalTestModalProps {
   open: boolean;
   onClose: () => void;
-  type: "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh";
+  type: "chatgpt" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh";
   url: string;
   apiKey: string;
   model: string;
@@ -125,7 +126,6 @@ export function TerminalTestModal({
 
   // 重启与进程检测状态
   const [chatgptRunning, setChatgptRunning] = useState(false);
-  const [codexRunning, setCodexRunning] = useState(false);
   const [claudeRunning, setClaudeRunning] = useState(false);
   const [workbuddyRunning, setWorkbuddyRunning] = useState(false);
   const [accioRunning, setAccioRunning] = useState(false);
@@ -196,23 +196,21 @@ export function TerminalTestModal({
   }, [countdown]);
 
   const handleRestart = async (
-    target: "chatgpt" | "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh",
+    target: "chatgpt" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh",
   ) => {
     setRestartingTarget(target);
     const targetName =
       target === "chatgpt"
         ? "ChatGPT 桌面客户端"
-        : target === "codex"
-          ? "Codex CLI"
-          : target === "workbuddy"
-            ? "WorkBuddy 客户端"
-            : target === "acciowork"
-              ? "Accio Work 客户端"
-              : target === "cursor"
-                ? "Cursor 客户端"
-                : target === "dsh"
-                  ? "DeepSeek Harness"
-                  : "Claude Code CLI";
+        : target === "workbuddy"
+          ? "WorkBuddy 客户端"
+          : target === "acciowork"
+            ? "Accio Work 客户端"
+            : target === "cursor"
+              ? "Cursor 客户端"
+              : target === "dsh"
+                ? "DeepSeek Harness"
+                : "Claude Code CLI";
 
     // 用户已选择立即重启：停止自动关闭倒计时，避免重启进行中弹窗被卸载
     if (countdownTimerRef.current) {
@@ -236,7 +234,6 @@ export function TerminalTestModal({
         "dim",
       );
       if (target === "chatgpt") setChatgptRunning(true);
-      if (target === "codex") setCodexRunning(true);
       if (target === "claude") setClaudeRunning(true);
       if (target === "workbuddy") setWorkbuddyRunning(true);
       if (target === "acciowork") setAccioRunning(true);
@@ -272,8 +269,8 @@ export function TerminalTestModal({
     setStatusCode(null);
 
     const platformName =
-      type === "codex"
-        ? "ChatGPT (Codex)"
+      type === "chatgpt"
+        ? "ChatGPT"
         : type === "workbuddy"
           ? "WorkBuddy"
           : type === "acciowork"
@@ -292,7 +289,7 @@ export function TerminalTestModal({
       return "OpenAI Chat Completions → Accio Gemini Bridge";
     };
     const protocolName =
-      type === "codex"
+      type === "chatgpt"
         ? "OpenAI Responses Protocol"
         : type === "workbuddy"
           ? "OpenAI Chat Completions Protocol"
@@ -308,6 +305,13 @@ export function TerminalTestModal({
     addLog(`目标协议: ${protocolName}`, "dim");
     addLog(`服务端点: ${url}`, "dim");
     addLog(`指定模型: ${model}`, "dim");
+
+    if (type === "chatgpt" && isClaudeModel(model)) {
+      addLog(`❌ ${CLAUDE_MODEL_IN_CODEX_MESSAGE}`, "error");
+      toast.error(CLAUDE_MODEL_IN_CODEX_MESSAGE);
+      setStatus("error");
+      return;
+    }
 
     try {
       let testSuccess = false;
@@ -340,7 +344,7 @@ export function TerminalTestModal({
       let testResult;
       if (type === "dsh") {
         testResult = await runDshTests();
-      } else if (type === "codex") {
+      } else if (type === "chatgpt") {
         testResult = await testCodexStream(
           url,
           apiKey.trim(),
@@ -393,7 +397,7 @@ export function TerminalTestModal({
       if (testSuccess) {
         if (!isSessionCurrent()) return;
         // 保存配置
-        if (type === "codex") {
+        if (type === "chatgpt") {
           addLog(`💾 正在备份并更新 ~/.codex/config.toml 与环境变量...`, "info");
           if (!isSessionCurrent()) return;
           await setCodexConfig(url, apiKey.trim(), model.trim());
@@ -513,21 +517,12 @@ export function TerminalTestModal({
         // 探测目标客户端运行状态
         addLog(`🔍 正在检查目标应用与 CLI 运行状态...`, "dim");
         let anyRunning = false;
-        if (type === "codex") {
-          const [gRun, xRun] = await Promise.all([
-            checkAppProcessStatus("chatgpt").catch(() => false),
-            checkAppProcessStatus("codex").catch(() => false),
-          ]);
+        if (type === "chatgpt") {
+          const gRun = await checkAppProcessStatus("chatgpt").catch(() => false);
           setChatgptRunning(gRun);
-          setCodexRunning(xRun);
-          anyRunning = gRun || xRun;
+          anyRunning = gRun;
           if (gRun) addLog(`💡 检测到 ChatGPT 桌面客户端正在运行中`, "info");
-          if (xRun) addLog(`💡 检测到 Codex CLI 正在运行中`, "info");
-          if (!gRun && !xRun)
-            addLog(
-              `💡 当前未检测到运行中的 ChatGPT 客户端或 Codex 进程`,
-              "dim",
-            );
+          else addLog(`💡 当前未检测到运行中的 ChatGPT 客户端`, "dim");
         } else if (type === "workbuddy") {
           const wbRun = await checkAppProcessStatus("workbuddy").catch(
             () => false,
@@ -667,8 +662,8 @@ export function TerminalTestModal({
             <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
               <Terminal size={14} className="text-blue-400" />
               <span className="font-semibold text-slate-200">
-                {type === "codex"
-                  ? "Codex"
+                {type === "chatgpt"
+                  ? "ChatGPT"
                   : type === "workbuddy"
                     ? "WorkBuddy"
                     : type === "acciowork"
@@ -802,9 +797,9 @@ export function TerminalTestModal({
                 </span>
               </div>
               <span className="text-[11px] text-slate-400">
-                {type === "codex"
-                  ? chatgptRunning || codexRunning
-                    ? "检测到客户端/CLI 运行中"
+                {type === "chatgpt"
+                  ? chatgptRunning
+                    ? "检测到 ChatGPT 客户端运行中"
                     : "当前未运行"
                   : type === "workbuddy"
                     ? workbuddyRunning
@@ -830,9 +825,8 @@ export function TerminalTestModal({
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
               <div className="flex items-center gap-2 flex-wrap">
-                {type === "codex" ? (
-                  <>
-                    <ButtonToLoaderToSuccess
+                {type === "chatgpt" ? (
+                  <ButtonToLoaderToSuccess
                       accent="emerald"
                       disabled={restartingTarget !== null}
                       className="px-3 py-1.5 rounded-lg text-xs font-medium min-w-[155px]"
@@ -851,27 +845,6 @@ export function TerminalTestModal({
                       holdMs={800}
                       onAction={() => handleRestart("chatgpt")}
                     />
-
-                    <ButtonToLoaderToSuccess
-                      accent="blue"
-                      disabled={restartingTarget !== null}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium min-w-[155px]"
-                      idleLabel={
-                        <>
-                          <Terminal size={13} />
-                          <span>
-                            {codexRunning
-                              ? "重启 Codex CLI 终端"
-                              : "启动 Codex CLI 终端"}
-                          </span>
-                        </>
-                      }
-                      successLabel="Codex CLI 已拉起"
-                      resetAfterMs={3000}
-                      holdMs={800}
-                      onAction={() => handleRestart("codex")}
-                    />
-                  </>
                 ) : type === "workbuddy" ? (
                   <ButtonToLoaderToSuccess
                     accent="emerald"

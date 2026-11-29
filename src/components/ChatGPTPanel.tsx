@@ -21,7 +21,7 @@ import { ApiKeyInput } from "./ApiKeyInput";
 import { ChannelGroupMonitor } from "./ChannelGroupMonitor";
 import { ModelInput } from "./ModelInput";
 import { Label } from "./ui/label";
-import { cn } from "../lib/utils";
+import { cn, isClaudeModel, CLAUDE_MODEL_IN_CODEX_MESSAGE } from "../lib/utils";
 import { PRESET_URLS } from "../types";
 import { useModelFetch } from "../lib/useModelFetch";
 import { useBoundTokenGroup } from "../lib/useBoundTokenGroup";
@@ -62,11 +62,16 @@ export function ChatGPTPanel() {
   const [maxStepReached, setMaxStepReached] = useState(0);
   const [configConfirmed, setConfigConfirmed] = useState(false);
 
-  const { models, refreshingModels, refreshModels } = useModelFetch(
-    url,
-    apiKey,
-    fetchCodexModels,
+  const {
+    models: fetchedModels,
+    refreshingModels,
+    refreshModels,
+  } = useModelFetch(url, apiKey, fetchCodexModels);
+  // ChatGPT 禁止使用 Claude 模型，不在候选列表中展示
+  const models = fetchedModels.filter(
+    (m) => !isClaudeModel(m.id) && !isClaudeModel(m.ownedBy ?? ""),
   );
+  const modelIsClaude = isClaudeModel(model);
   const { group: apiKeyGroup, onBoundTokenChange } = useBoundTokenGroup(
     "chatgpt",
     apiKey,
@@ -115,8 +120,12 @@ export function ChatGPTPanel() {
       setConfigConfirmed(false);
       return;
     }
-    if (step > 2 && !model.trim()) {
-      toast.warning("请先在第 3 步选择或输入测试模型");
+    if (step > 2 && (!model.trim() || isClaudeModel(model))) {
+      if (isClaudeModel(model)) {
+        toast.error(CLAUDE_MODEL_IN_CODEX_MESSAGE);
+      } else {
+        toast.warning("请先在第 3 步选择或输入测试模型");
+      }
       setDirection(2 > currentStep ? 1 : -1);
       setCurrentStep(2);
       setShowSummary(false);
@@ -141,6 +150,10 @@ export function ChatGPTPanel() {
       toast.warning("请选择或输入测试模型");
       return;
     }
+    if (currentStep === 2 && isClaudeModel(model)) {
+      toast.error(CLAUDE_MODEL_IN_CODEX_MESSAGE);
+      return;
+    }
     if (currentStep < TOTAL_STEPS - 1) {
       goToStep(currentStep + 1);
     }
@@ -159,6 +172,11 @@ export function ChatGPTPanel() {
     }
     if (!model.trim()) {
       toast.warning("请选择或输入测试模型");
+      return;
+    }
+    if (isClaudeModel(model)) {
+      toast.error(CLAUDE_MODEL_IN_CODEX_MESSAGE);
+      goToStep(2);
       return;
     }
     if (currentStep !== TOTAL_STEPS - 1 || !configConfirmed) {
@@ -196,7 +214,7 @@ export function ChatGPTPanel() {
       <div className="flex flex-col items-center justify-center flex-1 h-full min-h-[300px] gap-3">
         <Loader2 className="animate-spin text-black dark:text-white" size={36} />
         <span className="text-xs text-slate-500 dark:text-gray-400 animate-pulse">
-          正在读取 Codex 本地配置文件...
+          正在读取 ChatGPT 本地配置文件...
         </span>
       </div>
     );
@@ -213,14 +231,14 @@ export function ChatGPTPanel() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-base font-bold text-slate-900 dark:text-white">
-                ChatGPT (Codex) 接入配置
+                ChatGPT 接入配置
               </h1>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-800 border border-neutral-200 dark:bg-white/10 dark:text-white dark:border-white/20">
                 OpenAI Protocol
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
-              为 Codex 终端插件及 VS Code 扩展配置高可用反代节点、认证凭据与模型
+              为 ChatGPT 桌面客户端配置服务地址、API Key 与模型
             </p>
           </div>
         </div>
@@ -279,14 +297,22 @@ export function ChatGPTPanel() {
             >
               <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/5">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 size={18} className="text-emerald-500" />
+                  <CheckCircle2
+                    size={18}
+                    className={modelIsClaude ? "text-red-500" : "text-emerald-500"}
+                  />
                   <span className="text-sm font-semibold text-slate-900 dark:text-white">
                     当前配置概览
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-neutral-800 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-900 px-2.5 py-0.5 rounded-full border border-neutral-200 dark:border-neutral-800">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  已就绪
+                  <span
+                    className={cn(
+                      "w-1.5 h-1.5 rounded-full",
+                      modelIsClaude ? "bg-red-500" : "bg-emerald-500",
+                    )}
+                  />
+                  {modelIsClaude ? "需更换模型" : "已就绪"}
                 </span>
               </div>
 
@@ -329,17 +355,34 @@ export function ChatGPTPanel() {
                     <Cpu size={13} className="text-black dark:text-white" />
                     <span>当前测试模型</span>
                   </div>
-                  <div className="text-xs font-mono font-medium text-black dark:text-white truncate">
+                  <div
+                    className={cn(
+                      "text-xs font-mono font-medium truncate",
+                      modelIsClaude
+                        ? "text-red-600 dark:text-red-400"
+                        : "text-black dark:text-white",
+                    )}
+                    title={model}
+                  >
                     {model || "未配置"}
                   </div>
                 </div>
               </div>
 
+              {modelIsClaude && (
+                <div
+                  role="alert"
+                  className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-xs text-red-700 dark:text-red-300"
+                >
+                  {`当前配置的模型「${model}」是 Claude 模型。${CLAUDE_MODEL_IN_CODEX_MESSAGE}。请点击下方「重新配置向导」更换模型。`}
+                </div>
+              )}
+
               <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-white/5">
                 <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/80 dark:bg-white/[0.03] dark:border-white/5 text-xs text-slate-500 dark:text-gray-400">
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
                   <span className="leading-relaxed">
-                    Codex
+                    ChatGPT
                     会在每次启动时自动加载此配置文件。如需调整参数可点击下方「重新配置」。
                   </span>
                 </div>
@@ -348,7 +391,7 @@ export function ChatGPTPanel() {
 
             {/* 实时通道分组健康监控面板（概览模式直接呈现） */}
             <ChannelGroupMonitor
-              toolName="ChatGPT (Codex)"
+              toolName="ChatGPT"
               toolId="chatgpt"
               accentColor="blue"
               hasConfiguredKey={Boolean(apiKey?.trim())}
@@ -406,7 +449,7 @@ export function ChatGPTPanel() {
                     onChange={setApiKey}
                     placeholder="sk-... (填入 BobAPI 密钥)"
                     envVarName="CUSTOM_OPENAI_API_KEY"
-                    toolName="ChatGPT (Codex)"
+                    toolName="ChatGPT"
                     toolId="chatgpt"
                     onBoundTokenChange={onBoundTokenChange}
                   />
@@ -423,16 +466,25 @@ export function ChatGPTPanel() {
                     onChange={setModel}
                     models={models}
                     placeholder="选择或输入测试模型名称 (如 gpt-4o)"
-                    id="codex-models"
+                    id="chatgpt-models"
                     onRefresh={() => void refreshModels()}
                     refreshing={refreshingModels}
                   />
 
+                  {modelIsClaude && (
+                    <div
+                      role="alert"
+                      className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-xs text-red-700 dark:text-red-300"
+                    >
+                      {CLAUDE_MODEL_IN_CODEX_MESSAGE}
+                    </div>
+                  )}
+
                   <div className="mt-4 p-3 rounded-xl bg-neutral-100/60 dark:bg-white/5 border border-neutral-200/60 dark:border-white/10 text-xs text-neutral-800 dark:text-neutral-300 flex items-start gap-2">
                     <Sparkles size={14} className="flex-shrink-0 mt-0.5" />
                     <span>
-                      在此选定或输入的模型将作为 Codex
-                      终端工具的默认会话模型，确认后才会写入配置。
+                      在此选定或输入的模型将作为 ChatGPT
+                      的默认会话模型，确认后才会写入配置。
                     </span>
                   </div>
                 </SpotlightCard>
@@ -492,8 +544,17 @@ export function ChatGPTPanel() {
             </button>
             {/* 配置已生效：概览只读，修改请走配置向导 */}
             <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-gray-400 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Codex 配置已生效 (config.toml)</span>
+              <span
+                className={cn(
+                  "w-1.5 h-1.5 rounded-full",
+                  modelIsClaude ? "bg-red-500" : "bg-emerald-500",
+                )}
+              />
+              <span>
+                {modelIsClaude
+                  ? "当前模型不可用于 ChatGPT，请重新配置"
+                  : "ChatGPT 配置已生效 (config.toml)"}
+              </span>
             </div>
           </div>
         ) : (
@@ -541,7 +602,7 @@ export function ChatGPTPanel() {
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={testModalOpen || !configConfirmed}
+                  disabled={testModalOpen || !configConfirmed || modelIsClaude}
                   className={cn(
                     "flex items-center justify-center gap-1.5 px-6 py-2 min-w-[190px] rounded-xl text-xs font-semibold transition-colors shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
                     configConfirmed
@@ -550,7 +611,7 @@ export function ChatGPTPanel() {
                   )}
                 >
                   <Save size={14} />
-                  <span>确认并保存 Codex 配置</span>
+                  <span>确认并保存 ChatGPT 配置</span>
                 </button>
               )}
             </div>
@@ -561,7 +622,7 @@ export function ChatGPTPanel() {
       <TerminalTestModal
         open={testModalOpen}
         onClose={() => setTestModalOpen(false)}
-        type="codex"
+        type="chatgpt"
         url={url}
         apiKey={apiKey}
         model={model}

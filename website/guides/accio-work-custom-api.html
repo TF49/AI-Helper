@@ -17,7 +17,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/guides/accio-work-custom-api.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -30,7 +30,7 @@
         "description": "AI Helper 在本机运行 Bridge（默认 127.0.0.1:8787），把 Accio Work 的模型请求转换为 OpenAI / Anthropic 兼容接口，配置保存在 ~/.ai-helper/accio_config.json。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "Accio Work" }],
@@ -100,14 +100,14 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / Accio Work 接入第三方模型</p>
     <article>
       <h1>Accio Work 如何接入第三方模型（本地 Bridge）</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.89</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.90</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>Accio Work 桌面端通过官方网关和专有的 ADK 接口通信，设置里没有填写第三方 API 的地方。AI Helper 在本机运行一个 Bridge（默认 <code>127.0.0.1:8787</code>），启动 Accio Work 时把网关地址指向它，再把模型请求转换成 OpenAI / Anthropic 兼容接口，发到你在面板中选择的 BobAPI 节点。配置保存在 <code>~/.ai-helper/accio_config.json</code>。</p>
       </div>
 
       <h2>为什么需要本地 Bridge</h2>
-      <p>Accio Work 的模型推理、向量嵌入和模型目录都走官方网关 <code>https://phoenix-gw.alibaba.com</code> 上的专有接口（例如 <code>/api/adk/llm</code>、<code>/api/llm/config/v2</code>），请求和响应格式都不是 OpenAI 格式。因此不能像 Claude Code 或 Codex 那样只改一个 Base URL。AI Helper 的做法是：</p>
+      <p>Accio Work 的模型推理、向量嵌入和模型目录都走官方网关 <code>https://phoenix-gw.alibaba.com</code> 上的专有接口（例如 <code>/api/adk/llm</code>、<code>/api/llm/config/v2</code>），请求和响应格式都不是 OpenAI 格式。因此不能像 Claude Code 或 ChatGPT 桌面端那样只改一个 Base URL。AI Helper 的做法是：</p>
       <ol>
         <li>在本机回环地址启动 Bridge，默认端口 <code>8787</code>。</li>
         <li>启动 Accio Work 时设置环境变量 <code>GATEWAY_BASE_URL=http://127.0.0.1:&lt;端口&gt;/i/&lt;实例凭据&gt;</code>，让 Accio Work 把网关请求发给 Bridge。在 Windows 上还会同时设置 <code>ADK_BASE_URL</code>、<code>ADK_MODEL</code>、<code>EMBEDDING_BASE_URL</code> 和 <code>EMBEDDING_MODEL</code>。</li>

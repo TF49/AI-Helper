@@ -17,6 +17,15 @@ pub const CLIENTS: [&str; 6] = [
     "Cursor",
     crate::deepseek_harness::CLIENT,
 ];
+/// 提示文字里显示的软件名。恢复记录里的客户端名会存进 `reset_state.json`，不能改；
+/// Codex 命令行已不再支持，这份配置现在只给 ChatGPT 桌面端用。
+pub fn display_name(client: &str) -> &str {
+    match client {
+        "Codex / ChatGPT" => "ChatGPT",
+        other => other,
+    }
+}
+
 const CODEX_ENV: &str = "CUSTOM_OPENAI_API_KEY";
 /// Clients whose configuration files belong to AI Helper and are deleted on
 /// reset instead of being restored from a snapshot.
@@ -1464,7 +1473,10 @@ fn restore_clients(
                 let field_cleaned = restore.field_cleaned();
                 result.warnings.extend(restore.warnings);
                 if legacy_limited {
-                    result.warnings.push(format!("{client} 的快照包含旧版受管配置，已清理可识别项；无法还原旧版本覆盖前的原值。"));
+                    result.warnings.push(format!(
+                        "{} 的快照包含旧版受管配置，已清理可识别项；无法还原旧版本覆盖前的原值。",
+                        display_name(client)
+                    ));
                     Ok(("cleaned", "已清理旧版本受管项；原始值无法还原"))
                 } else if field_cleaned {
                     Ok((
@@ -1477,7 +1489,10 @@ fn restore_clients(
             } else {
                 let changed = legacy_cleanup(client)?;
                 if changed {
-                    result.warnings.push(format!("{client} 缺少首次接管基线，已清理可识别的受管配置；无法还原被旧版本覆盖的原值。"));
+                    result.warnings.push(format!(
+                        "{} 缺少首次接管基线，已清理可识别的受管配置；无法还原被旧版本覆盖的原值。",
+                        display_name(client)
+                    ));
                     Ok(("cleaned", "已清理旧版本受管配置"))
                 } else {
                     Ok(("skipped", "未发现可识别的受管配置；其他自定义配置已保留"))

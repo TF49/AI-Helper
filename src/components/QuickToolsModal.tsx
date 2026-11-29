@@ -179,7 +179,7 @@ export function QuickToolsModal({
               <p>
                 •{" "}
                 <strong className="text-slate-800 dark:text-gray-200">
-                  ChatGPT (Codex)
+                  ChatGPT
                 </strong>
                 : API Key 与对应网关地址一起保存在当前用户的私有配置文件{" "}
                 <code className="text-blue-600 dark:text-blue-300 font-mono font-medium">

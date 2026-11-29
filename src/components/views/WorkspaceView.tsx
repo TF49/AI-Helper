@@ -39,7 +39,7 @@ const TOOLS: {
 }[] = [
   {
     id: "chatgpt",
-    name: "Codex / ChatGPT",
+    name: "ChatGPT",
     icon: OpenAIIcon,
     activeColor: "text-black dark:text-white",
   },

@@ -1,6 +1,6 @@
 use crate::app_paths::{
-    detect_chatgpt_client_path, detect_claude_cli_path, detect_codex_cli_path, get_target_pids,
-    get_target_processes, is_target_running, load_app_paths,
+    detect_chatgpt_client_path, detect_claude_cli_path, get_target_pids, get_target_processes,
+    is_target_running, load_app_paths,
 };
 use std::path::Path;
 use std::process::Command;
@@ -31,7 +31,6 @@ fn normalize_launch_path(app_type: &str, raw_path: &str) -> Option<String> {
         if path.is_dir() {
             let executable_names: &[&str] = match app_type {
                 "claude" => &["claude.exe", "claude.cmd"],
-                "codex" => &["codex.exe", "codex.cmd"],
                 "chatgpt" => &["ChatGPT.exe"],
                 "workbuddy" => &["WorkBuddyAI.exe", "WorkBuddy.exe"],
                 "acciowork" => &["Accio.exe", "AccioWork.exe"],
@@ -219,11 +218,6 @@ pub fn resolve_app_path(app_type: &str, custom_path: Option<&str>) -> Option<Str
             .as_deref()
             .filter(|p| !p.trim().is_empty())
             .map(|s| s.to_string()),
-        "codex" => saved
-            .codex_cli_path
-            .as_deref()
-            .filter(|p| !p.trim().is_empty())
-            .map(|s| s.to_string()),
         "chatgpt" => saved
             .chatgpt_client_path
             .as_deref()
@@ -267,7 +261,6 @@ pub fn resolve_app_path(app_type: &str, custom_path: Option<&str>) -> Option<Str
     // 路径不存在或未配置：执行动态自动探测与自愈
     let detected = match app_type {
         "claude" => detect_claude_cli_path(),
-        "codex" => detect_codex_cli_path(),
         "chatgpt" => detect_chatgpt_client_path(),
         "workbuddy" => crate::app_paths::detect_workbuddy_client_path(),
         "acciowork" => crate::app_paths::detect_accio_client_path(),
@@ -292,9 +285,6 @@ pub fn resolve_app_path(app_type: &str, custom_path: Option<&str>) -> Option<Str
             let _ = crate::app_paths::save_app_paths(&updated);
         } else if app_type == "claude" {
             updated.claude_cli_path = Some(detected_path.clone());
-            let _ = crate::app_paths::save_app_paths(&updated);
-        } else if app_type == "codex" {
-            updated.codex_cli_path = Some(detected_path.clone());
             let _ = crate::app_paths::save_app_paths(&updated);
         } else if app_type == "workbuddy" {
             updated.workbuddy_client_path = Some(detected_path.clone());
@@ -448,62 +438,6 @@ end tell"#,
                 Err("当前平台不支持自动拉起 Claude CLI".to_string())
             }
         }
-        "codex" => {
-            // Codex CLI 终端启动方案
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            let path_str = resolved_path.ok_or_else(|| {
-                "未找到 Codex CLI 安装路径，请先在路径管理中配置或执行自动探测".to_string()
-            })?;
-
-            #[cfg(target_os = "windows")]
-            {
-                // 在独立 CMD 窗口中启动 Codex CLI (追加 --no-daemon 避免在 Windows 管理员提权环境下触发 Daemon 安全限制)
-                let comspec = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string());
-                let mut cmd = Command::new(&comspec);
-                cmd.args([
-                    "/c",
-                    "start",
-                    "Codex CLI",
-                    &comspec,
-                    "/k",
-                    &path_str,
-                    "--no-daemon",
-                ]);
-                cmd.spawn()
-                    .map_err(|e| format!("启动 Codex CLI 终端失败: {}", e))?;
-                Ok(format!("Codex CLI 终端已在独立窗口中拉起 ({})", path_str))
-            }
-
-            #[cfg(target_os = "macos")]
-            {
-                let escaped_path = path_str.replace('\\', "\\\\").replace('"', "\\\"");
-                let script = format!(
-                    r#"set was_running to application "Terminal" is running
-tell application "Terminal"
-    if was_running then
-        activate
-        do script "exec \"{}\" --no-daemon"
-    else
-        launch
-        do script "exec \"{}\" --no-daemon"
-        activate
-    end if
-end tell"#,
-                    escaped_path, escaped_path
-                );
-                Command::new("osascript")
-                    .args(["-e", &script])
-                    .spawn()
-                    .map_err(|e| format!("启动 Codex CLI 终端失败: {}", e))?;
-                Ok(format!("Codex CLI 终端已在独立窗口中拉起 ({})", path_str))
-            }
-
-            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-            {
-                Err("当前平台不支持自动拉起 Codex CLI".to_string())
-            }
-        }
-
         "workbuddy" => {
             #[cfg(any(target_os = "windows", target_os = "macos"))]
             let path_str = resolved_path.ok_or_else(|| {
@@ -839,7 +773,6 @@ pub fn restart_target_app(app_type: &str, custom_path: Option<&str>) -> Result<S
 
 const ALLOWED_TERMINAL_OPS: &[(&str, &str)] = &[
     ("claude_npm", "npm i -g @anthropic-ai/claude-code"),
-    ("codex_npm", "npm i -g @openai/codex"),
     ("node_version", "node -v"),
     ("npm_version", "npm -v"),
     (
@@ -922,7 +855,6 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         for (app_type, executable_name) in [
             ("claude", "claude.cmd"),
-            ("codex", "codex.exe"),
             ("chatgpt", "ChatGPT.exe"),
             ("workbuddy", "WorkBuddyAI.exe"),
             ("acciowork", "Accio.exe"),

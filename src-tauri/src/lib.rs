@@ -91,7 +91,6 @@ where
 async fn detect_app_path(app_type: String) -> Result<app_paths::DetectedPathInfo, String> {
     run_blocking(move || match app_type.as_str() {
         "claude" => Ok(app_paths::detect_claude_cli_path()),
-        "codex" => Ok(app_paths::detect_codex_cli_path()),
         "chatgpt" => Ok(app_paths::detect_chatgpt_client_path()),
         "workbuddy" => Ok(app_paths::detect_workbuddy_client_path()),
         "acciowork" => Ok(app_paths::detect_accio_client_path()),
@@ -301,7 +300,8 @@ fn remaining_override_warning(client: &str) -> Option<String> {
         return None;
     }
     Some(format!(
-        "{client} 仍在使用其他服务地址 {base_url}。它不是 AI Helper 写入的，已保留。"
+        "{} 仍在使用其他服务地址 {base_url}。它不是 AI Helper 写入的，已保留。",
+        reset::display_name(client)
     ))
 }
 

@@ -76,24 +76,6 @@ export const CLAUDE_INSTALL_OPTIONS: CliInstallOption[] = [
   },
 ];
 
-export const CODEX_INSTALL_OPTIONS: CliInstallOption[] = [
-  {
-    id: "npm_latest",
-    name: "npm 官方推荐",
-    badge: "推荐",
-    command: "npm i -g @openai/codex",
-    operationId: "codex_npm",
-    desc: "OpenAI 官方 Codex CLI 全局安装命令 (要求系统已配置 Node.js 18+ 环境)",
-    recommended: true,
-  },
-  {
-    id: "brew_mac",
-    name: "macOS Homebrew",
-    command: "brew install codex",
-    desc: "macOS 环境下使用 Homebrew 官方包管理器进行安装与管理",
-  },
-];
-
 export const NODE_CHECK_COMMANDS = [
   {
     id: "node_version",
@@ -117,7 +99,6 @@ export function AppPathsPanel() {
 
   // 路径状态
   const [claudePath, setClaudePath] = useState("");
-  const [codexPath, setCodexPath] = useState("");
   const [chatgptPath, setChatgptPath] = useState("");
   const [workbuddyPath, setWorkbuddyPath] = useState("");
   const [accioPath, setAccioPath] = useState("");
@@ -126,7 +107,6 @@ export function AppPathsPanel() {
 
   // 运行与探测状态
   const [claudeInfo, setClaudeInfo] = useState<DetectedPathInfo | null>(null);
-  const [codexInfo, setCodexInfo] = useState<DetectedPathInfo | null>(null);
   const [chatgptInfo, setChatgptInfo] = useState<DetectedPathInfo | null>(null);
   const [workbuddyInfo, setWorkbuddyInfo] = useState<DetectedPathInfo | null>(
     null,
@@ -136,7 +116,6 @@ export function AppPathsPanel() {
   const [dshInfo, setDshInfo] = useState<DetectedPathInfo | null>(null);
 
   const [claudeRunning, setClaudeRunning] = useState(false);
-  const [codexRunning, setCodexRunning] = useState(false);
   const [chatgptRunning, setChatgptRunning] = useState(false);
   const [workbuddyRunning, setWorkbuddyRunning] = useState(false);
   const [accioRunning, setAccioRunning] = useState(false);
@@ -149,14 +128,12 @@ export function AppPathsPanel() {
   // 手动安装与命令管理状态
   const [showManualInstallGuide, setShowManualInstallGuide] = useState(false);
   const [guideActiveTab, setGuideActiveTab] = useState<
-    "claude" | "codex" | "nodejs"
+    "claude" | "nodejs"
   >("claude");
   const [expandedCardInstall, setExpandedCardInstall] = useState<
-    "claude" | "codex" | "chatgpt" | null
+    "claude" | "chatgpt" | null
   >(null);
   const [claudeSelectedInstallOption, setClaudeSelectedInstallOption] =
-    useState("npm_latest");
-  const [codexSelectedInstallOption, setCodexSelectedInstallOption] =
     useState("npm_latest");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
@@ -186,7 +163,6 @@ export function AppPathsPanel() {
   const refreshTimersRef = useRef<Record<string, number>>({});
   const topGuideRef = useRef<HTMLDivElement>(null);
   const claudeDrawerRef = useRef<HTMLDivElement>(null);
-  const codexDrawerRef = useRef<HTMLDivElement>(null);
   const chatgptDrawerRef = useRef<HTMLDivElement>(null);
 
   // 展开抽屉时自动平滑滚动以确保完整命令面板可见，避免被视口截断
@@ -194,13 +170,6 @@ export function AppPathsPanel() {
     if (expandedCardInstall === "claude") {
       requestAnimationFrame(() => {
         claudeDrawerRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "nearest",
-        });
-      });
-    } else if (expandedCardInstall === "codex") {
-      requestAnimationFrame(() => {
-        codexDrawerRef.current?.scrollIntoView({
           behavior: "smooth",
           block: "nearest",
         });
@@ -232,7 +201,6 @@ export function AppPathsPanel() {
     try {
       const saved = await getAppPaths();
       setClaudePath(saved.claude_cli_path || "");
-      setCodexPath(saved.codex_cli_path || "");
       setChatgptPath(saved.chatgpt_client_path || "");
       setWorkbuddyPath(saved.workbuddy_client_path || "");
       setAccioPath(saved.accio_client_path || "");
@@ -250,9 +218,8 @@ export function AppPathsPanel() {
         .catch(() => {});
 
       // 并发检查当前运行状态
-      const [cRun, xRun, gRun, wbRun, accioRun, curRun, dshRun] = await Promise.all([
+      const [cRun, gRun, wbRun, accioRun, curRun, dshRun] = await Promise.all([
         checkAppProcessStatus("claude").catch(() => false),
-        checkAppProcessStatus("codex").catch(() => false),
         checkAppProcessStatus("chatgpt").catch(() => false),
         checkAppProcessStatus("workbuddy").catch(() => false),
         checkAppProcessStatus("acciowork").catch(() => false),
@@ -260,7 +227,6 @@ export function AppPathsPanel() {
         checkAppProcessStatus("dsh").catch(() => false),
       ]);
       setClaudeRunning(cRun);
-      setCodexRunning(xRun);
       setChatgptRunning(gRun);
       setWorkbuddyRunning(wbRun);
       setAccioRunning(accioRun);
@@ -283,7 +249,7 @@ export function AppPathsPanel() {
 
   // 单项自动探测
   const handleDetectSingle = async (
-    type: "claude" | "codex" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh",
+    type: "claude" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh",
   ) => {
     setDetectingType(type);
     try {
@@ -292,10 +258,6 @@ export function AppPathsPanel() {
         setClaudeInfo(info);
         if (info.path) setClaudePath(info.path);
         setClaudeRunning(info.is_running);
-      } else if (type === "codex") {
-        setCodexInfo(info);
-        if (info.path) setCodexPath(info.path);
-        setCodexRunning(info.is_running);
       } else if (type === "chatgpt") {
         setChatgptInfo(info);
         if (info.path) setChatgptPath(info.path);
@@ -350,10 +312,6 @@ export function AppPathsPanel() {
           setClaudeInfo(info);
           if (info.path) setClaudePath(info.path);
           setClaudeRunning(info.is_running);
-        } else if (info.app_type === "codex") {
-          setCodexInfo(info);
-          if (info.path) setCodexPath(info.path);
-          setCodexRunning(info.is_running);
         } else if (info.app_type === "chatgpt") {
           setChatgptInfo(info);
           if (info.path) setChatgptPath(info.path);
@@ -386,13 +344,12 @@ export function AppPathsPanel() {
 
   // 浏览选择文件
   const handleBrowse = async (
-    type: "claude" | "codex" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh",
+    type: "claude" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh",
   ) => {
     try {
       const selected = await browseAppPath(type);
       if (selected) {
         if (type === "claude") setClaudePath(selected);
-        if (type === "codex") setCodexPath(selected);
         if (type === "chatgpt") setChatgptPath(selected);
         if (type === "workbuddy") setWorkbuddyPath(selected);
         if (type === "acciowork") setAccioPath(selected);
@@ -409,7 +366,6 @@ export function AppPathsPanel() {
   const handleSaveAll = async () => {
     const cfg: AppPathsConfig = {
       claude_cli_path: claudePath.trim() || null,
-      codex_cli_path: codexPath.trim() || null,
       chatgpt_client_path: chatgptPath.trim() || null,
       workbuddy_client_path: workbuddyPath.trim() || null,
       accio_client_path: accioPath.trim() || null,
@@ -426,24 +382,22 @@ export function AppPathsPanel() {
 
   // 测试启动 / 重启目标
   const handleLaunchOrRestart = async (
-    type: "claude" | "codex" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh",
+    type: "claude" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh",
   ) => {
     setLaunchingType(type);
     try {
       const custom =
         type === "claude"
           ? claudePath
-          : type === "codex"
-            ? codexPath
-            : type === "workbuddy"
-              ? workbuddyPath
-              : type === "acciowork"
-                ? accioPath
-                : type === "cursor"
-                  ? cursorPath
-                  : type === "dsh"
-                    ? dshPath
-                    : chatgptPath;
+          : type === "workbuddy"
+            ? workbuddyPath
+            : type === "acciowork"
+              ? accioPath
+              : type === "cursor"
+                ? cursorPath
+                : type === "dsh"
+                  ? dshPath
+                  : chatgptPath;
 
       const result = await restartTargetApp(type, custom || undefined);
       toast.success(result);
@@ -456,7 +410,6 @@ export function AppPathsPanel() {
       refreshTimersRef.current[type] = window.setTimeout(async () => {
         const isRun = await checkAppProcessStatus(type).catch(() => false);
         if (type === "claude") setClaudeRunning(isRun);
-        if (type === "codex") setCodexRunning(isRun);
         if (type === "chatgpt") setChatgptRunning(isRun);
         if (type === "workbuddy") setWorkbuddyRunning(isRun);
         if (type === "acciowork") setAccioRunning(isRun);
@@ -631,7 +584,7 @@ export function AppPathsPanel() {
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
-              自动探测、指定与验证 Claude CLI、Codex CLI、ChatGPT 及 WorkBuddy
+              自动探测、指定与验证 Claude CLI、ChatGPT 及 WorkBuddy
               桌面端可执行程序路径，保障重启与唤醒顺畅
             </p>
           </div>
@@ -709,7 +662,7 @@ export function AppPathsPanel() {
                     </div>
                   </div>
 
-                  {/* 选项卡切换: Claude / Codex / Node.js 运行环境 */}
+                  {/* 选项卡切换: Claude / Node.js 运行环境 */}
                   <div className="flex items-center gap-1 p-0.5 rounded-xl bg-neutral-100 dark:bg-white/10 border border-neutral-200 dark:border-white/10 self-start sm:self-auto">
                     <button
                       type="button"
@@ -722,18 +675,6 @@ export function AppPathsPanel() {
                       )}
                     >
                       Claude Code
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGuideActiveTab("codex")}
-                      className={cn(
-                        "px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer",
-                        guideActiveTab === "codex"
-                          ? "bg-black text-white dark:bg-white dark:text-black shadow-xs"
-                          : "text-slate-700 dark:text-gray-300 hover:bg-white/50 dark:hover:bg-white/5",
-                      )}
-                    >
-                      Codex CLI
                     </button>
                     <button
                       type="button"
@@ -861,117 +802,6 @@ export function AppPathsPanel() {
                   </div>
                 )}
 
-                {/* 选项卡内容: Codex CLI */}
-                {guideActiveTab === "codex" && (
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-gray-400">
-                      <span>
-                        官方包名:{" "}
-                        <code className="font-mono text-black dark:text-white select-text font-semibold">
-                          @openai/codex
-                        </code>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleDetectSingle("codex")}
-                        disabled={detectingType === "codex"}
-                        className="text-black dark:text-white hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-60"
-                      >
-                        <Search
-                          size={11}
-                          className={
-                            detectingType === "codex" ? "animate-spin" : ""
-                          }
-                        />
-                        <span>检测本地是否已就绪</span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2">
-                      {CODEX_INSTALL_OPTIONS.map((opt) => (
-                        <div
-                          key={opt.id}
-                          className="p-2.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-white/70 dark:bg-black/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                {opt.name}
-                              </span>
-                              {opt.badge && (
-                                <span className="text-[9px] font-medium px-1.5 py-0.2 rounded bg-neutral-100 text-neutral-800 border border-neutral-200 dark:bg-white/10 dark:text-neutral-200 dark:border-white/10">
-                                  {opt.badge}
-                                </span>
-                              )}
-                              <span className="text-[11px] text-slate-500 dark:text-gray-400 truncate">
-                                {opt.desc}
-                              </span>
-                            </div>
-                            <div className="px-2 py-1 rounded-lg bg-slate-900 dark:bg-black/70 text-neutral-200 font-mono text-xs overflow-x-auto select-text">
-                              <code>{opt.command}</code>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 flex-shrink-0 justify-end self-end sm:self-center">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleCopyCommand(
-                                  opt.command,
-                                  `guide_codex_${opt.id}`,
-                                  "Codex CLI 安装命令",
-                                )
-                              }
-                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-slate-50 dark:hover:bg-white/10 text-xs font-medium text-slate-700 dark:text-gray-200 flex items-center gap-1 transition-colors cursor-pointer"
-                              title="复制完整命令到剪贴板"
-                            >
-                              {copiedId === `guide_codex_${opt.id}` ? (
-                                <>
-                                  <Check
-                                    size={12}
-                                    className="text-emerald-500"
-                                  />
-                                  <span className="text-emerald-500">
-                                    已复制
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy size={12} />
-                                  <span>复制</span>
-                                </>
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                opt.operationId &&
-                                void handleRunInTerminal(
-                                  opt.operationId,
-                                  "Codex CLI 安装命令",
-                                )
-                              }
-                              disabled={!opt.operationId || runningCmd === opt.operationId}
-                              className="px-2.5 py-1.5 rounded-lg bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
-                              title="在独立控制台终端中拉起并自动执行"
-                            >
-                              <Play
-                                size={11}
-                                className={
-                                  runningCmd === opt.operationId
-                                    ? "animate-spin"
-                                    : ""
-                                }
-                              />
-                              <span>在终端运行</span>
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {/* 选项卡内容: Node.js 运行环境 */}
                 {guideActiveTab === "nodejs" && (
                   <div className="space-y-3">
@@ -980,7 +810,7 @@ export function AppPathsPanel() {
                         <span>📌 Node.js 运行环境要求</span>
                       </div>
                       <p className="text-[11px] leading-relaxed">
-                        Claude Code 与 Codex CLI 基于 Node.js
+                        Claude Code 基于 Node.js
                         全局模块运行，系统必须预先安装{" "}
                         <strong>Node.js 18.0.0 LTS 或更高版本</strong>。
                         安装完成后即可在终端直接执行 npm 全局安装命令。
@@ -1328,287 +1158,7 @@ export function AppPathsPanel() {
           </div>
         </SpotlightCard>
 
-        {/* 卡片 2: Codex CLI */}
-        <SpotlightCard
-          className="p-5 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-black/60 shadow-sm dark:shadow-none flex-shrink-0 min-h-fit"
-          spotlightColor="rgba(255, 255, 255, 0.08)"
-        >
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-neutral-100 text-black dark:bg-white/10 dark:text-white flex items-center justify-center flex-shrink-0">
-                  <Terminal size={16} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      Codex CLI 启动路径
-                    </span>
-                    {codexRunning && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.2 rounded-full bg-neutral-100 text-neutral-800 border border-neutral-200 dark:bg-white/10 dark:text-neutral-200 dark:border-white/10">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        运行中
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[11px] text-slate-400 dark:text-gray-500 font-mono">
-                    npm 全局脚本 (codex.cmd / codex)
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {codexPath ? (
-                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <CheckCircle2 size={13} />
-                    <span>已就绪</span>
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                    <AlertCircle size={13} />
-                    <span>待配置</span>
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* 路径输入框与操作按键 */}
-            <div className="flex flex-col sm:flex-row gap-2 items-center">
-              <div className="relative flex-1 w-full">
-                <input
-                  type="text"
-                  value={codexPath}
-                  onChange={(e) => setCodexPath(e.target.value)}
-                  placeholder="例如: C:\Users\Administrator\AppData\Roaming\npm\codex.cmd"
-                  className="w-full text-xs font-mono px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-black/30 text-slate-800 dark:text-gray-200 focus:outline-none focus:border-black dark:focus:border-white focus:ring-1 focus:ring-black/20 dark:focus:ring-white/20"
-                />
-              </div>
-
-              <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedCardInstall((v) =>
-                      v === "codex" ? null : "codex",
-                    )
-                  }
-                  className={cn(
-                    "px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors",
-                    expandedCardInstall === "codex"
-                      ? "bg-black text-white border-black dark:bg-white dark:text-black dark:border-white shadow-2xs"
-                      : "border-slate-200 text-slate-700 bg-white hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10",
-                  )}
-                  title="查看/展开 Codex CLI 手动安装与更新命令"
-                >
-                  <DownloadCloud size={12} />
-                  <span>安装命令</span>
-                  {expandedCardInstall === "codex" ? (
-                    <ChevronUp size={11} />
-                  ) : (
-                    <ChevronDown size={11} />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleDetectSingle("codex")}
-                  disabled={detectingType === "codex"}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-300 dark:hover:bg-white/10 text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                  title="自动探测 Codex CLI 路径"
-                >
-                  <Search
-                    size={12}
-                    className={detectingType === "codex" ? "animate-spin" : ""}
-                  />
-                  <span>探测</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleBrowse("codex")}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-slate-700 dark:text-gray-300 hover:bg-slate-100 dark:hover:bg-white/5 text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors"
-                  title="通过文件管理器浏览路径"
-                >
-                  <FolderOpen size={12} />
-                  <span>浏览</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void handleLaunchOrRestart("codex")}
-                  disabled={launchingType === "codex"}
-                  className="px-2.5 py-1.5 rounded-lg bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-xs font-medium flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                  title="在独立终端窗口启动/重启测试"
-                >
-                  <Play
-                    size={12}
-                    className={launchingType === "codex" ? "animate-spin" : ""}
-                  />
-                  <span>测试启动</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Codex 卡片专属手动安装命令抽屉 */}
-            {expandedCardInstall === "codex" && (
-              <div
-                ref={codexDrawerRef}
-                className="p-3.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-white/5 space-y-3 animate-fade-in"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-black dark:text-white">
-                    <Terminal
-                      size={13}
-                      className="text-black dark:text-white"
-                    />
-                    <span>Codex CLI 手动安装与版本更新</span>
-                  </div>
-                </div>
-
-                {/* 安装方式切换胶囊 */}
-                <div className="flex flex-wrap gap-1.5">
-                  {CODEX_INSTALL_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setCodexSelectedInstallOption(opt.id)}
-                      className={cn(
-                        "px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer flex items-center gap-1",
-                        codexSelectedInstallOption === opt.id
-                          ? "bg-black text-white dark:bg-white dark:text-black shadow-xs"
-                          : "bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-gray-300 hover:bg-slate-50 dark:hover:bg-white/10",
-                      )}
-                    >
-                      <span>{opt.name}</span>
-                      {opt.badge && (
-                        <span
-                          className={cn(
-                            "text-[9px] px-1 py-0.2 rounded",
-                            codexSelectedInstallOption === opt.id
-                              ? "bg-neutral-800 text-white dark:bg-neutral-200 dark:text-black"
-                              : "bg-neutral-100 text-neutral-800 dark:bg-white/10 dark:text-neutral-300",
-                          )}
-                        >
-                          {opt.badge}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                {/* 选中的命令展示与终端执行 */}
-                {(() => {
-                  const selected =
-                    CODEX_INSTALL_OPTIONS.find(
-                      (o) => o.id === codexSelectedInstallOption,
-                    ) || CODEX_INSTALL_OPTIONS[0];
-                  return (
-                    <div className="space-y-2">
-                      <p className="text-[11px] text-slate-600 dark:text-gray-400">
-                        {selected.desc}
-                      </p>
-
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-xl bg-slate-900 dark:bg-black/60 border border-slate-700/60 text-slate-100">
-                        <div className="flex-1 font-mono text-xs overflow-x-auto py-1 px-1.5 text-neutral-200 select-text">
-                          <code>{selected.command}</code>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 flex-shrink-0 justify-end">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopyCommand(
-                                selected.command,
-                                `card_codex_${selected.id}`,
-                                "Codex CLI 安装命令",
-                              )
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
-                            title="复制命令至剪贴板"
-                          >
-                            {copiedId === `card_codex_${selected.id}` ? (
-                              <>
-                                <Check size={12} className="text-emerald-400" />
-                                <span className="text-emerald-400">已复制</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy size={12} />
-                                <span>复制</span>
-                              </>
-                            )}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              selected.operationId &&
-                              void handleRunInTerminal(
-                                selected.operationId,
-                                "Codex CLI 安装命令",
-                              )
-                            }
-                            disabled={
-                              !selected.operationId ||
-                              runningCmd === selected.operationId
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
-                            title="在独立 CMD 窗口中运行此安装命令"
-                          >
-                            <Play
-                              size={11}
-                              className={
-                                runningCmd === selected.operationId
-                                  ? "animate-spin"
-                                  : ""
-                              }
-                            />
-                            <span>在终端运行</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => void handleDetectSingle("codex")}
-                            disabled={detectingType === "codex"}
-                            className="px-2.5 py-1 rounded-lg border border-neutral-300 hover:bg-neutral-100 text-black dark:border-white/20 dark:hover:bg-white/10 dark:text-white text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
-                            title="安装完成后立即重新探测路径"
-                          >
-                            <Search
-                              size={11}
-                              className={
-                                detectingType === "codex" ? "animate-spin" : ""
-                              }
-                            />
-                            <span>探测就绪</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
-            {codexInfo?.extra_info && (
-              <div className="text-[11px] text-neutral-800 dark:text-neutral-200 bg-neutral-100/70 dark:bg-white/5 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-white/10">
-                💡 {codexInfo.extra_info}
-              </div>
-            )}
-
-            <div className="text-[11px] text-slate-500 dark:text-gray-400 bg-slate-50/60 dark:bg-white/[0.03] px-2.5 py-1.5 rounded-lg border border-slate-200/60 dark:border-white/5 flex items-start gap-1.5">
-              <span className="text-black dark:text-white font-bold">ℹ️</span>
-              <span>
-                Windows 提示：若在管理员终端中手动运行 Codex CLI，请使用{" "}
-                <code className="px-1 py-0.5 rounded bg-slate-200/60 dark:bg-white/10 font-mono text-[10px] text-black dark:text-white">
-                  codex --no-daemon
-                </code>
-                （本软件“测试启动”已自动附带该参数）。
-              </span>
-            </div>
-          </div>
-        </SpotlightCard>
-
-        {/* 卡片 3: ChatGPT 桌面客户端 */}
+        {/* 卡片 2: ChatGPT 桌面客户端 */}
         <SpotlightCard
           className="p-5 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-black/60 shadow-sm dark:shadow-none flex-shrink-0 min-h-fit"
           spotlightColor="rgba(255, 255, 255, 0.08)"
@@ -1903,7 +1453,7 @@ export function AppPathsPanel() {
           </div>
         </SpotlightCard>
 
-        {/* 卡片 4: WorkBuddy 客户端 */}
+        {/* 卡片 3: WorkBuddy 客户端 */}
         <SpotlightCard
           className="p-5 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-black/60 shadow-sm dark:shadow-none flex-shrink-0 min-h-fit"
           spotlightColor="rgba(255, 255, 255, 0.08)"
@@ -2099,7 +1649,7 @@ export function AppPathsPanel() {
           </div>
         </SpotlightCard>
 
-        {/* 卡片 5: Accio Work 桌面客户端 */}
+        {/* 卡片 4: Accio Work 桌面客户端 */}
         <SpotlightCard
           className="p-5 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-black/60 shadow-sm dark:shadow-none flex-shrink-0 min-h-fit"
           spotlightColor="rgba(255, 255, 255, 0.08)"
@@ -2303,7 +1853,7 @@ export function AppPathsPanel() {
           </div>
         </SpotlightCard>
 
-        {/* 卡片 6: Cursor 桌面客户端 */}
+        {/* 卡片 5: Cursor 桌面客户端 */}
         <SpotlightCard
           className="p-5 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-black/60 shadow-sm dark:shadow-none flex-shrink-0 min-h-fit"
           spotlightColor="rgba(255, 255, 255, 0.08)"
@@ -2506,7 +2056,7 @@ export function AppPathsPanel() {
           </div>
         </SpotlightCard>
 
-        {/* 卡片 7: DeepSeek Harness 桌面客户端 */}
+        {/* 卡片 6: DeepSeek Harness 桌面客户端 */}
         <SpotlightCard
           className="p-5 rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-black/60 shadow-sm dark:shadow-none flex-shrink-0 min-h-fit"
           spotlightColor="rgba(255, 255, 255, 0.08)"

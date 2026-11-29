@@ -1,5 +1,5 @@
-// 配置 Claude Code / Codex 后检查 shell 启动文件里有没有会盖过新配置的旧环境变量
-// （例如以前在 ~/.zshrc 里写过 ANTHROPIC_BASE_URL，或用 CODEX_HOME 换过配置目录）。
+// 配置 Claude Code 后检查 shell 启动文件里有没有会盖过新配置的旧环境变量
+// （例如以前在 ~/.zshrc 里写过 ANTHROPIC_BASE_URL，或用 CLAUDE_CONFIG_DIR 换过配置目录）。
 // 有就提示，并提供一键停用。
 import { toast } from "sonner";
 import {
@@ -11,7 +11,6 @@ import {
 
 const CLIENT_NAMES: Record<EnvConflictClient, string> = {
   claude: "Claude Code",
-  codex: "Codex",
 };
 
 function shortPath(file: string): string {
