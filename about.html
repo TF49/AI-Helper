@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>关于 Bob AI Helper：维护者、与 Bob API 的关系和术语说明 | Bob AI Helper</title>
   <meta name="description"
-    content="Bob AI Helper（简称 AI Helper）是由 GitHub 用户 TF49 维护的 MIT 开源桌面工具，用于配置 Cursor、Claude Code、Codex 等 AI 编程客户端的 API。本页说明维护者、与 Bob API 的关系、数据处理方式，以及 CC-Kiro-Max、国产Token计划等分组名称的含义。">
+    content="Bob AI Helper（简称 AI Helper）是由 GitHub 用户 TF49 维护的 MIT 开源桌面工具，用于配置 Cursor、Claude Code、ChatGPT 桌面端等 AI 编程客户端的 API。本页说明维护者、与 Bob API 的关系、数据处理方式，以及 Claude code Max、国产Token计划等分组名称的含义。">
   <link rel="canonical" href="https://helper.bob-api.com/about.html">
   <meta name="robots" content="index, follow, max-snippet:-1">
   <meta property="og:type" content="website">
@@ -16,7 +16,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/about.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -28,7 +28,7 @@
         "name": "关于 Bob AI Helper",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-22",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "about": { "@id": "https://helper.bob-api.com/#software" },
         "author": { "@id": "https://helper.bob-api.com/about.html#maintainer" },
         "publisher": { "@id": "https://helper.bob-api.com/#organization" }
@@ -48,18 +48,18 @@
         "hasDefinedTerm": [
           {
             "@type": "DefinedTerm",
-            "name": "CC-Kiro-Max",
-            "description": "Bob API 账号下供 Claude Code 使用的令牌分组。AI Helper 一键配置 Claude Code 时使用该分组的 API Key，推荐模型为 claude-sonnet-5-5。"
+            "name": "Claude code Max",
+            "description": "Bob API 账号下供 Claude Code 与 Cursor 使用的令牌分组。AI Helper 一键配置 Claude Code 或 Cursor 时使用该分组的 API Key，推荐模型为 claude-sonnet-5-5。"
           },
           {
             "@type": "DefinedTerm",
             "name": "Codex-不降质",
-            "description": "Bob API 账号下供 OpenAI Codex CLI 与 ChatGPT Desktop 使用的令牌分组。AI Helper 一键配置时使用该分组的 API Key，推荐模型为 gpt-5.6-sol。"
+            "description": "Bob API 账号下供 ChatGPT 桌面端使用的令牌分组。AI Helper 一键配置 ChatGPT 时使用该分组的 API Key，推荐模型为 gpt-5.6-sol。"
           },
           {
             "@type": "DefinedTerm",
             "name": "国产Token计划",
-            "description": "Bob API 账号下供国产模型使用的令牌分组。AI Helper 一键配置 Cursor、WorkBuddy、Accio Work 时使用该分组的 API Key（推荐模型 glm-5.3），配置 DeepSeek Harness 时写入该分组 Key 下全部可对话模型（默认 deepseek-v4.1-flash）。"
+            "description": "Bob API 账号下供国产模型使用的令牌分组。AI Helper 一键配置 WorkBuddy、Accio Work 时使用该分组的 API Key（推荐模型 glm-5.3），配置 DeepSeek Harness 时写入该分组 Key 下全部可对话模型（默认 deepseek-v4.1-flash）。"
           }
         ]
       },
@@ -89,10 +89,10 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / 关于</p>
     <article>
       <h1>关于 Bob AI Helper</h1>
-      <p class="doc-meta">当前版本 <span class="current-version-tag">v1.0.89</span> · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time></p>
+      <p class="doc-meta">当前版本 <span class="current-version-tag">v1.0.90</span> · 最后更新 <time class="last-updated" datetime="2026-11-29">2026-11-29</time></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，由 GitHub 用户 <a href="https://github.com/TF49">TF49</a> 开发和维护，源码在 <a href="https://github.com/TF49/AI-Helper">github.com/TF49/AI-Helper</a>。它用来在 Windows 和 macOS 上配置 Cursor、Claude Code、OpenAI Codex CLI 等 AI 编程客户端的 API 地址、API Key 和模型。它配合 Bob API 服务使用：可选 BobAPI 官方节点或 TaijiAI 加速节点（备用线路），手动填写 API Key，或登录 Bob API 账号使用「一键配置」。</p>
+        <p><strong>简短回答：</strong>Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，由 GitHub 用户 <a href="https://github.com/TF49">TF49</a> 开发和维护，源码在 <a href="https://github.com/TF49/AI-Helper">github.com/TF49/AI-Helper</a>。它用来在 Windows 和 macOS 上配置 Cursor、Claude Code、ChatGPT 桌面端等 AI 编程客户端的 API 地址、API Key 和模型。它配合 Bob API 服务使用：可选 BobAPI 官方节点或 TaijiAI 加速节点（备用线路），手动填写 API Key，或登录 Bob API 账号使用「一键配置」。</p>
       </div>
 
       <h2>谁在维护</h2>
@@ -118,9 +118,9 @@
             <tr><th>分组名称</th><th>含义</th><th>使用它的客户端</th><th>一键配置的推荐模型</th></tr>
           </thead>
           <tbody>
-            <tr><td><code style="white-space: nowrap">CC-Kiro-Max</code></td><td>Claude Code 专用令牌分组</td><td>Claude Code</td><td><code>claude-sonnet-5-5</code></td></tr>
-            <tr><td><code style="white-space: nowrap">Codex-不降质</code></td><td>Codex 专用令牌分组</td><td>OpenAI Codex CLI、ChatGPT Desktop</td><td><code>gpt-5.6-sol</code></td></tr>
-            <tr><td><code style="white-space: nowrap">国产Token计划</code></td><td>国产模型专用令牌分组</td><td>Cursor、WorkBuddy、Accio Work、DeepSeek Harness</td><td><code>glm-5.3</code>；DeepSeek Harness 写入该 Key 下全部可对话模型，默认 <code>deepseek-v4.1-flash</code></td></tr>
+            <tr><td><code style="white-space: nowrap">Claude code Max</code></td><td>Claude 模型令牌分组</td><td>Claude Code、Cursor</td><td><code>claude-sonnet-5-5</code></td></tr>
+            <tr><td><code style="white-space: nowrap">Codex-不降质</code></td><td>ChatGPT 桌面端专用令牌分组</td><td>ChatGPT Desktop</td><td><code>gpt-5.6-sol</code></td></tr>
+            <tr><td><code style="white-space: nowrap">国产Token计划</code></td><td>国产模型专用令牌分组</td><td>WorkBuddy、Accio Work、DeepSeek Harness</td><td><code>glm-5.3</code>；DeepSeek Harness 写入该 Key 下全部可对话模型，默认 <code>deepseek-v4.1-flash</code></td></tr>
           </tbody>
         </table>
       </div>

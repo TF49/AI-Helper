@@ -21,7 +21,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/en/guides/claude-code-custom-api.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -36,7 +36,7 @@
         "description": "Set ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN and ANTHROPIC_MODEL in ~/.claude/settings.json, or let AI Helper write them for you.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/claude-code-custom-api.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -100,7 +100,7 @@
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Custom API for Claude Code</p>
     <article>
       <h1>How to change the API endpoint and model in Claude Code</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.89</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · By <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.90</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>Short answer:</strong> Claude Code reads its API settings from the <code>env</code> block in <code>~/.claude/settings.json</code>: set <code>ANTHROPIC_BASE_URL</code> to the new endpoint, <code>ANTHROPIC_AUTH_TOKEN</code> to your API key and <code>ANTHROPIC_MODEL</code> to the model name, then restart <code>claude</code>. AI Helper — MIT-licensed and running locally — can write all three for you after a streaming test: pick the BobAPI official node, enter your API key and choose a model.</p>
@@ -139,7 +139,7 @@
           </tbody>
         </table>
       </div>
-      <div class="note">With one-click setup (which requires signing in to a Bob API account), Claude Code uses the API key from the <code>CC-Kiro-Max</code> group — the key group in a Bob API account reserved for Claude Code (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>claude-sonnet-5-5</code>. With manual setup you type your API key yourself, without signing in or choosing a group.</div>
+      <div class="note">With one-click setup (which requires signing in to a Bob API account), Claude Code uses the API key from the <code>Claude code Max</code> group — the key group in a Bob API account shared by Claude Code and Cursor (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>claude-sonnet-5-5</code>. With manual setup you type your API key yourself, without signing in or choosing a group.</div>
 
       <h2>How to restore your original settings</h2>
       <p>Before AI Helper changes your Claude Code settings for the first time, it saves a snapshot (in <code>~/.ai-helper/reset_state.json</code>). Use one-click restore on the Settings page to go back to exactly how things were before AI Helper touched them.</p>
@@ -161,7 +161,7 @@
       </ul>
 
       <p><a class="cta" href="/en/#downloads">Download AI Helper</a></p>
-      <p>Related guides: <a href="/en/guides/codex-cli-custom-api.html">Custom API provider for Codex CLI</a> · <a href="/en/guides/cursor-custom-model.html">Third-party models in Cursor</a></p>
+      <p>Related guides: <a href="/en/guides/codex-cli-custom-api.html">Custom API provider for ChatGPT Desktop</a> · <a href="/en/guides/cursor-custom-model.html">Third-party models in Cursor</a></p>
       <p>Source code and issues: <a href="https://github.com/TF49/AI-Helper">GitHub (MIT)</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a></p>
     </article>
   </main>

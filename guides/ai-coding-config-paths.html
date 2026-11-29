@@ -6,18 +6,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AI 编程客户端配置文件路径与环境变量大全（Windows &amp; macOS）| Bob AI Helper</title>
   <meta name="description"
-    content="Claude Code、Codex CLI、Cursor、WorkBuddy、Accio Work、DeepSeek Harness、ChatGPT Desktop 的配置文件路径、关键字段与环境变量速查表，包含 Windows（C:\Users\&lt;用户名&gt;\…）与 macOS 路径、AI Helper 修改和保留的内容，以及本地 Bridge 端口。">
+    content="Claude Code、ChatGPT Desktop、Cursor、WorkBuddy、Accio Work、DeepSeek Harness 的配置文件路径、关键字段与环境变量速查表，包含 Windows（C:\Users\&lt;用户名&gt;\…）与 macOS 路径、AI Helper 修改和保留的内容，以及本地 Bridge 端口。">
   <link rel="canonical" href="https://helper.bob-api.com/guides/ai-coding-config-paths.html">
   <link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/guides/ai-coding-config-paths.html">
   <meta name="robots" content="index, follow, max-snippet:-1">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Bob AI Helper">
   <meta property="og:title" content="AI 编程客户端配置文件路径与环境变量大全（Windows &amp; macOS）">
-  <meta property="og:description" content="Claude Code、Codex CLI、Cursor、WorkBuddy、Accio Work、DeepSeek Harness 等客户端的配置路径、字段与环境变量速查表。">
+  <meta property="og:description" content="Claude Code、ChatGPT Desktop、Cursor、WorkBuddy、Accio Work、DeepSeek Harness 等客户端的配置路径、字段与环境变量速查表。">
   <meta property="og:url" content="https://helper.bob-api.com/guides/ai-coding-config-paths.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -27,20 +27,19 @@
         "name": "AI 编程客户端配置文件路径与环境变量大全（Windows & macOS）",
         "headline": "AI 编程客户端配置文件路径与环境变量大全（Windows & macOS）",
         "image": "https://helper.bob-api.com/assets/app-preview.png",
-        "description": "Claude Code、Codex CLI、Cursor、WorkBuddy、Accio Work、DeepSeek Harness、ChatGPT Desktop 以及 AI Helper 自身的配置文件路径、关键字段、环境变量和本地 Bridge 端口速查表。",
+        "description": "Claude Code、ChatGPT Desktop、Cursor、WorkBuddy、Accio Work、DeepSeek Harness 以及 AI Helper 自身的配置文件路径、关键字段、环境变量和本地 Bridge 端口速查表。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "about": [
           { "@type": "SoftwareApplication", "name": "Claude Code" },
-          { "@type": "SoftwareApplication", "name": "OpenAI Codex CLI" },
+          { "@type": "SoftwareApplication", "name": "ChatGPT Desktop" },
           { "@type": "SoftwareApplication", "name": "Cursor" },
           { "@type": "SoftwareApplication", "name": "WorkBuddy" },
           { "@type": "SoftwareApplication", "name": "Accio Work" },
-          { "@type": "SoftwareApplication", "name": "DeepSeek Harness" },
-          { "@type": "SoftwareApplication", "name": "ChatGPT Desktop" }
+          { "@type": "SoftwareApplication", "name": "DeepSeek Harness" }
         ]
       },
       {
@@ -63,17 +62,17 @@
           {
             "@type": "Question",
             "name": "哪些客户端需要本地 Bridge？端口是多少？",
-            "acceptedAnswer": { "@type": "Answer", "text": "Cursor 和 Accio Work 需要。Cursor 的 Bridge 默认监听 127.0.0.1:8969，Accio Work 的 Bridge 默认监听 127.0.0.1:8787。首选端口被占用时，AI Helper 会依次尝试后面 20 个端口，并把实际端口写回配置。Claude Code、Codex CLI、WorkBuddy 和 DeepSeek Harness 直接连接配置文件中写入的 API 地址，不经过 Bridge。" }
+            "acceptedAnswer": { "@type": "Answer", "text": "Cursor 和 Accio Work 需要。Cursor 的 Bridge 默认监听 127.0.0.1:8969，Accio Work 的 Bridge 默认监听 127.0.0.1:8787。首选端口被占用时，AI Helper 会依次尝试后面 20 个端口，并把实际端口写回配置。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 直接连接配置文件中写入的 API 地址，不经过 Bridge。" }
           },
           {
             "@type": "Question",
-            "name": "macOS 上 Codex 提示找不到 CUSTOM_OPENAI_API_KEY？",
-            "acceptedAnswer": { "@type": "Answer", "text": "在 Windows 上，AI Helper 会把 Key 写入当前用户的 CUSTOM_OPENAI_API_KEY 环境变量；在 macOS 上不会写入持久的系统环境变量。请在 shell 配置文件（如 ~/.zshrc）中加入 export CUSTOM_OPENAI_API_KEY=你的 Key，然后重新打开终端。" }
+            "name": "ChatGPT Desktop 的 API Key 存在哪里？",
+            "acceptedAnswer": { "@type": "Answer", "text": "在 Windows 上，AI Helper 把 Key 写入当前用户的 CUSTOM_OPENAI_API_KEY 环境变量，config.toml 中的 env_key 指向它。在 macOS 上，环境变量传不到从程序坞打开的 ChatGPT Desktop，所以 AI Helper 把 Key 直接写在 [model_providers.custom] 的 experimental_bearer_token 中，不使用 env_key。修改后需彻底退出 ChatGPT Desktop 再重新打开。" }
           },
           {
             "@type": "Question",
             "name": "如何把所有客户端恢复到 AI Helper 修改前的状态？",
-            "acceptedAnswer": { "@type": "Answer", "text": "在 AI Helper 的设置 → 客户端配置 → 恢复所有客户端原生配置中点击「清除配置」。Claude Code、Codex、WorkBuddy 和 DeepSeek Harness 会按 ~/.ai-helper/reset_state.json 中的快照恢复，文件在接管后被改动过的只清理受管字段；Cursor 和 Accio Work 会停止 Bridge、删除 AI Helper 专用配置，Cursor 的客户端补丁也会被还原。" }
+            "acceptedAnswer": { "@type": "Answer", "text": "在 AI Helper 的设置 → 客户端配置 → 恢复所有客户端原生配置中点击「清除配置」。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 会按 ~/.ai-helper/reset_state.json 中的快照恢复，文件在接管后被改动过的只清理受管字段；Cursor 和 Accio Work 会停止 Bridge、删除 AI Helper 专用配置，Cursor 的客户端补丁也会被还原。" }
           }
         ]
       }
@@ -96,10 +95,10 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / 配置文件路径与环境变量大全</p>
     <article>
       <h1>AI 编程客户端配置文件路径与环境变量大全（Windows &amp; macOS）</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.89</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.90</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>Claude Code 读 <code>~/.claude/settings.json</code>，Codex CLI 读 <code>~/.codex/config.toml</code>，WorkBuddy 读 <code>~/.workbuddy/models.json</code>，DeepSeek Harness 读 <code>~/.dsh/profiles/desktop/cordis.patch.yml</code> 和 <code>~/.dsh/.credentials.yaml</code>。Cursor 和 Accio Work 不能直接填第三方 API，AI Helper 把它们的配置放在 <code>~/.ai-helper/</code> 下，并通过本地 Bridge（<code>127.0.0.1:8969</code> / <code>127.0.0.1:8787</code>）接入。Windows 上 <code>~</code> 即 <code>C:\Users\&lt;用户名&gt;</code>。</p>
+        <p><strong>简短回答：</strong>Claude Code 读 <code>~/.claude/settings.json</code>，ChatGPT Desktop 读 <code>~/.codex/config.toml</code>，WorkBuddy 读 <code>~/.workbuddy/models.json</code>，DeepSeek Harness 读 <code>~/.dsh/profiles/desktop/cordis.patch.yml</code> 和 <code>~/.dsh/.credentials.yaml</code>。Cursor 和 Accio Work 不能直接填第三方 API，AI Helper 把它们的配置放在 <code>~/.ai-helper/</code> 下，并通过本地 Bridge（<code>127.0.0.1:8969</code> / <code>127.0.0.1:8787</code>）接入。Windows 上 <code>~</code> 即 <code>C:\Users\&lt;用户名&gt;</code>。</p>
       </div>
 
       <p>本页按 AI Helper 源码中实际读写的路径整理，适合查找配置文件位置、手动修改或排查问题。AI Helper 是 MIT 开源的本地桌面工具，下表中「AI Helper 修改 / 保留」两列说明它在你保存配置时动哪些字段、不动哪些内容。在 AI Helper 面板中，接入节点可选「BobAPI 官方节点」（<code>https://bob-api.com/</code>）或「TaijiAI 加速节点」（<code>https://taijiai.online/</code>）。</p>
@@ -126,12 +125,11 @@
           </thead>
           <tbody>
             <tr><td>Claude Code</td><td><code>C:\Users\&lt;用户名&gt;\.claude\settings.json</code></td><td><code>/Users/&lt;用户名&gt;/.claude/settings.json</code></td><td>直连，<code>env</code> 字段</td></tr>
-            <tr><td>OpenAI Codex CLI</td><td><code>C:\Users\&lt;用户名&gt;\.codex\config.toml</code></td><td><code>/Users/&lt;用户名&gt;/.codex/config.toml</code></td><td>直连，自定义 provider + 环境变量</td></tr>
+            <tr><td>ChatGPT Desktop</td><td><code>C:\Users\&lt;用户名&gt;\.codex\config.toml</code></td><td><code>/Users/&lt;用户名&gt;/.codex/config.toml</code></td><td>直连，自定义 provider；Key 在 Windows 上放环境变量，在 macOS 上写入 provider</td></tr>
             <tr><td>Cursor</td><td><code>C:\Users\&lt;用户名&gt;\.ai-helper\cursor_config.json</code>（AI Helper 专用）</td><td><code>/Users/&lt;用户名&gt;/.ai-helper/cursor_config.json</code></td><td>本地 Bridge <code>127.0.0.1:8969</code> + 客户端补丁</td></tr>
             <tr><td>WorkBuddy</td><td><code>C:\Users\&lt;用户名&gt;\.workbuddy\models.json</code></td><td><code>/Users/&lt;用户名&gt;/.workbuddy/models.json</code></td><td>直连，模型数组</td></tr>
             <tr><td>Accio Work</td><td><code>C:\Users\&lt;用户名&gt;\.ai-helper\accio_config.json</code>（AI Helper 专用）</td><td><code>/Users/&lt;用户名&gt;/.ai-helper/accio_config.json</code></td><td>本地 Bridge <code>127.0.0.1:8787</code> + 启动时注入环境变量</td></tr>
             <tr><td>DeepSeek Harness（桌面版）</td><td><code>C:\Users\&lt;用户名&gt;\.dsh\profiles\desktop\cordis.patch.yml</code><br><code>C:\Users\&lt;用户名&gt;\.dsh\.credentials.yaml</code></td><td><code>/Users/&lt;用户名&gt;/.dsh/profiles/desktop/cordis.patch.yml</code><br><code>/Users/&lt;用户名&gt;/.dsh/.credentials.yaml</code></td><td>直连，按协议分三条路由</td></tr>
-            <tr><td>ChatGPT Desktop</td><td colspan="2">AI Helper 不写入其配置，只做安装探测与启动</td><td>—</td></tr>
           </tbody>
         </table>
       </div>
@@ -150,17 +148,19 @@
         </table>
       </div>
 
-      <h2 id="codex">OpenAI Codex CLI</h2>
+      <h2 id="chatgpt-desktop">ChatGPT Desktop</h2>
       <div class="table-wrap">
         <table style="min-width: 640px">
           <tbody>
             <tr><th>配置文件</th><td>Windows：<code>C:\Users\&lt;用户名&gt;\.codex\config.toml</code><br>macOS：<code>/Users/&lt;用户名&gt;/.codex/config.toml</code></td></tr>
-            <tr><th>关键字段</th><td>顶层 <code>model</code>、<code>model_provider = "custom"</code>；<code>[model_providers.custom]</code> 中的 <code>base_url</code>（以 <code>/v1</code> 结尾）和 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code></td></tr>
-            <tr><th>环境变量</th><td><code>CUSTOM_OPENAI_API_KEY</code>：存放 API Key。Windows 上 AI Helper 写入当前用户环境变量（注册表 <code>HKEY_CURRENT_USER\Environment</code>）；macOS 上不写入持久环境变量，需要自行在 shell 配置文件中 <code>export</code></td></tr>
-            <tr><th>AI Helper 修改</th><td>上述字段；<code>custom</code> provider 缺少 <code>name</code> 时补为 <code>Custom</code>；移除 <code>custom</code> provider 中的 <code>experimental_bearer_token</code>、<code>env_key_instructions</code>、<code>auth</code>、<code>requires_openai_auth</code> 以及 <code>http_headers</code> / <code>env_http_headers</code> 中的鉴权类请求头；当前活动 profile 使用 <code>custom</code> 且覆盖了模型时，同步更新该 profile 的 <code>model</code></td></tr>
+            <tr><th>关键字段</th><td>顶层 <code>model</code>、<code>model_provider = "custom"</code>；<code>[model_providers.custom]</code> 中的 <code>base_url</code>（以 <code>/v1</code> 结尾），以及 Windows 上的 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code> 或 macOS 上的 <code>experimental_bearer_token</code></td></tr>
+            <tr><th>API Key 存放</th><td>Windows：环境变量 <code>CUSTOM_OPENAI_API_KEY</code>，AI Helper 写入当前用户环境变量（注册表 <code>HKEY_CURRENT_USER\Environment</code>）并通知系统刷新；macOS：环境变量传不到 ChatGPT Desktop，Key 写入 <code>[model_providers.custom]</code> 的 <code>experimental_bearer_token</code>，不写 <code>env_key</code></td></tr>
+            <tr><th>模型限制</th><td>只接受 GPT 系列模型；AI Helper 拒绝把 Claude 模型写入 ChatGPT 配置</td></tr>
+            <tr><th>AI Helper 修改</th><td>上述字段；<code>custom</code> provider 缺少 <code>name</code> 时补为 <code>Custom</code>、缺少 <code>wire_api</code> 时补为 <code>responses</code>；移除 <code>custom</code> provider 中的 <code>env_key_instructions</code>、<code>auth</code>、<code>requires_openai_auth</code> 以及 <code>http_headers</code> / <code>env_http_headers</code> 中的鉴权类请求头；当前活动 profile 使用 <code>custom</code> 且覆盖了模型时，同步更新该 profile 的 <code>model</code></td></tr>
             <tr><th>AI Helper 保留</th><td>其他 provider、其他 profile、sandbox 与审批设置等全部内容</td></tr>
             <tr><th>备份 / 快照</th><td>写入前备份为 <code>config.toml.bak</code>；快照同时记录 <code>config.toml</code> 和 <code>CUSTOM_OPENAI_API_KEY</code> 的原值</td></tr>
-            <tr><th>CLI 探测位置</th><td>Windows：<code>C:\Users\&lt;用户名&gt;\AppData\Roaming\npm\codex.cmd</code>；macOS：与 Claude Code 相同的目录</td></tr>
+            <tr><th>Windows 安装探测</th><td>Microsoft Store 应用包；<code>C:\Users\&lt;用户名&gt;\AppData\Local\Programs\ChatGPT\ChatGPT.exe</code>；<code>C:\Users\&lt;用户名&gt;\AppData\Local\ChatGPT\ChatGPT.exe</code>；<code>C:\Program Files\ChatGPT\ChatGPT.exe</code></td></tr>
+            <tr><th>macOS 安装探测</th><td><code>/Applications/ChatGPT.app</code>、<code>~/Applications/ChatGPT.app</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -224,17 +224,6 @@
       </div>
       <p>详细说明见 <a href="/guides/deepseek-harness-custom-api.html">DeepSeek Harness 怎么接入 Claude、GPT 和国产模型</a>。</p>
 
-      <h2 id="chatgpt-desktop">ChatGPT Desktop</h2>
-      <div class="table-wrap">
-        <table style="min-width: 640px">
-          <tbody>
-            <tr><th>AI Helper 做什么</th><td>安装探测、启动；不写入 ChatGPT Desktop 的任何配置。AI Helper 中标为「ChatGPT (Codex)」的面板写入的是 Codex 的 <code>~/.codex/config.toml</code>，与 Codex CLI 相同</td></tr>
-            <tr><th>Windows 安装探测</th><td>Microsoft Store 应用包；<code>C:\Users\&lt;用户名&gt;\AppData\Local\Programs\ChatGPT\ChatGPT.exe</code>；<code>C:\Users\&lt;用户名&gt;\AppData\Local\ChatGPT\ChatGPT.exe</code>；<code>C:\Program Files\ChatGPT\ChatGPT.exe</code></td></tr>
-            <tr><th>macOS 安装探测</th><td><code>/Applications/ChatGPT.app</code>、<code>~/Applications/ChatGPT.app</code></td></tr>
-          </tbody>
-        </table>
-      </div>
-
       <h2 id="ai-helper-files">AI Helper 自身的文件（~/.ai-helper）</h2>
       <p>Windows：<code>C:\Users\&lt;用户名&gt;\.ai-helper\</code>；macOS：<code>/Users/&lt;用户名&gt;/.ai-helper/</code>。</p>
       <div class="table-wrap">
@@ -265,7 +254,7 @@
           </thead>
           <tbody>
             <tr><td><code>ANTHROPIC_BASE_URL</code> / <code>ANTHROPIC_AUTH_TOKEN</code> / <code>ANTHROPIC_MODEL</code></td><td>Claude Code</td><td>AI Helper 写在 <code>settings.json</code> 的 <code>env</code> 字段中，不修改系统环境变量</td></tr>
-            <tr><td><code>CUSTOM_OPENAI_API_KEY</code></td><td>Codex CLI</td><td><code>env_key</code> 指向的 Key 变量；Windows 上写入当前用户环境变量</td></tr>
+            <tr><td><code>CUSTOM_OPENAI_API_KEY</code></td><td>ChatGPT Desktop</td><td>仅 Windows：<code>env_key</code> 指向的 Key 变量，写入当前用户环境变量；macOS 上 Key 写在 <code>config.toml</code> 的 <code>experimental_bearer_token</code> 中</td></tr>
             <tr><td><code>WORKBUDDY_CONFIG_DIR</code> / <code>CODEBUDDY_CONFIG_DIR</code></td><td>WorkBuddy</td><td>设置后 AI Helper 改用该目录下的 <code>models.json</code></td></tr>
             <tr><td><code>DSH_HOME</code></td><td>DeepSeek Harness</td><td>覆盖默认配置目录 <code>~/.dsh</code></td></tr>
             <tr><td><code>GATEWAY_BASE_URL</code>、<code>ADK_BASE_URL</code>、<code>ADK_MODEL</code>、<code>EMBEDDING_BASE_URL</code>、<code>EMBEDDING_MODEL</code></td><td>Accio Work</td><td>AI Helper 启动 Accio Work 时注入，指向本地 Bridge（macOS 仅 <code>GATEWAY_BASE_URL</code>）</td></tr>
@@ -291,21 +280,21 @@
       <h3>Windows 上路径里的 ~ 指哪个目录？</h3>
       <p><code>~</code> 指当前用户的主目录，也就是 <code>C:\Users\&lt;用户名&gt;</code>（环境变量 <code>%USERPROFILE%</code>）。例如 <code>~/.claude/settings.json</code> 在 Windows 上就是 <code>C:\Users\&lt;用户名&gt;\.claude\settings.json</code>。这些以点开头的目录可以直接在资源管理器地址栏输入完整路径打开。</p>
       <h3>哪些客户端需要本地 Bridge？端口是多少？</h3>
-      <p>Cursor 和 Accio Work 需要。Cursor 的 Bridge 默认监听 <code>127.0.0.1:8969</code>，Accio Work 的 Bridge 默认监听 <code>127.0.0.1:8787</code>。首选端口被占用时，AI Helper 会依次尝试后面 20 个端口，并把实际端口写回配置。Claude Code、Codex CLI、WorkBuddy 和 DeepSeek Harness 直接连接配置文件中写入的 API 地址，不经过 Bridge。</p>
-      <h3>macOS 上 Codex 提示找不到 CUSTOM_OPENAI_API_KEY？</h3>
-      <p>在 Windows 上，AI Helper 会把 Key 写入当前用户的 <code>CUSTOM_OPENAI_API_KEY</code> 环境变量；在 macOS 上不会写入持久的系统环境变量。请在 shell 配置文件（如 <code>~/.zshrc</code>）中加入 <code>export CUSTOM_OPENAI_API_KEY=你的 Key</code>，然后重新打开终端。</p>
+      <p>Cursor 和 Accio Work 需要。Cursor 的 Bridge 默认监听 <code>127.0.0.1:8969</code>，Accio Work 的 Bridge 默认监听 <code>127.0.0.1:8787</code>。首选端口被占用时，AI Helper 会依次尝试后面 20 个端口，并把实际端口写回配置。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 直接连接配置文件中写入的 API 地址，不经过 Bridge。</p>
+      <h3>ChatGPT Desktop 的 API Key 存在哪里？</h3>
+      <p>在 Windows 上，AI Helper 把 Key 写入当前用户的 <code>CUSTOM_OPENAI_API_KEY</code> 环境变量，<code>config.toml</code> 中的 <code>env_key</code> 指向它。在 macOS 上，环境变量传不到从程序坞打开的 ChatGPT Desktop，所以 AI Helper 把 Key 直接写在 <code>[model_providers.custom]</code> 的 <code>experimental_bearer_token</code> 中，不使用 <code>env_key</code>。修改后需彻底退出 ChatGPT Desktop 再重新打开。</p>
       <h3>如何把所有客户端恢复到 AI Helper 修改前的状态？</h3>
-      <p>在 AI Helper 的设置 → 客户端配置 → 恢复所有客户端原生配置中点击「清除配置」。Claude Code、Codex、WorkBuddy 和 DeepSeek Harness 会按 <code>~/.ai-helper/reset_state.json</code> 中的快照恢复，文件在接管后被改动过的只清理受管字段；Cursor 和 Accio Work 会停止 Bridge、删除 AI Helper 专用配置，Cursor 的客户端补丁也会被还原。</p>
+      <p>在 AI Helper 的设置 → 客户端配置 → 恢复所有客户端原生配置中点击「清除配置」。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 会按 <code>~/.ai-helper/reset_state.json</code> 中的快照恢复，文件在接管后被改动过的只清理受管字段；Cursor 和 Accio Work 会停止 Bridge、删除 AI Helper 专用配置，Cursor 的客户端补丁也会被还原。</p>
 
       <h2>参考：官方文档</h2>
       <ul>
         <li><a href="https://code.claude.com/docs/zh-CN/settings">Claude Code：设置文件和优先级（settings.json 与 env 字段）</a></li>
-        <li><a href="https://developers.openai.com/codex/config-advanced">Codex：高级配置与自定义 model_providers</a></li>
+        <li><a href="https://developers.openai.com/codex/config-advanced">OpenAI：config.toml 高级配置与自定义 model_providers</a></li>
         <li><a href="https://cursor.com/help/models-and-usage/api-keys">Cursor：Bring your own API key</a></li>
       </ul>
 
       <p><a class="cta" href="/#downloads">下载 AI Helper</a></p>
-      <p>相关教程：<a href="/guides/claude-code-custom-api.html">Claude Code 切换 API 地址</a> · <a href="/guides/codex-cli-custom-api.html">Codex CLI 配置自定义 API</a> · <a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a> · <a href="/guides/workbuddy-custom-api.html">WorkBuddy 配置自定义 API</a> · <a href="/guides/accio-work-custom-api.html">Accio Work 接入第三方模型</a> · <a href="/guides/deepseek-harness-custom-api.html">DeepSeek Harness 接入多种模型</a></p>
+      <p>相关教程：<a href="/guides/claude-code-custom-api.html">Claude Code 切换 API 地址</a> · <a href="/guides/codex-cli-custom-api.html">ChatGPT 桌面端配置自定义 API</a> · <a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a> · <a href="/guides/workbuddy-custom-api.html">WorkBuddy 配置自定义 API</a> · <a href="/guides/accio-work-custom-api.html">Accio Work 接入第三方模型</a> · <a href="/guides/deepseek-harness-custom-api.html">DeepSeek Harness 接入多种模型</a></p>
       <p>源码与问题反馈：<a href="https://github.com/TF49/AI-Helper">GitHub 仓库（MIT 开源）</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a></p>
     </article>
   </main>

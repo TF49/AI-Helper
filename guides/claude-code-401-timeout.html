@@ -17,7 +17,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/guides/claude-code-401-timeout.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -30,7 +30,7 @@
         "description": "按 401、403、404、429、5xx 和超时区分 Claude Code 连接自定义 API 失败的原因，检查 ANTHROPIC_BASE_URL 格式、认证变量冲突、系统环境变量、代理与 HTTPS，并用 AI Helper 的连通性测试定位问题。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "about": [{ "@type": "SoftwareApplication", "name": "Claude Code" }, { "@type": "SoftwareApplication", "name": "Bob AI Helper" }]
@@ -87,7 +87,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / Claude Code 401/超时排查</p>
     <article>
       <h1>Claude Code 报 401 / 超时 / 连不上自定义 API 怎么办</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.89</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.90</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>先看状态码：401 是 Key 不对或被另一组环境变量覆盖；403 是账号无权访问该模型或被访问管控；404 多半是 <code>ANTHROPIC_BASE_URL</code> 多写了 <code>/v1</code> 或模型名不对；超时和连接失败是网络或代理问题。Claude Code 的 <code>ANTHROPIC_BASE_URL</code> 应填服务根地址（不带 <code>/v1</code>），Key 只保留 <code>ANTHROPIC_AUTH_TOKEN</code> 或 <code>ANTHROPIC_API_KEY</code> 其中一个。用 AI Helper 的连通性测试可以先排除 Key、地址和模型的问题，剩下的就是本机环境变量与网络。</p>
@@ -190,7 +190,7 @@ env | grep ANTHROPIC</code></pre>
       </ul>
 
       <p><a class="cta" href="/#downloads">下载 AI Helper</a></p>
-      <p>相关教程：<a href="/guides/claude-code-custom-api.html">Claude Code 切换 API 地址</a> · <a href="/guides/codex-config-not-working.html">Codex config.toml 不生效排查</a> · <a href="/guides/cursor-custom-model-not-working.html">Cursor 自定义模型不生效排查</a></p>
+      <p>相关教程：<a href="/guides/claude-code-custom-api.html">Claude Code 切换 API 地址</a> · <a href="/guides/codex-config-not-working.html">ChatGPT 桌面端 config.toml 不生效排查</a> · <a href="/guides/cursor-custom-model-not-working.html">Cursor 自定义模型不生效排查</a></p>
       <p>源码与问题反馈：<a href="https://github.com/TF49/AI-Helper">GitHub 仓库（MIT 开源）</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a></p>
     </article>
   </main>

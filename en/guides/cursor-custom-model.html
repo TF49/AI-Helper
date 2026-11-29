@@ -21,7 +21,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/en/guides/cursor-custom-model.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.90">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -36,7 +36,7 @@
         "description": "Use AI Helper's local bridge so Cursor can talk to glm-5.3 and other models available on BobAPI.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-11-29",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/cursor-custom-model.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -101,7 +101,7 @@
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Third-party models in Cursor</p>
     <article>
       <h1>How to use glm-5.3 and other third-party models in Cursor</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.89</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · By <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.90</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>Short answer:</strong> Changing the OpenAI base URL isn't enough, because Cursor talks over Connect-RPC / HTTP2. AI Helper, an MIT-licensed open-source app, runs a bridge on your machine (<code>127.0.0.1:8969</code> by default) that translates Cursor's requests and forwards them to the BobAPI node with your API key — so Cursor can use glm-5.3 and other models available on BobAPI.</p>
@@ -140,7 +140,7 @@
         </table>
       </div>
 
-      <div class="note">If you sign in to AI Helper with a Bob API account and use one-click setup, Cursor automatically gets an API key from the <code>国产Token计划</code> group — the key group in a Bob API account reserved for Chinese models (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>glm-5.3</code>. If your account has no key in that group yet, AI Helper creates one.</div>
+      <div class="note">If you sign in to AI Helper with a Bob API account and use one-click setup, Cursor automatically gets an API key from the <code>Claude code Max</code> group — the key group in a Bob API account shared by Claude Code and Cursor (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>claude-sonnet-5-5</code>. If your account has no key in that group yet, AI Helper creates one. With manual setup you can still pick <code>glm-5.3</code> or any other model.</div>
 
       <h2>What the bridge supports</h2>
       <ul>
@@ -173,7 +173,7 @@
       </ul>
 
       <p><a class="cta" href="/en/#downloads">Download AI Helper</a></p>
-      <p>Related guides: <a href="/en/guides/claude-code-custom-api.html">Change the API endpoint in Claude Code</a> · <a href="/en/guides/codex-cli-custom-api.html">Custom API provider for Codex CLI</a></p>
+      <p>Related guides: <a href="/en/guides/claude-code-custom-api.html">Change the API endpoint in Claude Code</a> · <a href="/en/guides/codex-cli-custom-api.html">Custom API provider for ChatGPT Desktop</a></p>
       <p>Source code and issues: <a href="https://github.com/TF49/AI-Helper">GitHub (MIT)</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a></p>
     </article>
   </main>
