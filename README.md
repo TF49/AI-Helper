@@ -163,7 +163,6 @@ A group (分组) is the name used to organize API keys inside a Bob API account,
 
 | Version | Date | Highlights |
 | --- | --- | --- |
-| [v1.0.88-macos.3](./docs/releases/v1.0.88-macos.3.md) | 2026-11-29 | This repository's Apple Silicon build: skill plaza, tray balance and client status, next-step buttons when setup fails, real context window for every client |
 | [v1.0.88](./docs/releases/v1.0.88.md) | 2026-11-22 | WorkBuddy default context (`maxInputTokens`) raised from 32K to 256K; one-click setup writes it explicitly |
 | [v1.0.87](./docs/releases/v1.0.87.md) | 2026-11-21 | DeepSeek Harness support: one key split into three routes by protocol, multiple keys side by side, lossless YAML writes |
 | [v1.0.86](./docs/releases/v1.0.86.md) | 2026-11-20 | Telemetry moved to `monitor.bob-api.com`, HTTPS end to end |
