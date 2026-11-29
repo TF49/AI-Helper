@@ -17,7 +17,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/guides/codex-config-not-working.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.88-1">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -92,7 +92,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / Codex config.toml 不生效排查</p>
     <article>
       <h1>Codex CLI 修改 config.toml 不生效怎么排查</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.88</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.89</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>Codex 只在启动时读取 <code>~/.codex/config.toml</code>。改了不生效时依次检查：文件是否就是 Codex 实际读取的那一份（Windows 为 <code>%USERPROFILE%\.codex\config.toml</code>，设置了 <code>CODEX_HOME</code> 时以它为准）；顶层 <code>model_provider</code> 是否指向你在 <code>[model_providers.xxx]</code> 中定义的 provider；<code>base_url</code> 是否以 <code>/v1</code> 结尾；<code>env_key</code> 指定的环境变量在当前终端里是否有值；是否有 profile 覆盖了顶层设置；TOML 语法是否正确。最后关闭并重新打开终端，再运行 <code>codex</code>。</p>

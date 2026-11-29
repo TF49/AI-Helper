@@ -17,7 +17,7 @@
   <meta property="og:url" content="https://helper.bob-api.com/guides/accio-work-custom-api.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.88-1">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.89">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -100,7 +100,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / Accio Work 接入第三方模型</p>
     <article>
       <h1>Accio Work 如何接入第三方模型（本地 Bridge）</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.88</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.89</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>Accio Work 桌面端通过官方网关和专有的 ADK 接口通信，设置里没有填写第三方 API 的地方。AI Helper 在本机运行一个 Bridge（默认 <code>127.0.0.1:8787</code>），启动 Accio Work 时把网关地址指向它，再把模型请求转换成 OpenAI / Anthropic 兼容接口，发到你在面板中选择的 BobAPI 节点。配置保存在 <code>~/.ai-helper/accio_config.json</code>。</p>
