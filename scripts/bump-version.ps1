@@ -64,8 +64,9 @@ foreach ($readmeName in @('README.md', 'README_ZH.md')) {
     # Current version / date markers: <!--ver-->v1.2.3<!--/ver-->, <!--date-->2026-01-01<!--/date-->
     $readmeContent = $readmeContent -replace '<!--ver-->v?\d+\.\d+\.\d+<!--/ver-->', "<!--ver-->v$NewVersion<!--/ver-->"
     $readmeContent = $readmeContent -replace '<!--date-->\d{4}-\d{2}-\d{2}<!--/date-->', "<!--date-->$releaseDate<!--/date-->"
-    # Download links: release asset file names and GitHub release download paths
-    $readmeContent = $readmeContent -replace 'AI-Helper-v\d+\.\d+\.\d+-', "AI-Helper-v$NewVersion-"
+    # Download links: release asset file names and GitHub release download paths.
+    # The signed Apple Silicon build comes from a fork (vX.Y.Z-macos.N, see scripts/macos-signed-build.json); leave it alone.
+    $readmeContent = $readmeContent -replace 'AI-Helper-v\d+\.\d+\.\d+-(?!macos\.)', "AI-Helper-v$NewVersion-"
     $readmeContent = $readmeContent -replace 'releases/download/v\d+\.\d+\.\d+/', "releases/download/v$NewVersion/"
     [System.IO.File]::WriteAllText($readmePath, $readmeContent, $utf8NoBom)
     Write-Host "Synced version $NewVersion into $readmeName"

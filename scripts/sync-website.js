@@ -9,6 +9,7 @@
  * 3. website/version.json 中的版本号、发布日期与各分流下载地址
  * 4. GEO 页面（llms.txt、en/、guides/、404.html）中的版本号、下载链接与「最后更新」日期
  * 5. website/sitemap.xml 中的 lastmod（首页与英文页取发版日期，其余页面取最后一次非发版提交的日期）
+ * 6. macOS Apple Silicon 已签名公证安装包的仓库与 tag（来自 scripts/macos-signed-build.json，与本仓库版本号无关）
  * 
  * 用法：
  *   node scripts/sync-website.js [新版本号，如 1.0.52，不传则自动读取 package.json]
@@ -43,6 +44,54 @@ const today = new Intl.DateTimeFormat('en-CA', {
 const repoName = 'TF49/AI-Helper';
 const mirrorBase = 'https://helper.bob-api.com/downloads';
 const ghfastPrefix = 'https://ghfast.top/';
+const ossBase = 'https://bobdong.oss-cn-beijing.aliyuncs.com/desktop';
+
+/**
+ * macOS Apple Silicon 安装包使用 fork 维护者发布的 Developer ID 签名 + Apple 公证版本，
+ * tag 形如 vX.Y.Z-macos.N，与本仓库版本号相互独立，只由 scripts/macos-signed-build.json 决定。
+ * 发版时不随本仓库 tag 改变；对方发布新版后改这个 JSON 再跑一次本脚本即可。
+ */
+const macBuildConfigPath = path.join(__dirname, 'macos-signed-build.json');
+const macBuildConfig = JSON.parse(fs.readFileSync(macBuildConfigPath, 'utf8'));
+if (!/^[\w.-]+\/[\w.-]+$/.test(macBuildConfig.repo || '') || !/^v\d+\.\d+\.\d+-macos\.\d+$/.test(macBuildConfig.tag || '')) {
+  console.error(`[sync-website] ${path.relative(repoRoot, macBuildConfigPath)} 中的 repo 或 tag 格式不正确（tag 需形如 v1.0.88-macos.7）`);
+  process.exit(1);
+}
+const macBuild = (() => {
+  const { repo, tag: macTag } = macBuildConfig;
+  const fileName = `AI-Helper-${macTag}-macOS-aarch64.dmg`;
+  const githubUrl = `https://github.com/${repo}/releases/download/${macTag}/${fileName}`;
+  return {
+    repo,
+    tag: macTag,
+    fileName,
+    githubUrl,
+    directUrl: `${mirrorBase}/${fileName}`,
+    fastUrl: `${ghfastPrefix}${githubUrl}`,
+    ossUrl: macBuildConfig.ossArm64Url || '',
+    releasePageUrl: `https://github.com/${repo}/releases/tag/${macTag}`,
+  };
+})();
+
+// 本仓库自己的版本号。(?!\d|-macos\.) 跳过 fork 的 vX.Y.Z-macos.N，且 \d+ 不会回溯成更短的版本号
+const OWN_VERSION = String.raw`v\d+\.\d+\.\d+(?!\d|-macos\.)`;
+const ownFileNameRe = new RegExp(`AI-Helper-${OWN_VERSION}`, 'g');
+const ownDownloadPathRe = new RegExp(`releases/download/${OWN_VERSION}`, 'g');
+const ownTagPathRe = new RegExp(`releases/tag/${OWN_VERSION}`, 'g');
+
+/** 把页面中 fork 已签名 macOS 安装包的仓库、tag、文件名与版本标签统一改成配置值 */
+function syncMacSignedBuild(text) {
+  return text
+    .replace(
+      /github\.com\/[\w.-]+\/[\w.-]+\/releases\/(download|tag)\/v\d+\.\d+\.\d+-macos\.\d+/g,
+      `github.com/${macBuild.repo}/releases/$1/${macBuild.tag}`
+    )
+    .replace(/AI-Helper-v\d+\.\d+\.\d+-macos\.\d+/g, `AI-Helper-${macBuild.tag}`)
+    .replace(
+      /(<[a-zA-Z0-9]+\b[^>]*class="[^"]*\bmac-signed-version-tag\b[^"]*"[^>]*>)[^<]*(<\/[a-zA-Z0-9]+>)/g,
+      `$1${macBuild.tag}$2`
+    );
+}
 
 console.log(`[sync-website] 正在全量同步官网版本信息 -> ${targetVersion} (${tag})`);
 
@@ -141,14 +190,14 @@ function syncGeoDates(text, date = today) {
 /** 同步教程页 / 英文页 / 404 页 / 关于页 / llms.txt 中的版本号、下载链接、资源版本后缀与日期 */
 function syncSecondaryPage(text, date) {
   return syncGeoDates(
-    text
+    syncMacSignedBuild(text)
       .replace(
         /(<[a-zA-Z0-9]+\b[^>]*class="[^"]*\bcurrent-version-tag\b[^"]*"[^>]*>)\s*v?[0-9.]+\s*(<\/[a-zA-Z0-9]+>)/g,
         `$1${tag}$2`
       )
-      .replace(/AI-Helper-v\d+\.\d+\.\d+/g, `AI-Helper-${tag}`)
-      .replace(/releases\/download\/v\d+\.\d+\.\d+/g, `releases/download/${tag}`)
-      .replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`)
+      .replace(ownFileNameRe, `AI-Helper-${tag}`)
+      .replace(ownDownloadPathRe, `releases/download/${tag}`)
+      .replace(ownTagPathRe, `releases/tag/${tag}`)
       .replace(/"softwareVersion":\s*"[^"]*"/g, `"softwareVersion": "${targetVersion}"`)
       // 与首页 style.css 相同：同版本内保留 ?v=<版本>-<后缀>（用于强制刷新 7 天缓存），发新版时回到纯版本号
       .replace(/assets\/docs\.css\?v=([^"'\s>]+)/g, (_, v) => `assets/docs.css?v=${sameVersionAsset(v)}`)
@@ -238,12 +287,15 @@ if (fs.existsSync(indexHtmlPath)) {
     `$1立即下载 Windows 安装包 (${tag})$2`
   );
 
-  // 1.5 替换所有通用的安装包和压缩包文件名中的版本号
-  html = html.replace(/AI-Helper-v\d+\.\d+\.\d+/g, `AI-Helper-${tag}`);
+  // 1.5 替换所有通用的安装包和压缩包文件名中的版本号（fork 的 -macos.N 已签名包除外，见 1.6.1）
+  html = html.replace(ownFileNameRe, `AI-Helper-${tag}`);
 
   // 1.6 替换所有 GitHub Release 路径中的版本号
-  html = html.replace(/releases\/download\/v\d+\.\d+\.\d+/g, `releases/download/${tag}`);
-  html = html.replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`);
+  html = html.replace(ownDownloadPathRe, `releases/download/${tag}`);
+  html = html.replace(ownTagPathRe, `releases/tag/${tag}`);
+
+  // 1.6.1 macOS Apple Silicon 已签名公证安装包（来自 scripts/macos-signed-build.json）
+  html = syncMacSignedBuild(html);
 
   // 1.7 校验和文件名
   html = html.replace(
@@ -268,8 +320,14 @@ const scriptJsPath = path.join(repoRoot, 'website', 'assets', 'script.js');
 if (fs.existsSync(scriptJsPath)) {
   let js = fs.readFileSync(scriptJsPath, 'utf8');
   js = js.replace(/const CURRENT_VERSION = "v[^"]*";/, `const CURRENT_VERSION = "${tag}";`);
+  const macBuildLiteral = JSON.stringify({ repo: macBuild.repo, tag: macBuild.tag, ossArm64Url: macBuild.ossUrl });
+  if (!/const MACOS_SIGNED_BUILD = \{[^}]*\};/.test(js)) {
+    console.error('[sync-website] website/assets/script.js 中找不到 MACOS_SIGNED_BUILD 常量');
+    process.exit(1);
+  }
+  js = js.replace(/const MACOS_SIGNED_BUILD = \{[^}]*\};/, `const MACOS_SIGNED_BUILD = ${macBuildLiteral};`);
   fs.writeFileSync(scriptJsPath, js, 'utf8');
-  console.log(`[sync-website] ✓ website/assets/script.js 已同步 (CURRENT_VERSION = "${tag}")`);
+  console.log(`[sync-website] ✓ website/assets/script.js 已同步 (CURRENT_VERSION = "${tag}", macOS 签名版 ${macBuild.tag})`);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -311,23 +369,25 @@ const versionData = {
   releaseDate,
   setupFileName: `AI-Helper-${tag}-Windows-x64-Setup.exe`,
   zipFileName: `AI-Helper-${tag}-Windows-x64-Standalone.zip`,
-  macArm64FileName: `AI-Helper-${tag}-macOS-aarch64.dmg`,
+  macArm64FileName: macBuild.fileName,
+  macArm64Tag: macBuild.tag,
   macX64FileName: `AI-Helper-${tag}-macOS-x64.dmg`,
   setupDownloadUrl: `${mirrorBase}/AI-Helper-${tag}-Windows-x64-Setup.exe`,
-  ossSetupDownloadUrl: `https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/AI-Helper-${tag}-Windows-x64-Setup.exe`,
+  ossSetupDownloadUrl: `${ossBase}/AI-Helper-${tag}-Windows-x64-Setup.exe`,
   zipDownloadUrl: `${mirrorBase}/AI-Helper-${tag}-Windows-x64-Standalone.zip`,
-  macArm64DownloadUrl: `${mirrorBase}/AI-Helper-${tag}-macOS-aarch64.dmg`,
-  ossMacArm64DownloadUrl: `https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/AI-Helper-${tag}-macOS-aarch64.dmg`,
+  macArm64DownloadUrl: macBuild.directUrl,
+  ...(macBuild.ossUrl ? { ossMacArm64DownloadUrl: macBuild.ossUrl } : {}),
   macX64DownloadUrl: `${mirrorBase}/AI-Helper-${tag}-macOS-x64.dmg`,
-  ossMacX64DownloadUrl: `https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/AI-Helper-${tag}-macOS-x64.dmg`,
+  ossMacX64DownloadUrl: `${ossBase}/AI-Helper-${tag}-macOS-x64.dmg`,
   fastSetupDownloadUrl: `${ghfastPrefix}https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-Windows-x64-Setup.exe`,
   fastZipDownloadUrl: `${ghfastPrefix}https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-Windows-x64-Standalone.zip`,
-  fastMacArm64DownloadUrl: `${ghfastPrefix}https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-macOS-aarch64.dmg`,
+  fastMacArm64DownloadUrl: macBuild.fastUrl,
   fastMacX64DownloadUrl: `${ghfastPrefix}https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-macOS-x64.dmg`,
   githubSetupDownloadUrl: `https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-Windows-x64-Setup.exe`,
   githubZipDownloadUrl: `https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-Windows-x64-Standalone.zip`,
-  githubMacArm64DownloadUrl: `https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-macOS-aarch64.dmg`,
+  githubMacArm64DownloadUrl: macBuild.githubUrl,
   githubMacX64DownloadUrl: `https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-macOS-x64.dmg`,
+  macArm64ReleasePageUrl: macBuild.releasePageUrl,
   releasePageUrl: `https://github.com/${repoName}/releases/tag/${tag}`
 };
 
@@ -344,7 +404,7 @@ if (fs.existsSync(downloadConfigPath)) {
     cfg.version = targetVersion;
     if (cfg.channels) {
       if (cfg.channels.oss) {
-        cfg.channels.oss.downloadUrl = `https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/AI-Helper-${tag}-Windows-x64-Setup.exe`;
+        cfg.channels.oss.downloadUrl = `${ossBase}/AI-Helper-${tag}-Windows-x64-Setup.exe`;
       }
       if (cfg.channels.direct) {
         cfg.channels.direct.downloadUrl = `${mirrorBase}/AI-Helper-${tag}-Windows-x64-Setup.exe`;
@@ -355,16 +415,19 @@ if (fs.existsSync(downloadConfigPath)) {
     }
     if (cfg.macosChannels) {
       if (cfg.macosChannels.arm64) {
-        cfg.macosChannels.arm64.fileName = `AI-Helper-${tag}-macOS-aarch64.dmg`;
-        cfg.macosChannels.arm64.direct = `${mirrorBase}/AI-Helper-${tag}-macOS-aarch64.dmg`;
-        cfg.macosChannels.arm64.oss = `https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/AI-Helper-${tag}-macOS-aarch64.dmg`;
-        cfg.macosChannels.arm64.mirror = `${ghfastPrefix}https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-macOS-aarch64.dmg`;
-        cfg.macosChannels.arm64.github = `https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-macOS-aarch64.dmg`;
+        cfg.macosChannels.arm64.name = 'macOS Apple Silicon (M1–M5) · Developer ID 签名 + Apple 公证';
+        cfg.macosChannels.arm64.version = macBuild.tag;
+        cfg.macosChannels.arm64.fileName = macBuild.fileName;
+        cfg.macosChannels.arm64.direct = macBuild.directUrl;
+        cfg.macosChannels.arm64.oss = macBuild.ossUrl;
+        cfg.macosChannels.arm64.mirror = macBuild.fastUrl;
+        cfg.macosChannels.arm64.github = macBuild.githubUrl;
+        cfg.macosChannels.arm64.releasePage = macBuild.releasePageUrl;
       }
       if (cfg.macosChannels.x64) {
         cfg.macosChannels.x64.fileName = `AI-Helper-${tag}-macOS-x64.dmg`;
         cfg.macosChannels.x64.direct = `${mirrorBase}/AI-Helper-${tag}-macOS-x64.dmg`;
-        cfg.macosChannels.x64.oss = `https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/AI-Helper-${tag}-macOS-x64.dmg`;
+        cfg.macosChannels.x64.oss = `${ossBase}/AI-Helper-${tag}-macOS-x64.dmg`;
         cfg.macosChannels.x64.mirror = `${ghfastPrefix}https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-macOS-x64.dmg`;
         cfg.macosChannels.x64.github = `https://github.com/${repoName}/releases/download/${tag}/AI-Helper-${tag}-macOS-x64.dmg`;
       }
@@ -402,6 +465,20 @@ if (fs.existsSync(sitemapPath)) {
   });
   fs.writeFileSync(sitemapPath, sitemap, 'utf8');
   console.log(`[sync-website] ✓ website/sitemap.xml 已同步 (lastmod 按页面内容日期)`);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5.1 README 中的 macOS 签名版下载链接（其余版本号由 bump-version.ps1 维护）
+// ─────────────────────────────────────────────────────────────────────────────
+for (const name of ['README.md', 'README_ZH.md']) {
+  const file = path.join(repoRoot, name);
+  if (!fs.existsSync(file)) continue;
+  const before = fs.readFileSync(file, 'utf8');
+  const after = syncMacSignedBuild(before);
+  if (after !== before) {
+    fs.writeFileSync(file, after, 'utf8');
+    console.log(`[sync-website] ✓ ${name} 中的 macOS 签名版链接已同步 (${macBuild.tag})`);
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

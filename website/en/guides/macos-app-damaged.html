@@ -36,7 +36,7 @@
         "description": "Clear the macOS Gatekeeper quarantine flag so AI Helper opens normally.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-12-01",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/macos-app-damaged.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -98,9 +98,10 @@
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / macOS says the app is damaged</p>
     <article>
       <h1>macOS says AI Helper “is damaged and can't be opened” — how to fix it</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.90</span> · macOS 11 and later · Apple Silicon &amp; Intel · Last updated <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · By <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.90</span> · macOS 11 and later · Apple Silicon &amp; Intel · Last updated <time class="last-updated" datetime="2026-12-01">2026-12-01</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
+        <p><strong>Check your build first:</strong> The Apple Silicon (M-series) DMG on the official download page is signed with an Apple Developer ID and notarized by Apple, so it opens without this warning while the Mac is online. Use the steps below for the Intel build or for an older installer.</p>
         <p><strong>Short answer:</strong> The download isn't actually damaged. AI Helper is MIT-licensed open-source software that is not notarized by Apple, so macOS Gatekeeper flags anything downloaded from the internet as quarantined and refuses to open it. Open Terminal, run the command below to clear the flag, then double-click the app again:</p>
         <pre><code>xattr -cr /Applications/AI\ Helper.app</code></pre>
       </div>

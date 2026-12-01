@@ -88,13 +88,13 @@
 | -------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | 🪟 Windows 10 / 11 x64     | 安装版 `Setup.exe`      | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.90-Windows-x64-Setup.exe)                    | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-Windows-x64-Setup.exe)             |
 | 🪟 Windows 10 / 11 x64     | 便携版 `Standalone.zip` | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.90-Windows-x64-Standalone.zip)               | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-Windows-x64-Standalone.zip)        |
-| 🍎 macOS 11+ Apple Silicon | `aarch64.dmg`           | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.90-macOS-aarch64.dmg)                        | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-macOS-aarch64.dmg)                 |
+| 🍎 macOS 11+ Apple Silicon | `aarch64.dmg`（已签名公证） | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg) | [下载](https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg) |
 | 🍎 macOS 11+ Intel         | `x64.dmg`               | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.90-macOS-x64.dmg)                            | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-macOS-x64.dmg)                     |
 
 国内用户也可以在 [官网下载页](https://helper.bob-api.com/#downloads) 选择阿里云 OSS 等加速镜像。所有版本见 [GitHub Releases](https://github.com/TF49/AI-Helper/releases)。
 
 - Windows 版依赖 Microsoft Edge WebView2 Runtime，Windows 11 通常已预装。
-- macOS 首次打开如提示“已损坏，无法打开”，在终端执行 `xattr -cr /Applications/AI\ Helper.app`，或在访达中右键应用选择“打开”。详见 [macOS 提示“已损坏”怎么办](https://helper.bob-api.com/guides/macos-app-damaged.html)。
+- macOS Apple Silicon 版已使用 Apple Developer ID 签名并通过 Apple 公证，可以直接打开。Intel 版暂未公证，首次打开如提示“已损坏，无法打开”，在终端执行 `xattr -cr /Applications/AI\ Helper.app`，或在访达中右键应用选择“打开”。详见 [macOS 提示“已损坏”怎么办](https://helper.bob-api.com/guides/macos-app-damaged.html)。
 - 请只从官网或 GitHub Releases 下载，不要运行来源不明的二次打包版本。
 
 ## 快速开始
@@ -288,7 +288,7 @@ ChatGPT 桌面端读取 `~/.codex/config.toml` 中的 `[model_providers.custom]`
 
 ### macOS 提示“已损坏，无法打开”怎么办？
 
-这是 Gatekeeper 的隔离标记导致的。在终端执行 `xattr -cr /Applications/AI\ Helper.app`，或在访达中右键应用选择“打开”。
+Apple Silicon 版已签名公证，不会出现这个提示。Intel 版暂未公证，提示“已损坏”是 Gatekeeper 的隔离标记导致的。在终端执行 `xattr -cr /Applications/AI\ Helper.app`，或在访达中右键应用选择“打开”。
 
 </details>
 

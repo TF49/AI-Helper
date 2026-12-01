@@ -34,6 +34,55 @@ cleanup_old_versions() {
         | while read -r removed; do log "已删除旧版本: ${removed}"; done
 }
 
+# 镜像 macOS Apple Silicon 签名公证版到本站 downloads 目录。
+# 这个安装包来自 fork 的 GitHub Release（vX.Y.Z-macos.N），仓库与 tag 写在同目录的
+# macos-signed-build.json 中，与本仓库版本号无关。下载后按对方发布的 SHA256SUMS.txt 校验，
+# 校验不通过不会放进 downloads。任何失败只记日志，不影响 Windows 包的同步。
+sync_signed_macos() {
+    local cfg
+    cfg="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/macos-signed-build.json"
+    if [[ ! -f "${cfg}" ]]; then
+        log "跳过 macOS 签名版：找不到 ${cfg}"
+        return 0
+    fi
+    local repo tag
+    repo=$(sed -n 's/.*"repo"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${cfg}" | head -1)
+    tag=$(sed -n 's/.*"tag"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${cfg}" | head -1)
+    if [[ ! "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-macos\.[0-9]+$ ]]; then
+        log "跳过 macOS 签名版：配置无效 (repo=${repo} tag=${tag})"
+        return 0
+    fi
+
+    local file="AI-Helper-${tag}-macOS-aarch64.dmg"
+    local base="https://github.com/${repo}/releases/download/${tag}"
+    mkdir -p "${DOWNLOAD_DIR}"
+
+    if [[ ! -f "${DOWNLOAD_DIR}/${file}" ]]; then
+        local tmp expected actual
+        tmp=$(mktemp -d)
+        log "Downloading signed macOS build: ${base}/${file}"
+        if curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/${file}" "${base}/${file}" \
+            && curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/SHA256SUMS.txt" "${base}/SHA256SUMS.txt"; then
+            expected=$(awk -v f="${file}" '$2 == f || $2 == "*" f { print $1; exit }' "${tmp}/SHA256SUMS.txt")
+            actual=$(sha256sum "${tmp}/${file}" | awk '{ print $1 }')
+            if [[ -n "${expected}" && "${expected}" == "${actual}" ]]; then
+                mv -f "${tmp}/${file}" "${DOWNLOAD_DIR}/${file}"
+                log "macOS 签名版已镜像: ${DOWNLOAD_DIR}/${file} (sha256 ${actual})"
+            else
+                log "macOS 签名版 SHA-256 校验失败，未发布 (expected=${expected:-<missing>} actual=${actual})"
+            fi
+        else
+            log "macOS 签名版下载失败，下次同步重试"
+        fi
+        rm -rf "${tmp}"
+    fi
+
+    # 只保留当前配置的签名版 DMG
+    find "${DOWNLOAD_DIR}" -maxdepth 1 -type f -name 'AI-Helper-v*-macos.*-macOS-aarch64.dmg' ! -name "${file}" -print -delete \
+        | while read -r removed; do log "已删除旧的 macOS 签名版: ${removed}"; done
+    return 0
+}
+
 # 生成 downloads/version.json 供前端网站读取
 write_site_version() {
     local ver="${1:-${VERSION}}"
@@ -138,6 +187,7 @@ if [[ -f "${LATEST_JSON}" ]]; then
         log "Already up to date (v${VERSION}). Nothing to do."
         write_site_version "${VERSION}"
         cleanup_old_versions
+        sync_signed_macos
         exit 0
     fi
 fi
@@ -189,6 +239,7 @@ done
 
 write_site_version "${VERSION}"
 cleanup_old_versions
+sync_signed_macos
 
 log "Sync complete: ${DOWNLOAD_DIR}/"
 log "  ${SETUP_FILE}"
