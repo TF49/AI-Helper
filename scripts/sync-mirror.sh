@@ -28,6 +28,29 @@ GITHUB_API="https://api.github.com/repos/${GITHUB_REPO}/releases/latest"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
+# 运行前先拉取仓库最新代码。如果本脚本自身被更新，立刻 exec 新版本重新执行：
+# bash 边读边执行脚本文件，旧进程继续运行会按旧的字节偏移读取新文件，
+# 而且新增的同步步骤要等到下一轮定时任务才会生效。
+# 这个函数在一条命令里调用，exec 前 bash 不会再读取脚本后续内容。
+self_update() {
+    [[ "${SYNC_MIRROR_REEXEC:-}" == "1" ]] && return 0
+    local script repo_dir before after
+    script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+    repo_dir="$(cd "$(dirname "${script}")/.." && pwd)"
+    git -C "${repo_dir}" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+    before=$(sha256sum "${script}" | awk '{ print $1 }')
+    if ! git -C "${repo_dir}" pull origin main --quiet; then
+        log "git pull 失败，继续使用当前代码"
+        return 0
+    fi
+    after=$(sha256sum "${script}" | awk '{ print $1 }')
+    if [[ "${before}" != "${after}" ]]; then
+        log "sync-mirror.sh 已更新，用新版本重新执行"
+        SYNC_MIRROR_REEXEC=1 exec bash "${script}" "$@"
+    fi
+}
+self_update "$@"
+
 # 清理旧版本安装包：只保留当前 TAG 的 Setup.exe 和 Standalone.zip
 cleanup_old_versions() {
     find "${DOWNLOAD_DIR}" -maxdepth 1 -type f -name 'AI-Helper-v*-Windows-x64-*' ! -name "AI-Helper-${TAG}-*" -print -delete \
@@ -147,12 +170,9 @@ CFGEOF
         fi
     fi
 
-    # 自动拉取并更新 website 前端静态页面
+    # 更新 website 前端静态页面（代码已在脚本开头由 self_update 拉取）
     local repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     if [[ -d "${repo_dir}/website" && -d "${site_dir}" && "${repo_dir}/website" != "${site_dir}" ]]; then
-        if git -C "${repo_dir}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-            git -C "${repo_dir}" pull origin main --quiet 2>/dev/null || true
-        fi
         rsync -av --exclude 'downloads' "${repo_dir}/website/" "${site_dir}/" 2>/dev/null || cp -rn "${repo_dir}/website/"* "${site_dir}/" 2>/dev/null || true
     fi
 }
@@ -185,9 +205,10 @@ if [[ -f "${LATEST_JSON}" ]]; then
     SYNCED_VER=$(grep '"version"' "${LATEST_JSON}" | head -1 | sed 's/.*"version": *"\([^"]*\)".*/\1/' | tr -d 'v')
     if [[ "${SYNCED_VER}" == "${VERSION}" ]]; then
         log "Already up to date (v${VERSION}). Nothing to do."
+        # 先镜像签名版 DMG，再发布引用它的网页，避免页面先上线、链接 404
+        sync_signed_macos
         write_site_version "${VERSION}"
         cleanup_old_versions
-        sync_signed_macos
         exit 0
     fi
 fi
@@ -237,9 +258,9 @@ for f in "${TMP_DIR}"/*; do
     fi
 done
 
+sync_signed_macos
 write_site_version "${VERSION}"
 cleanup_old_versions
-sync_signed_macos
 
 log "Sync complete: ${DOWNLOAD_DIR}/"
 log "  ${SETUP_FILE}"
