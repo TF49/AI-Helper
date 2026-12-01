@@ -4,7 +4,7 @@
 >
 > Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上一键配置 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。
 
-- Current version: v1.0.90 (last updated: 2026-11-29)
+- Current version: v1.0.90 (last updated: 2026-12-01)
 - Platforms: Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon (aarch64) and Intel (x64)
 - License: MIT. The client is free; model usage is billed by Bob API.
 - Source code: https://github.com/TF49/AI-Helper
@@ -32,7 +32,7 @@
 - Existing settings: only endpoint, key and model fields are changed; other fields in Claude Code, ChatGPT Desktop and WorkBuddy configs are preserved. For DeepSeek Harness only `aihelper-*` routes and `AIHELPER_*` key refs are managed; user routes, `records`, comments, `!!js` tags and the official DeepSeek account / API-key routes are kept byte for byte, and only the `desktop` profile is touched. A snapshot is taken before the first change and can be restored from Settings.
 - Credentials: written locally only; session credentials are protected with DPAPI on Windows and Keychain on macOS. Keys are sent only to the selected BobAPI node.
 - Why Cursor needs a bridge: Cursor uses Connect-RPC / HTTP2 and internal message formats, so changing an OpenAI base URL alone cannot connect every third-party model.
-- macOS "app is damaged" warning: run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose Open.
+- macOS: the Apple Silicon DMG is signed with an Apple Developer ID and notarized by Apple, so it opens without a warning. The Intel build is not notarized yet; if macOS says it "is damaged", run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose Open.
 - Updates: signed update manifests, SHA-256 checks and rollback protection; sources are the official site, a China mirror and GitHub Releases.
 
 ## Download
@@ -41,7 +41,7 @@
 - [GitHub Releases (latest)](https://github.com/TF49/AI-Helper/releases/latest)
 - [Windows x64 installer](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-Windows-x64-Setup.exe)
 - [Windows x64 portable ZIP](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-Windows-x64-Standalone.zip)
-- [macOS Apple Silicon DMG](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-macOS-aarch64.dmg)
+- [macOS Apple Silicon DMG, signed and notarized](https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg)
 - [macOS Intel DMG](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-macOS-x64.dmg)
 
 ## Guides (English)

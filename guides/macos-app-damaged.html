@@ -32,7 +32,7 @@
         "description": "清除 macOS Gatekeeper 隔离标记，使 AI Helper 可以正常打开。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-12-01",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "step": [
@@ -93,9 +93,10 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / macOS 提示已损坏</p>
     <article>
       <h1>macOS 打开 AI Helper 提示“已损坏，无法打开”怎么办</h1>
-      <p class="doc-meta">适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 <time class="last-updated" datetime="2026-12-01">2026-12-01</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
+        <p><strong>先确认版本：</strong>官网下载页提供的 Apple Silicon（M 系列芯片）版 DMG 已使用 Apple Developer ID 签名并通过 Apple 公证，联网状态下可以直接打开，不会出现这个提示。如果你用的是 Intel 版或更早下载的旧安装包，再按下面的方法处理。</p>
         <p><strong>简短回答：</strong>安装包本身没有损坏。AI Helper 是 MIT 开源软件，没有经过 Apple 公证，macOS Gatekeeper 会给从网上下载的文件加上隔离标记并阻止打开。打开「终端」执行下面这条命令清除标记，再双击打开即可：</p>
         <pre><code>xattr -cr /Applications/AI\ Helper.app</code></pre>
       </div>

@@ -4,7 +4,7 @@
 >
 > Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上一键配置 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。
 
-- Current version: v1.0.90 (last updated: 2026-11-29)
+- Current version: v1.0.90 (last updated: 2026-12-01)
 - Platforms: Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon (aarch64) and Intel (x64)
 - License: MIT. The client is free; model usage is billed by Bob API.
 - Source code: https://github.com/TF49/AI-Helper
@@ -32,7 +32,7 @@
 - Existing settings: only endpoint, key and model fields are changed; other fields in Claude Code, ChatGPT Desktop and WorkBuddy configs are preserved. For DeepSeek Harness only `aihelper-*` routes and `AIHELPER_*` key refs are managed; user routes, `records`, comments, `!!js` tags and the official DeepSeek account / API-key routes are kept byte for byte, and only the `desktop` profile is touched. A snapshot is taken before the first change and can be restored from Settings.
 - Credentials: written locally only; session credentials are protected with DPAPI on Windows and Keychain on macOS. Keys are sent only to the selected BobAPI node.
 - Why Cursor needs a bridge: Cursor uses Connect-RPC / HTTP2 and internal message formats, so changing an OpenAI base URL alone cannot connect every third-party model.
-- macOS "app is damaged" warning: run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose Open.
+- macOS: the Apple Silicon DMG is signed with an Apple Developer ID and notarized by Apple, so it opens without a warning. The Intel build is not notarized yet; if macOS says it "is damaged", run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose Open.
 - Updates: signed update manifests, SHA-256 checks and rollback protection; sources are the official site, a China mirror and GitHub Releases.
 
 ## Download
@@ -41,7 +41,7 @@
 - [GitHub Releases (latest)](https://github.com/TF49/AI-Helper/releases/latest)
 - [Windows x64 installer](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-Windows-x64-Setup.exe)
 - [Windows x64 portable ZIP](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-Windows-x64-Standalone.zip)
-- [macOS Apple Silicon DMG](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-macOS-aarch64.dmg)
+- [macOS Apple Silicon DMG, signed and notarized](https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg)
 - [macOS Intel DMG](https://github.com/TF49/AI-Helper/releases/download/v1.0.90/AI-Helper-v1.0.90-macOS-x64.dmg)
 
 ## Guides (English)
@@ -120,7 +120,7 @@ Yes. AI Helper is open source under the MIT license, with its source code on Git
 
 ### Which macOS build should I download, and what if macOS says the app is damaged?
 
-Download the aarch64 DMG for Apple Silicon Macs (M1 to M5 series, including Pro, Max and Ultra) and the x64 DMG for Intel Macs; macOS 11 or later is required. If macOS says the app is damaged or that the developer cannot be verified, that is Gatekeeper quarantining an app that is not notarized by Apple. Run xattr -cr /Applications/AI\ Helper.app in Terminal, or Control-click the app in Finder and choose Open.
+Download the aarch64 DMG for Apple Silicon Macs (M1 to M5 series, including Pro, Max and Ultra) and the x64 DMG for Intel Macs; macOS 11 or later is required. The Apple Silicon DMG is signed with an Apple Developer ID and notarized by Apple, so it opens without a warning while the Mac is online. The Intel build is not notarized yet: if macOS says the app is damaged or that the developer cannot be verified, that is Gatekeeper quarantining an app that is not notarized by Apple. Run xattr -cr /Applications/AI\ Helper.app in Terminal, or Control-click the app in Finder and choose Open.
 
 ## 首页常见问题（中文）
 
@@ -170,7 +170,7 @@ Apple Silicon 芯片（M1 至 M5 系列，含 Pro / Max / Ultra）的 Mac 请下
 
 ### macOS 首次打开提示“已损坏”或“无法验证开发者”怎么办？
 
-这是 macOS Gatekeeper 对未经 Apple 公证的应用的默认隔离。在「终端」执行 xattr -cr /Applications/AI\ Helper.app 清除隔离标记即可；也可以在「访达」中右键点击 AI Helper，选择「打开」并确认。详细步骤见 macOS 提示“已损坏”的解决方法。
+Apple Silicon 版 DMG 已使用 Apple Developer ID 签名并通过 Apple 公证，联网状态下首次打开不会出现这个提示。Intel 版暂未公证，如果提示“已损坏”或“无法验证开发者”，这是 macOS Gatekeeper 对未经 Apple 公证的应用的默认隔离。在「终端」执行 xattr -cr /Applications/AI\ Helper.app 清除隔离标记即可；也可以在「访达」中右键点击 AI Helper，选择「打开」并确认。详细步骤见 macOS 提示“已损坏”的解决方法。
 
 ### AI Helper 能识别 Homebrew 和 NVM 安装的 CLI 吗？
 
@@ -519,7 +519,9 @@ Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [Gi
 
 Source: https://helper.bob-api.com/en/guides/macos-app-damaged.html
 
-For AI Helper v1.0.90 · macOS 11 and later · Apple Silicon & Intel · Last updated 2026-11-24 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.90 · macOS 11 and later · Apple Silicon & Intel · Last updated 2026-12-01 · By [TF49](https://helper.bob-api.com/about.html)
+
+**Check your build first:** The Apple Silicon (M-series) DMG on the official download page is signed with an Apple Developer ID and notarized by Apple, so it opens without this warning while the Mac is online. Use the steps below for the Intel build or for an older installer.
 
 **Short answer:** The download isn't actually damaged. AI Helper is MIT-licensed open-source software that is not notarized by Apple, so macOS Gatekeeper flags anything downloaded from the internet as quarantined and refuses to open it. Open Terminal, run the command below to clear the flag, then double-click the app again:
 
@@ -1606,7 +1608,9 @@ DeepSeek Harness 在启动时读取配置，保存后需要重启客户端才能
 
 Source: https://helper.bob-api.com/guides/macos-app-damaged.html
 
-适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 2026-12-01 · 作者 [TF49](https://helper.bob-api.com/about.html)
+
+**先确认版本：**官网下载页提供的 Apple Silicon（M 系列芯片）版 DMG 已使用 Apple Developer ID 签名并通过 Apple 公证，联网状态下可以直接打开，不会出现这个提示。如果你用的是 Intel 版或更早下载的旧安装包，再按下面的方法处理。
 
 **简短回答：**安装包本身没有损坏。AI Helper 是 MIT 开源软件，没有经过 Apple 公证，macOS Gatekeeper 会给从网上下载的文件加上隔离标记并阻止打开。打开「终端」执行下面这条命令清除标记，再双击打开即可：
 
