@@ -486,8 +486,8 @@ export function SettingsView({
         {activeTab === "about" && (
           <div className="space-y-6 animate-in fade-in-50 duration-200">
             <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-[#121626]/70 backdrop-blur-md p-6 flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-500/20 to-purple-500/20 border border-blue-500/30 flex items-center justify-center mb-3 shadow-sm">
-                <BrandLogo size={36} />
+              <div className="mb-3 flex items-center justify-center">
+                <BrandLogo size={60} className="drop-shadow-[0_8px_20px_rgba(20,41,94,0.28)]" />
               </div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 AI Helper

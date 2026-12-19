@@ -54,6 +54,7 @@ import {
   resolveWorkbuddyQuickModels,
   workbuddyQuickPayload,
 } from "../../lib/workbuddyQuick";
+import { getGroupClientRestriction } from "../../lib/groupRestrictions";
 import type {
   AgentTool,
   TokenItem,
@@ -677,6 +678,23 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         return;
       }
 
+      // 前置检查：仅限 Claude Code 的分组（如 Claude code Max【DR】）禁止用于其他客户端
+      const restriction = getGroupClientRestriction(resolved.token?.group, {
+        toolId: target,
+        toolName: agent.name,
+      });
+      if (restriction && !restriction.isTargetCompatible) {
+        setCardPhase((prev) => ({
+          ...prev,
+          [agent.id]: { kind: "failed", text: restriction.message },
+        }));
+        toast.warning(restriction.shortTitle, {
+          description: restriction.message,
+          duration: 6000,
+        });
+        return;
+      }
+
 
       // 映射到 TerminalTestModal 对应的 target type
       const modalType = target;
@@ -1246,6 +1264,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           type={activeTerminalTarget.type}
           url={activeTerminalTarget.url}
           apiKey={activeTerminalTarget.apiKey}
+          apiKeyGroup={activeTerminalTarget.token?.group}
           model={activeTerminalTarget.model}
           cursorPayload={activeTerminalTarget.cursorPayload}
           accioPayload={activeTerminalTarget.accioPayload}

@@ -1,7 +1,8 @@
-import { Check, Pencil, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Check, Pencil, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../lib/utils";
 import { SpotlightCard } from "./react-bits/SpotlightCard";
+import { getGroupClientRestriction } from "../lib/groupRestrictions";
 
 export type ConfirmAccent = string;
 
@@ -23,6 +24,9 @@ interface ConfigConfirmStepProps {
   accentColor?: string;
   spotlightColor?: string;
   totalSteps: number;
+  /** 可选：用于在前置确认页对仅限 Claude Code 的分组进行最终提醒 */
+  targetToolId?: string;
+  targetToolName?: string;
 }
 
 const MONO_ACCENT = {
@@ -43,8 +47,20 @@ export function ConfigConfirmStep({
   onEditStep,
   spotlightColor,
   totalSteps,
+  targetToolId,
+  targetToolName,
 }: ConfigConfirmStepProps) {
   const c = MONO_ACCENT;
+  const groupRestriction = items
+    .map((item) =>
+      item.badge
+        ? getGroupClientRestriction(item.badge, {
+            toolId: targetToolId,
+            toolName: targetToolName,
+          })
+        : null,
+    )
+    .find(Boolean) ?? null;
 
   return (
     <SpotlightCard
@@ -126,6 +142,29 @@ export function ConfigConfirmStep({
           </div>
         ))}
       </div>
+
+      {groupRestriction && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2.5 p-3 rounded-xl border border-amber-300/80 dark:border-amber-500/35 bg-amber-50/90 dark:bg-amber-500/10 text-xs text-amber-950 dark:text-amber-100"
+        >
+          <AlertTriangle
+            size={15}
+            className="flex-shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+          />
+          <div className="space-y-1 leading-relaxed">
+            <div className="font-semibold">
+              前置检查：{groupRestriction.shortTitle}
+            </div>
+            <p className="text-[11px] text-amber-800 dark:text-amber-200/90">
+              {groupRestriction.message}
+            </p>
+            <p className="text-[11px] text-amber-700/90 dark:text-amber-300/80">
+              {groupRestriction.suggestion}
+            </p>
+          </div>
+        </div>
+      )}
 
       <label
         className={cn(

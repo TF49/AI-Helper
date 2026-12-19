@@ -51,6 +51,7 @@ import {
   syncWorkbuddyQuickModels,
   workbuddyQuickPayload,
 } from "../../lib/workbuddyQuick";
+import { getGroupClientRestriction } from "../../lib/groupRestrictions";
 import {
   buildDshQuickPayload,
   runDshConnectivityTests,
@@ -313,6 +314,20 @@ export function BatchTerminalModal({
         continue;
       }
 
+      const restriction = getGroupClientRestriction(resolved.token?.group, {
+        toolId: target,
+        toolName: targetName,
+      });
+      if (restriction && !restriction.isTargetCompatible) {
+        addLog(`⚠ 前置检查未通过：${restriction.message}`, "error");
+        addLog(`💡 ${restriction.suggestion}`, "dim");
+        failCount++;
+        continue;
+      }
+      if (restriction?.isTargetCompatible) {
+        addLog(`⚠ 提示：${restriction.message}`, "warn");
+      }
+
       addLog(`✓ 密钥已就绪: ${maskApiKey(resolved.key)}`, "dim");
 
       let dshPayload: DshSavePayload | undefined;
@@ -511,6 +526,9 @@ export function BatchTerminalModal({
           failCount++;
         }
       } else {
+        if (restriction) {
+          addLog(`⚠ 失败原因可能为上游客户端限制：${restriction.message}`, "warn");
+        }
         addLog(`✗ ${targetName} 的模型暂时连不上，原来的设置没有变`, "error");
         failCount++;
       }

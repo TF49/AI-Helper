@@ -51,6 +51,7 @@ import type {
 import { ButtonToLoaderToSuccess } from "./ui/ButtonToLoaderToSuccess";
 import { runDshConnectivityTests } from "../lib/dshQuickPayload";
 import { CLAUDE_MODEL_IN_CODEX_MESSAGE, isClaudeModel } from "../lib/utils";
+import { getGroupClientRestriction } from "../lib/groupRestrictions";
 
 
 export interface TerminalTestModalProps {
@@ -60,6 +61,10 @@ export interface TerminalTestModalProps {
   url: string;
   apiKey: string;
   model: string;
+  /** 可选：当前 API Key 所属分组，用于在直连测试失败时提示客户端限制原因 */
+  apiKeyGroup?: string | null;
+  /** 可选：官网 usable_group 描述表，用于动态识别禁止外接的新增分组 */
+  usableGroup?: Record<string, string> | null;
   workbuddyPayload?: WorkbuddySavePayload;
   /**
    * 一键配置：传入时，检查通过后把默认模型和这些模型一次写入 WorkBuddy
@@ -96,6 +101,8 @@ export function TerminalTestModal({
   url,
   apiKey,
   model,
+  apiKeyGroup,
+  usableGroup,
   workbuddyPayload,
   workbuddyExtraModels,
   onWorkbuddySynced,
@@ -132,6 +139,7 @@ export function TerminalTestModal({
   const [cursorRunning, setCursorRunning] = useState(false);
   const [dshRunning, setDshRunning] = useState(false);
   const [restartingTarget, setRestartingTarget] = useState<string | null>(null);
+  const [savingWithoutTest, setSavingWithoutTest] = useState(false);
   const [showRestartCard, setShowRestartCard] = useState(false);
 
   const terminalRef = useRef<HTMLDivElement | null>(null);
@@ -589,13 +597,44 @@ export function TerminalTestModal({
       } else {
         if (!openRef.current) return;
         setStatus("error");
+        const restriction = getGroupClientRestriction(apiKeyGroup, {
+          toolId: type,
+          toolName: platformName,
+          usableGroup,
+        });
+        if (restriction) {
+          addLog(
+            `⚠ 检测到当前 Key 所属分组「${restriction.groupName}」仅限 Claude Code 客户端 / CLI 使用（禁止外接）。`,
+            "warn",
+          );
+          if (type === "claude" && restriction.isTargetCompatible) {
+            addLog(
+              `💡 直接 URL 连通性测试会被上游拦截。如需直接用于 Claude Code 终端，可点击下方「跳过直连测试，直接写入配置」。`,
+              "dim",
+            );
+          } else {
+            addLog(
+              `💡 直接 URL 连通性测试可能会被上游拦截；${restriction.suggestion}`,
+              "dim",
+            );
+          }
+        }
         addLog(
           `✗ 连通性测试未通过，本地配置未修改。请根据提示调整配置后重试。`,
           "error",
         );
-        if (!quietRef.current) toast.error(`连通性测试失败，未保存配置`);
+        if (!quietRef.current) {
+          toast.error(
+            restriction
+              ? `连通性测试失败：「${restriction.groupName}」仅限 Claude Code 客户端使用`
+              : `连通性测试失败，未保存配置`,
+          );
+        }
         const failure = classifyTestFailure(testResult ?? {});
-        onFailureRef.current?.(failure.text, failure.fix);
+        onFailureRef.current?.(
+          restriction ? restriction.message : failure.text,
+          restriction ? undefined : failure.fix,
+        );
       }
     } catch (err) {
       if (!openRef.current) return;
@@ -605,6 +644,54 @@ export function TerminalTestModal({
       addLog(`✗ 未确认本地配置已保存，请重新读取配置后再试。`, "error");
       if (!quietRef.current) toast.error(`测试异常: ${msg}`);
       onFailureRef.current?.(msg);
+    }
+  };
+
+  const clientRestriction = getGroupClientRestriction(apiKeyGroup, {
+    toolId: type,
+    toolName: type === "claude" ? "Claude Code" : undefined,
+    usableGroup,
+  });
+  const canSkipTestWriteForClaude =
+    status === "error" &&
+    type === "claude" &&
+    Boolean(clientRestriction?.isTargetCompatible);
+
+  const handleSaveClaudeWithoutTest = async () => {
+    if (savingWithoutTest || !openRef.current || !isSessionCurrent()) return;
+    setSavingWithoutTest(true);
+    try {
+      addLog(`⚠ 已跳过直连 URL 连通性测试，正在直接写入 ~/.claude/settings.json...`, "warn");
+      await setClaudeConfig(url, apiKey.trim(), model.trim());
+      if (!openRef.current || !isSessionCurrent()) return;
+      addLog(`✓ 配置文件 ~/.claude/settings.json 已写入 (旧配置已备份至 .bak)`, "success");
+      addLog(`💡 请直接在 Claude Code CLI 中使用该分组验证请求`, "dim");
+      const cRun = await checkAppProcessStatus("claude").catch(() => false);
+      if (!openRef.current) return;
+      setClaudeRunning(cRun);
+      if (!cRun) setCountdown(8);
+      setStatus("success");
+      setShowRestartCard(true);
+      if (!quietRef.current) {
+        toast.warning("已跳过直连测试并写入 Claude Code 配置", {
+          description: `「${clientRestriction?.groupName || apiKeyGroup}」仅限 Claude Code 客户端使用，请在终端中直接启动验证。`,
+          duration: 6000,
+        });
+      }
+      successTaskRef.current = Promise.resolve()
+        .then(async () => {
+          if (isSessionCurrent()) await onSuccess?.();
+        })
+        .catch((e) => {
+          console.warn("配置成功后的同步任务异常:", e);
+        });
+    } catch (err) {
+      if (!openRef.current) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      addLog(`❌ 直接写入配置失败: ${msg}`, "error");
+      if (!quietRef.current) toast.error(`写入配置失败: ${msg}`);
+    } finally {
+      if (openRef.current) setSavingWithoutTest(false);
     }
   };
 
@@ -992,11 +1079,29 @@ export function TerminalTestModal({
           </div>
 
           <div className="flex items-center gap-3">
+            {canSkipTestWriteForClaude && (
+              <button
+                type="button"
+                disabled={savingWithoutTest}
+                onClick={() => void handleSaveClaudeWithoutTest()}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                title="该分组仅限 Claude Code 客户端访问，跳过直连 URL 测试直接写入 ~/.claude/settings.json"
+              >
+                {savingWithoutTest ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Check size={13} />
+                )}
+                <span>跳过直连测试，直接写入配置</span>
+              </button>
+            )}
+
             {status === "error" && (
               <button
                 type="button"
+                disabled={savingWithoutTest}
                 onClick={runTestAndSave}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white transition-colors cursor-pointer shadow-xs"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white transition-colors cursor-pointer shadow-xs disabled:opacity-50"
               >
                 <RefreshCw size={13} />
                 <span>重新测试</span>

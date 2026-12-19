@@ -452,6 +452,7 @@ export function ChatGPTPanel() {
                     toolName="ChatGPT"
                     toolId="chatgpt"
                     onBoundTokenChange={onBoundTokenChange}
+                    resolvedGroup={apiKeyGroup}
                   />
                 </SpotlightCard>
               )}
@@ -494,6 +495,8 @@ export function ChatGPTPanel() {
                 <ConfigConfirmStep
                   spotlightColor="rgba(255, 255, 255, 0.08)"
                   totalSteps={TOTAL_STEPS}
+                  targetToolId="chatgpt"
+                  targetToolName="ChatGPT"
                   confirmed={configConfirmed}
                   onConfirmedChange={setConfigConfirmed}
                   onEditStep={goToStep}
@@ -625,6 +628,7 @@ export function ChatGPTPanel() {
         type="chatgpt"
         url={url}
         apiKey={apiKey}
+        apiKeyGroup={apiKeyGroup}
         model={model}
         onSuccess={() => {
           setConfigExists(true);

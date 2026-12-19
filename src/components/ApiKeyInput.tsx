@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ShieldCheck,
   Sparkles,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "./ui/input";
@@ -20,6 +21,7 @@ import { getUserTokens, getTokenKey, getCredentialStatus, confirmCredentialDesti
 import type { CredentialStatus } from "../lib/api";
 import type { TokenItem } from "../types";
 import { isKeyMatch, type BoundTokenInfo } from "../lib/useBoundTokenGroup";
+import { getGroupClientRestriction } from "../lib/groupRestrictions";
 import { scheduleClipboardClear } from "../lib/secureClipboard";
 
 export interface ApiKeyInputProps {
@@ -44,6 +46,10 @@ export interface ApiKeyInputProps {
   className?: string;
   /** 绑定 Token（含分组）变更时回传，供确认页等展示 */
   onBoundTokenChange?: (info: BoundTokenInfo | null) => void;
+  /** 父组件通过 useBoundTokenGroup（含指纹匹配）解析出的最新分组名；传入时优先用于前置检查 */
+  resolvedGroup?: string | null;
+  /** 可选：官网 usable_group 描述表，用于动态识别禁止外接的新增分组 */
+  usableGroup?: Record<string, string> | null;
 }
 
 export function ApiKeyInput({
@@ -67,6 +73,8 @@ export function ApiKeyInput({
   compact = false,
   className,
   onBoundTokenChange,
+  resolvedGroup,
+  usableGroup,
 }: ApiKeyInputProps) {
   const [show, setShow] = useState(false);
   const [localTokenModalOpen, setLocalTokenModalOpen] = useState(false);
@@ -176,6 +184,13 @@ export function ApiKeyInput({
     } catch {
       return null;
     }
+  });
+  const effectiveGroupForCheck =
+    resolvedGroup !== undefined ? resolvedGroup : boundToken?.group;
+  const groupRestriction = getGroupClientRestriction(effectiveGroupForCheck, {
+    toolId: effectiveToolId,
+    toolName,
+    usableGroup,
   });
 
   // 当外部 value 被手动清空时，同步解除绑定
@@ -608,6 +623,35 @@ export function ApiKeyInput({
             </button>
           </div>
         </div>
+
+        {value.trim() && groupRestriction && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300/80 dark:border-amber-500/35 bg-amber-50/90 dark:bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-100 space-y-1.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-200">
+                <AlertTriangle size={14} className="flex-shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>前置检查：{groupRestriction.shortTitle}</span>
+              </div>
+              {authState.is_logged_in && (
+                <button
+                  type="button"
+                  onClick={() => setLocalTokenModalOpen(true)}
+                  className="text-[11px] font-semibold text-amber-800 dark:text-amber-200 underline hover:text-amber-950 dark:hover:text-white flex-shrink-0 cursor-pointer"
+                >
+                  切换 Key / 改分组
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200/90">
+              {groupRestriction.message}
+            </p>
+            <p className="text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-300/80">
+              {groupRestriction.suggestion}
+            </p>
+          </div>
+        )}
 
         {value.trim() && destinationUrl.trim() && (
           <div className="rounded-xl border border-slate-200 dark:border-white/10 p-3 text-xs space-y-2" aria-live="polite">

@@ -489,6 +489,7 @@ export function CursorPanel() {
                 toolName="Cursor IDE"
                 toolId="cursor"
                 onBoundTokenChange={onBoundTokenChange}
+                resolvedGroup={apiKeyGroup}
               />
             </SpotlightCard>
           </div>
@@ -723,6 +724,8 @@ export function CursorPanel() {
             <ConfigConfirmStep
               spotlightColor="rgba(255, 255, 255, 0.08)"
               totalSteps={TOTAL_STEPS}
+              targetToolId="cursor"
+              targetToolName="Cursor IDE"
               confirmed={configConfirmed}
               onConfirmedChange={setConfigConfirmed}
               onEditStep={goToStep}
@@ -1204,6 +1207,7 @@ export function CursorPanel() {
         type="cursor"
         url={url}
         apiKey={apiKey}
+        apiKeyGroup={apiKeyGroup}
         model={model}
         cursorPayload={currentPayload}
         onSuccess={handleTestModalSuccess}

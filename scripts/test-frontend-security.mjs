@@ -22,14 +22,14 @@ const deferred = () => {
 
 const fields = {
   TokenSelectModal: ["tokens", "loading", "errorMsg", "revealedKeys", "copiedId", "fetchingKeyId", "syncingKeyId",
-    "editingGroupToken", "availableGroups", "pricingInfo", "pricingLoading", "isUpdatingGroup",
+    "editingGroupToken", "availableGroups", "pricingInfo", "pricingLoading", "isUpdatingGroup", "pendingRestrictionConfirm",
     "setSelectedNewGroup", "setRateConfirmed", "loadTokens", "handleSmoothClose", "handleCloseEditGroup",
     "handleSelectToken", "handleApplyToAll", "handleCopyKey", "handleToggleReveal", "handleOpenEditGroup", "handleSaveTokenGroup"],
   ChannelGroupMonitor: ["groups", "loading", "pricingInfo", "pricingLoading", "switchModalState", "boundTokenInfo",
     "setSwitchModalState", "loadData", "handleInitiateSwitchGroup", "handleConfirmSwitchGroup", "handleCloseSwitchModal"],
   AuthProvider: ["authState", "wallet", "walletError", "isLoadingWallet", "authSessionGeneration", "isAuthReady",
     "refreshState", "refreshWallet", "logout", "onLoginSuccess", "onTokenSelected", "loginModalOpen"],
-  ApiKeyInput: ["credentialStatus", "confirmingDestination", "credentialError", "boundToken", "handleConfirmDestination"],
+  ApiKeyInput: ["credentialStatus", "confirmingDestination", "credentialError", "boundToken", "groupRestriction", "handleConfirmDestination"],
   BoundTokenGroupHost: ["group", "onBoundTokenChange"],
 };
 
@@ -191,6 +191,7 @@ class Harness {
         if (name.endsWith("/useAvatar")) return { AVATAR_ACCEPT: "image/*",
           useAvatar: () => ({ avatar: null, uploadAvatar: async () => {}, removeAvatar() {} }) };
         if (name.endsWith("/groupPricing")) return load("src/lib/groupPricing.ts");
+        if (name.endsWith("/groupRestrictions")) return load("src/lib/groupRestrictions.ts");
         if (name.endsWith("/quotaDisplay")) return load("src/lib/quotaDisplay.ts");
         if (name.endsWith("/useBoundTokenGroup")) return load("src/lib/useBoundTokenGroup.ts");
         if (name.endsWith("/tokenKeyFingerprint")) return load("src/lib/tokenKeyFingerprint.ts");
@@ -229,6 +230,7 @@ class Harness {
         : component === "ApiKeyInput" ? "src/components/ApiKeyInput.tsx" : "src/components/ChannelGroupMonitor.tsx";
     this.fn = load(filename, component)[component];
     this.groupPricing = load("src/lib/groupPricing.ts");
+    this.groupRestrictions = load("src/lib/groupRestrictions.ts");
     this.boundTokenGroup = load("src/lib/useBoundTokenGroup.ts");
   }
   flush() {
@@ -1159,6 +1161,92 @@ test("token modal reads the local list on open and forces a server read only on 
   assert.ok(reads.every((args) => !args[1]), "opening the modal must not bypass the local cache");
   await h.capture.loadTokens(true); await settle(h);
   assert.equal(reads.at(-1)[1], true);
+});
+
+test("group restrictions flag Claude code Max【DR】 and dynamic 禁止外接 groups without false positives", async () => {
+  const h = new Harness("TokenSelectModal");
+  const { isClaudeCodeOnlyGroup, getGroupClientRestriction } = h.groupRestrictions;
+  assert.equal(isClaudeCodeOnlyGroup("Claude code Max【DR】"), true);
+  assert.equal(isClaudeCodeOnlyGroup("claude code max [dr]"), true);
+  assert.equal(isClaudeCodeOnlyGroup("Custom-DR", { "Custom-DR": "合作号池，禁止外接" }), true);
+  assert.equal(isClaudeCodeOnlyGroup("Custom-DR2", { "Custom-DR2": "禁止第三方客户端接入" }), true);
+  assert.equal(isClaudeCodeOnlyGroup("Custom-DR3", { "Custom-DR3": "不支持直接 API 调用" }), true);
+  assert.equal(isClaudeCodeOnlyGroup("CC-Kiro-Max", { "CC-Kiro-Max": "【Kiro】Pro 账号，带缓存，" }), false);
+  assert.equal(isClaudeCodeOnlyGroup("CC-Kiro-ultra"), false);
+  assert.equal(isClaudeCodeOnlyGroup("CC限时满血特价"), false);
+  assert.equal(isClaudeCodeOnlyGroup("ClaudeCode Kiro-1"), false);
+  assert.equal(isClaudeCodeOnlyGroup("SVIP无限使用", { "SVIP无限使用": "SVIP每日赠送金额仅限改分组可用" }), false);
+  const incompatible = getGroupClientRestriction("Claude code Max【DR】", { toolId: "cursor", toolName: "Cursor IDE" });
+  assert.equal(incompatible.isTargetCompatible, false);
+  assert.match(incompatible.message, /Cursor IDE/);
+  const compatible = getGroupClientRestriction("Claude code Max【DR】", { toolId: "claude", toolName: "Claude Code" });
+  assert.equal(compatible.isTargetCompatible, true);
+});
+
+test("token modal preflight pauses selection for non-Claude tools and full sync on Claude code Max【DR】", async () => {
+  const drToken = { ...fakeToken, id: 99, name: "dr-key", group: "Claude code Max【DR】" };
+  const h = await ready("TokenSelectModal", environment(), { toolId: "cursor", toolName: "Cursor IDE" });
+  await h.capture.handleSelectToken(drToken);
+  h.flush();
+  assert.equal(h.env.count("getTokenKey"), 0, "must pause before reading plaintext key");
+  assert.equal(h.capture.pendingRestrictionConfirm?.action, "select");
+  assert.equal(h.capture.pendingRestrictionConfirm?.restriction.isTargetCompatible, false);
+  // Explicit confirmation proceeds with selection and emits a warning toast.
+  await h.capture.handleSelectToken(drToken, true);
+  await settle(h);
+  assert.equal(h.env.count("getTokenKey"), 1);
+  assert.ok(h.env.notices.some(([kind]) => kind === "warning"));
+
+  const claude = await ready("TokenSelectModal", environment(), { toolId: "claude", toolName: "Claude Code" });
+  await claude.capture.handleApplyToAll(drToken);
+  claude.flush();
+  assert.equal(claude.env.count("applyApiKeyToAgents"), 0, "full sync must pause even when opened from Claude Code");
+  assert.equal(claude.capture.pendingRestrictionConfirm?.action, "sync");
+  await claude.capture.handleSelectToken(drToken);
+  await settle(claude);
+  assert.equal(claude.capture.pendingRestrictionConfirm, null, "direct Claude Code selection proceeds with warning toast");
+  assert.equal(claude.env.count("getTokenKey"), 1);
+  assert.ok(claude.env.notices.some(([kind]) => kind === "warning"));
+});
+
+test("ApiKeyInput surfaces client restriction state for bound Claude code Max【DR】 keys", async () => {
+  const env = environment();
+  env.impl.getUserTokens = () => [{ ...fakeToken, id: 99, name: "dr-key", group: "Claude code Max【DR】", key: "sk-fake-input-only" }];
+  env.storage.set("bound_token_cursor", JSON.stringify({ id: 99, name: "dr-key", group: "Claude code Max【DR】" }));
+  const h = await ready("ApiKeyInput", env, { toolId: "cursor", toolName: "Cursor IDE" });
+  assert.equal(h.capture.groupRestriction?.id, "claude_code_only");
+  assert.equal(h.capture.groupRestriction?.isTargetCompatible, false);
+
+  // Parent resolvedGroup overrides stale local boundToken (e.g. after fingerprint match or key change).
+  h.render({ resolvedGroup: "default" });
+  await settle(h);
+  assert.equal(h.capture.groupRestriction, null);
+  h.render({ resolvedGroup: "Custom-DR", usableGroup: { "Custom-DR": "禁止外接" } });
+  await settle(h);
+  assert.equal(h.capture.groupRestriction?.groupName, "Custom-DR");
+});
+
+test("TokenSelectModal preloads usableGroup on open and monitor excludes restricted groups from recommendations", async () => {
+  const env = environment();
+  env.impl.getPricingData = () => ({
+    ...pricing(),
+    group_ratio: { "Claude code Max【DR】": 2.5, "CC-Kiro-Max": 1, "Custom-DR": 2 },
+    usable_group: {
+      "Claude code Max【DR】": "Derouter-合作号池，禁止外接",
+      "CC-Kiro-Max": "【Kiro】Pro 账号，带缓存",
+      "Custom-DR": "禁止第三方客户端",
+    },
+  });
+  const modal = await ready("TokenSelectModal", env, { toolId: "cursor", toolName: "Cursor IDE" });
+  assert.equal(modal.capture.pricingInfo.usableGroup["Custom-DR"], "禁止第三方客户端");
+  await modal.capture.handleSelectToken({ ...fakeToken, id: 100, name: "dyn-dr", group: "Custom-DR" });
+  modal.flush();
+  assert.equal(modal.capture.pendingRestrictionConfirm?.action, "select");
+  assert.equal(modal.capture.pendingRestrictionConfirm?.restriction.groupName, "Custom-DR");
+
+  const monitor = await ready("ChannelGroupMonitor", env, { toolId: "claude", toolName: "Claude Code" });
+  monitor.flush();
+  assert.equal(monitor.capture.pricingInfo.usableGroup["Claude code Max【DR】"], "Derouter-合作号池，禁止外接");
 });
 
 let failed = 0;

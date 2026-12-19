@@ -976,6 +976,7 @@ export function DshPanel() {
                     toolName="DeepSeek Harness"
                     toolId={DSH_BINDING_TOOL_ID}
                     onBoundTokenChange={onBoundTokenChange}
+                    resolvedGroup={apiKeyGroup}
                   />
                 </SpotlightCard>
               )}
@@ -1123,6 +1124,8 @@ export function DshPanel() {
                   <ConfigConfirmStep
                     spotlightColor="rgba(255, 255, 255, 0.08)"
                     totalSteps={TOTAL_STEPS}
+                    targetToolId="dsh"
+                    targetToolName="DeepSeek Harness"
                     confirmed={configConfirmed}
                     onConfirmedChange={setConfigConfirmed}
                     onEditStep={goToStep}
@@ -1316,6 +1319,7 @@ export function DshPanel() {
         type="dsh"
         url={url}
         apiKey={apiKey.trim()}
+        apiKeyGroup={apiKeyGroup}
         model={payload.default_model || orderedModels[0] || ""}
         dshPayload={payload}
         onSuccess={() => {

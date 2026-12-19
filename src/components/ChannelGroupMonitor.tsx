@@ -53,6 +53,10 @@ import {
   getValidGroupRatio,
   GROUP_PRICING_MAX_AGE_MS,
 } from "../lib/groupPricing";
+import {
+  getGroupClientRestriction,
+  isClaudeCodeOnlyGroup,
+} from "../lib/groupRestrictions";
 
 interface GroupSwitchModalState {
   open: boolean;
@@ -224,8 +228,13 @@ export function getGroupRatioBadge(ratio?: number | null): GroupRatioBadgeInfo |
 export function findHealthiestAndStableGroup(
   allGroups: ChannelGroupOverview[],
   guide: ToolExclusiveGuide | null,
+  usableGroup?: Record<string, string> | null,
 ): ChannelGroupOverview | null {
   if (!allGroups || allGroups.length === 0) return null;
+  const candidateGroups = allGroups.filter(
+    (g) => !isClaudeCodeOnlyGroup(g.group_name, usableGroup),
+  );
+  const pool = candidateGroups.length > 0 ? candidateGroups : allGroups;
 
   const sortStability = (list: ChannelGroupOverview[]) => {
     return [...list].sort((a, b) => {
@@ -248,7 +257,7 @@ export function findHealthiestAndStableGroup(
 
   // 1. 优先在当前工具推荐关键词中挑选最稳通道
   if (guide?.recommendedKeywords && guide.recommendedKeywords.length > 0) {
-    const matched = allGroups.filter((g) => {
+    const matched = pool.filter((g) => {
       const lower = g.group_name.toLowerCase();
       return guide.recommendedKeywords.some((kw) => lower.includes(kw.toLowerCase()));
     });
@@ -262,7 +271,7 @@ export function findHealthiestAndStableGroup(
   }
 
   // 2. 若无专属关键词或专属分组健康度较低，全局寻找最健康稳定的通道
-  const sortedGlobal = sortStability(allGroups);
+  const sortedGlobal = sortStability(pool);
   return sortedGlobal[0] || null;
 }
 
@@ -712,8 +721,8 @@ export function ChannelGroupMonitor({
           }));
           if (toolIds.includes(effectiveToolId) && onSelectGroup) onSelectGroup(targetGroupName);
         }
-        if (toolIds.length < 4) {
-          toast.warning(`云端分组已修改；本地同步成功 ${toolIds.length}/4，请检查其余工具配置`);
+        if (toolIds.length < 5) {
+          toast.warning(`云端分组已修改；本地同步成功 ${toolIds.length}/5，请检查其余工具配置`);
           return;
         }
       } catch {
@@ -735,8 +744,8 @@ export function ChannelGroupMonitor({
 
   // 计算健康监控下最稳定、最健康的分组
   const healthiestGroup = useMemo(() => {
-    return findHealthiestAndStableGroup(groups, guide);
-  }, [groups, guide]);
+    return findHealthiestAndStableGroup(groups, guide, pricingInfo.usableGroup);
+  }, [groups, guide, pricingInfo.usableGroup]);
 
   // 计算当前聚焦的目标分组名称：
   // 1. 若用户正在对比预览，优先展示预览分组
@@ -750,17 +759,19 @@ export function ChannelGroupMonitor({
 
   const activeGroup = useMemo(() => {
     if (!effectiveGroupName) return null;
+    const targetLower = effectiveGroupName.toLowerCase();
     return (
+      groups.find((g) => g.group_name.toLowerCase() === targetLower) ||
       groups.find(
-        (g) => g.group_name.toLowerCase() === effectiveGroupName.toLowerCase(),
+        (g) =>
+          !isClaudeCodeOnlyGroup(g.group_name, pricingInfo.usableGroup) &&
+          g.group_name.toLowerCase().includes(targetLower),
       ) ||
-      groups.find((g) =>
-        g.group_name.toLowerCase().includes(effectiveGroupName.toLowerCase()),
-      ) ||
+      groups.find((g) => g.group_name.toLowerCase().includes(targetLower)) ||
       groups[0] ||
       null
     );
-  }, [effectiveGroupName, groups]);
+  }, [effectiveGroupName, groups, pricingInfo.usableGroup]);
 
   // 状态识别判断
   const isInspectingOverride = Boolean(
@@ -822,10 +833,11 @@ export function ChannelGroupMonitor({
   const isGroupRecommended = useCallback(
     (groupName: string) => {
       if (!guide?.recommendedKeywords) return false;
+      if (isClaudeCodeOnlyGroup(groupName, pricingInfo.usableGroup)) return false;
       const lower = groupName.toLowerCase();
       return guide.recommendedKeywords.some((kw) => lower.includes(kw));
     },
-    [guide],
+    [guide, pricingInfo.usableGroup],
   );
 
   // 统计信息
@@ -931,6 +943,16 @@ export function ChannelGroupMonitor({
                     </span>
                   );
                 })()}
+
+                {isClaudeCodeOnlyGroup(activeGroup.group_name, pricingInfo.usableGroup) && (
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded font-semibold border flex items-center gap-0.5 flex-shrink-0 shadow-2xs bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 border-amber-300/60 dark:border-amber-500/35"
+                    title="该分组仅限 Claude Code 客户端 / CLI 使用（禁止外接）"
+                  >
+                    <AlertTriangle size={10} className="stroke-[2.5]" />
+                    仅限 Claude Code
+                  </span>
+                )}
 
                 {isCurrentKeyGroup && (
                   <span
@@ -1195,6 +1217,16 @@ export function ChannelGroupMonitor({
                     </span>
                   );
                 })()}
+
+                {isClaudeCodeOnlyGroup(activeGroup.group_name, pricingInfo.usableGroup) && (
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded font-semibold border flex items-center gap-0.5 flex-shrink-0 shadow-2xs bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 border-amber-300/60 dark:border-amber-500/35"
+                    title="该分组仅限 Claude Code 客户端 / CLI 使用（禁止外接）"
+                  >
+                    <AlertTriangle size={10} className="stroke-[2.5]" />
+                    仅限 Claude Code
+                  </span>
+                )}
 
                 {/* 状态指示徽标 */}
                 {isCurrentKeyGroup && (
@@ -1590,6 +1622,16 @@ export function ChannelGroupMonitor({
                                 </span>
                               )}
 
+                              {isClaudeCodeOnlyGroup(g.group_name, pricingInfo.usableGroup) && (
+                                <span
+                                  className="text-[10px] px-1.5 py-0.2 rounded font-semibold border flex items-center gap-0.5 flex-shrink-0 bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 border-amber-300/60 dark:border-amber-500/35"
+                                  title="仅限 Claude Code 客户端 / CLI 使用（禁止外接）"
+                                >
+                                  <AlertTriangle size={9} />
+                                  仅限CC
+                                </span>
+                              )}
+
                               {(() => {
                                 const badge = getGroupRatioBadge(pricingInfo.groupRatio[g.group_name]);
                                 if (!badge) return null;
@@ -1851,6 +1893,14 @@ export function ChannelGroupMonitor({
                                 <span className="truncate font-mono font-semibold text-slate-800 dark:text-gray-200">
                                   {g.group_name}
                                 </span>
+                                {isClaudeCodeOnlyGroup(g.group_name, pricingInfo.usableGroup) && (
+                                  <span
+                                    className="text-[9px] px-1 py-0.2 rounded font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 border border-amber-300/60 dark:border-amber-500/35 flex-shrink-0"
+                                    title="仅限 Claude Code 客户端 / CLI 使用（禁止外接）"
+                                  >
+                                    仅限CC
+                                  </span>
+                                )}
                                 {isBound && (
                                   <span className="text-[9px] px-1 py-0.2 rounded font-medium bg-neutral-200 text-neutral-800 dark:bg-white/20 dark:text-neutral-200">
                                     绑定
@@ -2129,6 +2179,15 @@ export function ChannelGroupMonitor({
                             {isRec && (
                               <span className="text-[10px] px-2 py-0.2 rounded-md font-mono bg-neutral-100 text-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800">
                                 此工具推荐
+                              </span>
+                            )}
+                            {isClaudeCodeOnlyGroup(g.group_name, pricingInfo.usableGroup) && (
+                              <span
+                                className="text-[10px] px-1.5 py-0.2 rounded-md font-semibold border flex items-center gap-0.5 bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 border-amber-300/60 dark:border-amber-500/35"
+                                title="仅限 Claude Code 客户端 / CLI 使用（禁止外接）"
+                              >
+                                <AlertTriangle size={10} />
+                                仅限 Claude Code
                               </span>
                             )}
                           </div>
@@ -2414,9 +2473,38 @@ export function ChannelGroupMonitor({
                       }
                       className="rounded border-neutral-300 dark:border-neutral-700 text-black dark:text-white focus:ring-black dark:focus:ring-white cursor-pointer"
                     />
-                    <span>同时将此生效 Key 同步至全部 4 大本地 Agent (ChatGPT, Claude, Workbuddy, Accio)</span>
+                    <span>同时将此生效 Key 同步至全部 5 大本地 Agent (ChatGPT, Claude, WorkBuddy, Accio, Cursor)</span>
                   </label>
                 </div>
+
+                {/* 仅限 Claude Code 客户端前置提醒 */}
+                {(() => {
+                  const restriction = getGroupClientRestriction(
+                    switchModalState.targetGroupName,
+                    {
+                      toolId: switchModalState.syncToAllAgents ? "all" : effectiveToolId,
+                      toolName: switchModalState.syncToAllAgents
+                        ? "ChatGPT、WorkBuddy、Accio 等非 Claude Code 工具"
+                        : toolName,
+                      usableGroup: pricingInfo.usableGroup,
+                    },
+                  );
+                  if (!restriction) return null;
+                  return (
+                    <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/90 dark:bg-amber-500/10 border border-amber-300/80 dark:border-amber-500/35 text-xs text-amber-950 dark:text-amber-100">
+                      <AlertTriangle size={15} className="flex-shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                      <div className="space-y-1 leading-relaxed">
+                        <div className="font-semibold">前置检查：{restriction.shortTitle}</div>
+                        <p className="text-[11px] text-amber-800 dark:text-amber-200/90">{restriction.message}</p>
+                        {switchModalState.syncToAllAgents && (
+                          <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                            提示：已勾选同步至全部 4 大本地 Agent，非 Claude Code 工具同步后将无法正常请求。
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* 超高倍率通道强制二次确认勾选 */}
                 {(() => {

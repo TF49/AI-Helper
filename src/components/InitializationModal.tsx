@@ -2489,6 +2489,7 @@ export function InitializationModal({
                                       ? "Accio Work"
                                       : "ChatGPT"
                               }
+                              toolId={editTab}
                               compact
                             />
                           </div>

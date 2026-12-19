@@ -9,7 +9,7 @@ export interface BrandIconProps {
 }
 
 /**
- * 软件品牌 Logo (莫比乌斯环徽标)
+ * 软件品牌 Logo (Bob AI Helper 官方徽标)
  */
 export const BrandLogo: React.FC<{
   size?: number;
