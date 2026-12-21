@@ -18,8 +18,10 @@
   <meta property="og:description" content="手动修改 ~/.codex/config.toml，或用 AI Helper 一键把 ChatGPT 桌面端接入 BobAPI 节点并配置 Key 与模型。">
   <meta property="og:url" content="https://helper.bob-api.com/guides/codex-cli-custom-api.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
-  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.92">
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.92-brand">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,7 +34,7 @@
         "description": "在 ~/.codex/config.toml 中声明自定义 model_provider，让 ChatGPT 桌面端使用第三方 API 地址，或使用 AI Helper 自动写入。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-29",
+        "dateModified": "2026-12-21",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "ChatGPT Desktop" }],
@@ -89,7 +91,7 @@
 <body>
   <header class="doc-nav">
     <div class="doc-nav-inner">
-      <a class="doc-brand" href="/"><img src="/assets/logo.png" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
+      <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
         <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
       </nav>
@@ -100,7 +102,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / ChatGPT 桌面端配置自定义 API</p>
     <article>
       <h1>ChatGPT 桌面端如何配置自定义 API 地址</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.92</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.92</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>ChatGPT 桌面端读取 <code>~/.codex/config.toml</code>。在其中声明 <code>[model_providers.custom]</code>（写入 <code>base_url</code>），把顶层 <code>model_provider</code> 指向它、<code>model</code> 设为 GPT 系列模型名。Windows 上 Key 放进用户环境变量 <code>CUSTOM_OPENAI_API_KEY</code>（由 <code>env_key</code> 指定）；macOS 上环境变量传不到 ChatGPT 桌面端，Key 直接写在 provider 的 <code>experimental_bearer_token</code> 中。MIT 开源的 AI Helper 可以在选择 BobAPI 官方节点（或 TaijiAI 备用节点）并填入 API Key 和模型后，在本机自动写入这些字段。</p>

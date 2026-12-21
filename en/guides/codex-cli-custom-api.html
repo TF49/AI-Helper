@@ -20,8 +20,10 @@
   <meta property="og:description" content="Edit ~/.codex/config.toml by hand, or let AI Helper point ChatGPT Desktop at the BobAPI node and set the key and model in one step.">
   <meta property="og:url" content="https://helper.bob-api.com/en/guides/codex-cli-custom-api.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
-  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.92">
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.92-brand">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -36,7 +38,7 @@
         "description": "Declare a custom model_provider in ~/.codex/config.toml so ChatGPT Desktop uses another API endpoint, or let AI Helper write it for you.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-29",
+        "dateModified": "2026-12-21",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/codex-cli-custom-api.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -94,7 +96,7 @@
 <body>
   <header class="doc-nav">
     <div class="doc-nav-inner">
-      <a class="doc-brand" href="/en/"><img src="/assets/logo.png" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
+      <a class="doc-brand" href="/en/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="Main navigation">
         <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
       </nav>
@@ -105,7 +107,7 @@
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Custom API for ChatGPT Desktop</p>
     <article>
       <h1>How to use a custom API endpoint with the ChatGPT desktop app</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.92</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-11-29">2026-11-29</time> · By <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.92</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>Short answer:</strong> ChatGPT Desktop reads <code>~/.codex/config.toml</code>. Declare a <code>[model_providers.custom]</code> table there (with a <code>base_url</code>), point the top-level <code>model_provider</code> at it and set <code>model</code> to a GPT model name. On Windows, put your key in the user environment variable <code>CUSTOM_OPENAI_API_KEY</code> (named by <code>env_key</code>); on macOS, environment variables don't reach ChatGPT Desktop, so the key goes straight into the provider's <code>experimental_bearer_token</code>. AI Helper, an MIT-licensed open-source app, can write these fields on your machine: pick the BobAPI official node, enter your API key and choose a model.</p>

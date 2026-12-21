@@ -1913,11 +1913,9 @@ function initParallaxMotion() {
 
         if (brandMark) {
           gsap.to(brandMark, {
-            x: xNorm * 32,
-            y: yNorm * 32,
-            rotateY: xNorm * 20,
-            rotateX: -yNorm * 20,
-            duration: 0.5,
+            x: xNorm * 18,
+            y: yNorm * 14,
+            duration: 0.55,
             ease: "power2.out"
           });
         }
@@ -1938,8 +1936,6 @@ function initParallaxMotion() {
           gsap.to(brandMark, {
             x: 0,
             y: 0,
-            rotateX: 0,
-            rotateY: 0,
             duration: 1.1,
             ease: "elastic.out(1, 0.45)"
           });
@@ -1955,6 +1951,99 @@ function initParallaxMotion() {
       });
     }
   }
+}
+
+/* ==========================================================================
+   1.4 3D 全息品牌徽标交互 (对齐客户端 HolographicBrandLogo.tsx)
+   ========================================================================== */
+function initHolographicBrandLogo() {
+  const logo = document.getElementById("hero-holo-logo");
+  if (!logo) return;
+  const fxLayer = logo.querySelector(".holo-fx-layer");
+  const isReduced = REDUCED_MOTION.matches;
+  let surgeTimer = null;
+
+  const setTilt = (nx, ny) => {
+    const rx = Math.max(-16, Math.min(16, ny * -32));
+    const ry = Math.max(-20, Math.min(20, nx * 40));
+    const lx = Math.max(20, Math.min(80, 50 + nx * 60));
+    const ly = Math.max(20, Math.min(80, 50 + ny * 60));
+    logo.style.setProperty("--holo-rx", `${rx.toFixed(2)}deg`);
+    logo.style.setProperty("--holo-ry", `${ry.toFixed(2)}deg`);
+    logo.style.setProperty("--light-x", `${lx.toFixed(1)}%`);
+    logo.style.setProperty("--light-y", `${ly.toFixed(1)}%`);
+  };
+
+  if (FINE_POINTER.matches && !isReduced) {
+    logo.addEventListener("pointerenter", () => logo.classList.add("is-hovered"));
+    logo.addEventListener("pointermove", (e) => {
+      const rect = logo.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / rect.width - 0.5;
+      const ny = (e.clientY - rect.top) / rect.height - 0.5;
+      setTilt(nx, ny);
+    });
+    logo.addEventListener("pointerleave", () => {
+      logo.classList.remove("is-hovered", "is-pressed");
+      setTilt(0, 0);
+    });
+    logo.addEventListener("pointerdown", () => logo.classList.add("is-pressed"));
+    window.addEventListener("pointerup", () => logo.classList.remove("is-pressed"));
+  }
+
+  // 点击激发全息冲击波 + 8 颗品牌色量子粒子
+  const particleColors = [
+    "#34C4FF",
+    "#63DDFF",
+    "#1D63F0",
+    "#5A92FF",
+    "#8DB4FF",
+    "#A78BFA",
+    "#D9F7FF",
+    "#FFFFFF"
+  ];
+
+  logo.addEventListener("click", () => {
+    if (isReduced) return;
+    logo.classList.remove("is-surge");
+    // 强制重排以重新触发闪光与冲击动画
+    void logo.offsetWidth;
+    logo.classList.add("is-surge");
+    if (surgeTimer) window.clearTimeout(surgeTimer);
+    surgeTimer = window.setTimeout(() => logo.classList.remove("is-surge"), 460);
+
+    if (!fxLayer) return;
+    const wave = document.createElement("span");
+    wave.className = "holo-shockwave";
+    fxLayer.appendChild(wave);
+    window.setTimeout(() => wave.remove(), 800);
+
+    const frag = document.createDocumentFragment();
+    const created = [];
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * 45 + (Math.random() * 20 - 10)) * (Math.PI / 180);
+      const distance = 42 + Math.random() * 34;
+      const size = 3 + Math.random() * 2.5;
+      const color = particleColors[i % particleColors.length];
+      const dot = document.createElement("span");
+      dot.className = "holo-particle";
+      dot.style.setProperty("--tx", `${(Math.cos(angle) * distance).toFixed(1)}px`);
+      dot.style.setProperty("--ty", `${(Math.sin(angle) * distance).toFixed(1)}px`);
+      dot.style.width = `${size.toFixed(1)}px`;
+      dot.style.height = `${size.toFixed(1)}px`;
+      dot.style.backgroundColor = color;
+      dot.style.boxShadow = `0 0 8px ${color}`;
+      frag.appendChild(dot);
+      created.push(dot);
+    }
+    fxLayer.appendChild(frag);
+    window.setTimeout(() => created.forEach((el) => el.remove()), 720);
+  });
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initHolographicBrandLogo);
+} else {
+  initHolographicBrandLogo();
 }
 
 /* ==========================================================================
