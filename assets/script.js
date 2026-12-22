@@ -5,26 +5,6 @@ const GITHUB_REPO = "TF49/AI-Helper";
 const GITHUB_RELEASES_URL = "https://github.com/" + GITHUB_REPO + "/releases";
 const GHFAST_PREFIX = "https://ghfast.top/";
 
-// macOS Apple Silicon 安装包：fork 维护者发布的 Developer ID 签名 + Apple 公证版本（tag 形如 vX.Y.Z-macos.N），
-// 首次打开不会出现“已损坏 / 无法验证开发者”。版本与本仓库独立，不读取 version.json 中的 macOS 字段。
-// 这一行由 scripts/sync-website.js 根据 scripts/macos-signed-build.json 自动写入，请勿手改。
-const MACOS_SIGNED_BUILD = {"repo":"d100000/AI-Helper","tag":"v1.0.88-macos.7","ossArm64Url":""};
-const MAC_ARM64 = (function () {
-  const tag = MACOS_SIGNED_BUILD.tag;
-  const fileName = "AI-Helper-" + tag + "-macOS-aarch64.dmg";
-  const githubUrl = "https://github.com/" + MACOS_SIGNED_BUILD.repo + "/releases/download/" + tag + "/" + fileName;
-  return {
-    tag: tag,
-    fileName: fileName,
-    githubUrl: githubUrl,
-    // 本站镜像由服务器上的 scripts/sync-mirror.sh 从上面的 GitHub 地址拉取并校验 SHA-256
-    directUrl: "https://helper.bob-api.com/downloads/" + fileName,
-    fastUrl: GHFAST_PREFIX + githubUrl,
-    ossUrl: MACOS_SIGNED_BUILD.ossArm64Url || "",
-    releasePageUrl: "https://github.com/" + MACOS_SIGNED_BUILD.repo + "/releases/tag/" + tag
-  };
-})();
-
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 const MOBILE_VIEW = window.matchMedia("(max-width: 767px)");
 const FINE_POINTER = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -1137,14 +1117,9 @@ function initUtilityActions() {
     copyToClipboard("git clone https://github.com/TF49/AI-Helper.git", "Git 克隆命令已复制");
   });
 
-  document.querySelectorAll("#btn-copy-checksum").forEach(function (btn) {
+  document.querySelectorAll("#btn-copy-checksum, .btn-copy-checksum-mac").forEach(function (btn) {
     btn.addEventListener("click", function () {
       copyToClipboard(activeReleasePageUrl, "官方发布页链接已复制");
-    });
-  });
-  document.querySelectorAll(".btn-copy-checksum-mac").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      copyToClipboard(MAC_ARM64.releasePageUrl, "macOS 签名版发布页链接已复制");
     });
   });
 
@@ -1193,7 +1168,7 @@ function updateHeroPlatformUI(platform, updateDownloadTable) {
   currentSelectedPlatform = platform;
   const tag = (latestReleaseData && latestReleaseData.tag)
     ? (latestReleaseData.tag.indexOf("v") === 0 ? latestReleaseData.tag : "v" + latestReleaseData.tag)
-    : ("v" + CURRENT_VERSION);
+    : CURRENT_VERSION;
 
   const heroBtn = document.getElementById("btn-hero-download");
   const heroBtnText = document.getElementById("hero-btn-text");
@@ -1202,8 +1177,10 @@ function updateHeroPlatformUI(platform, updateDownloadTable) {
   let btnLabel = "";
 
   if (platform === "macos") {
-    downloadUrl = MAC_ARM64.directUrl;
-    btnLabel = "立即下载 macOS 安装包 (" + MAC_ARM64.tag + ")";
+    downloadUrl = (latestReleaseData && latestReleaseData.macArm64Url)
+      ? latestReleaseData.macArm64Url
+      : (GITHUB_RELEASES_URL + "/download/" + tag + "/AI-Helper-" + tag + "-macOS-aarch64.dmg");
+    btnLabel = "立即下载 macOS 安装包 (" + tag + ")";
   } else {
     downloadUrl = (latestReleaseData && latestReleaseData.setupUrl)
       ? latestReleaseData.setupUrl
@@ -1227,8 +1204,9 @@ function updateHeroPlatformUI(platform, updateDownloadTable) {
   });
 
   // 更新校验和展示文件名
+  const macArm64FileName = (latestReleaseData && latestReleaseData.macArm64FileName) || ("AI-Helper-" + tag + "-macOS-aarch64.dmg");
   const setupFileName = (latestReleaseData && latestReleaseData.setupFileName) || ("AI-Helper-" + tag + "-Windows-x64-Setup.exe");
-  setText("checksum-setup-filename", platform === "macos" ? MAC_ARM64.fileName : setupFileName);
+  setText("checksum-setup-filename", platform === "macos" ? macArm64FileName : setupFileName);
 
   // 同步联动下方下载专区选项卡（静默切换面板，不引发任何页面滚动或跳转）
   if (updateDownloadTable && typeof window.switchDlTab === "function") {
@@ -1242,14 +1220,17 @@ function applyReleaseData(data) {
   const tag = data.tag.indexOf("v") === 0 ? data.tag : "v" + data.tag;
   const setupFileName = data.setupFileName || "AI-Helper-" + tag + "-Windows-x64-Setup.exe";
   const zipFileName = "AI-Helper-" + tag + "-Windows-x64-Standalone.zip";
+  const macArm64FileName = data.macArm64FileName || "AI-Helper-" + tag + "-macOS-aarch64.dmg";
   const macX64FileName = data.macX64FileName || "AI-Helper-" + tag + "-macOS-x64.dmg";
 
   const setupUrl = data.setupUrl || GITHUB_RELEASES_URL + "/download/" + tag + "/" + setupFileName;
   const zipUrl = data.zipUrl || GITHUB_RELEASES_URL + "/download/" + tag + "/" + zipFileName;
+  const macArm64Url = data.macArm64Url || GITHUB_RELEASES_URL + "/download/" + tag + "/" + macArm64FileName;
   const macX64Url = data.macX64Url || GITHUB_RELEASES_URL + "/download/" + tag + "/" + macX64FileName;
 
   const fastSetupUrl = data.fastSetupUrl || GHFAST_PREFIX + setupUrl;
   const fastZipUrl = data.fastZipUrl || GHFAST_PREFIX + zipUrl;
+  const fastMacArm64Url = data.fastMacArm64Url || GHFAST_PREFIX + GITHUB_RELEASES_URL + "/download/" + tag + "/" + macArm64FileName;
   const fastMacX64Url = data.fastMacX64Url || GHFAST_PREFIX + macX64Url;
 
   activeReleasePageUrl = data.releasePageUrl || GITHUB_RELEASES_URL + "/tag/" + tag;
@@ -1262,9 +1243,11 @@ function applyReleaseData(data) {
   setLink("link-dl-zip", zipUrl);
   setLink("link-dl-fast-zip", fastZipUrl);
 
-  // macOS 下载链接（Apple Silicon 固定使用已签名公证的 MAC_ARM64，不受 version.json 影响）
-  setLink("link-dl-mac-arm64", MAC_ARM64.directUrl);
-  setLink("link-dl-mac-arm64-fast", MAC_ARM64.fastUrl);
+  // macOS 下载链接
+  const btnMacOss = document.getElementById("btn-dl-mac-arm64-oss");
+  if (btnMacOss) btnMacOss.style.display = data.ossMacArm64DownloadUrl ? "" : "none";
+  setLink("link-dl-mac-arm64", macArm64Url);
+  setLink("link-dl-mac-arm64-fast", fastMacArm64Url);
   setLink("link-dl-mac-x64", macX64Url);
   setLink("link-dl-mac-x64-fast", fastMacX64Url);
 
@@ -1295,7 +1278,11 @@ async function initReleaseInfo() {
           const ossUrl = data.ossSetupDownloadUrl || (data.channels && data.channels.oss && data.channels.oss.downloadUrl);
           const mirrorUrl = data.fastSetupDownloadUrl || (data.channels && data.channels.mirror && data.channels.mirror.downloadUrl);
 
-          // macOS 分流（Apple Silicon 使用 MAC_ARM64，这里只读取 Intel）
+          // macOS 分流
+          const macArm64Direct = data.macArm64DownloadUrl || (data.macosChannels && data.macosChannels.arm64 && data.macosChannels.arm64.direct);
+          const macArm64Oss = data.ossMacArm64DownloadUrl || (data.macosChannels && data.macosChannels.arm64 && data.macosChannels.arm64.oss);
+          const macArm64Mirror = data.fastMacArm64DownloadUrl || (data.macosChannels && data.macosChannels.arm64 && data.macosChannels.arm64.mirror);
+
           const macX64Direct = data.macX64DownloadUrl || (data.macosChannels && data.macosChannels.x64 && data.macosChannels.x64.direct);
           const macX64Mirror = data.fastMacX64DownloadUrl || (data.macosChannels && data.macosChannels.x64 && data.macosChannels.x64.mirror);
 
@@ -1306,10 +1293,14 @@ async function initReleaseInfo() {
             zipUrl: data.zipDownloadUrl,
             fastSetupUrl: mirrorUrl,
             fastZipUrl: data.fastZipDownloadUrl,
+            macArm64Url: macArm64Direct,
+            ossMacArm64DownloadUrl: macArm64Oss,
+            fastMacArm64Url: macArm64Mirror,
             macX64Url: macX64Direct,
             fastMacX64Url: macX64Mirror,
             releasePageUrl: data.releasePageUrl,
             setupFileName: data.setupFileName,
+            macArm64FileName: data.macArm64FileName,
             macX64FileName: data.macX64FileName
           });
           return;
@@ -2370,16 +2361,14 @@ function initCrossPlatformFeatures() {
     });
   }
 
-  // 4.4 macOS 阿里云 OSS 高速镜像：只有在 scripts/macos-signed-build.json 配置了 ossArm64Url 时才显示
+  // 4.4 仅在发布配置中提供 Apple Silicon OSS 地址时显示镜像按钮
   const btnMacOss = document.getElementById("btn-dl-mac-arm64-oss");
-  if (btnMacOss && !MAC_ARM64.ossUrl) {
-    btnMacOss.style.display = "none";
-  } else if (btnMacOss) {
+  if (btnMacOss) {
     btnMacOss.addEventListener("click", function (e) {
       e.preventDefault();
       try {
         const trigger = document.createElement("a");
-        trigger.href = MAC_ARM64.ossUrl;
+        trigger.href = latestReleaseData.ossMacArm64DownloadUrl;
         trigger.download = "";
         trigger.target = "_blank";
         trigger.rel = "noopener noreferrer";
