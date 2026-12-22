@@ -72,13 +72,13 @@ Current release: **<!--ver-->v1.0.93<!--/ver-->**
 | --- | --- | --- | --- |
 | Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.93-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.93/AI-Helper-v1.0.93-Windows-x64-Setup.exe) |
 | Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.93-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.93/AI-Helper-v1.0.93-Windows-x64-Standalone.zip) |
-| macOS 11+ Apple Silicon | `aarch64.dmg` (signed and notarized) | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg) | [Download](https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg) |
+| macOS 11+ Apple Silicon | `aarch64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.93-macOS-aarch64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.93/AI-Helper-v1.0.93-macOS-aarch64.dmg) |
 | macOS 11+ Intel | `x64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.93-macOS-x64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.93/AI-Helper-v1.0.93-macOS-x64.dmg) |
 
 All versions are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases). Only download from the official site or GitHub Releases.
 
 - Windows needs the Microsoft Edge WebView2 Runtime (preinstalled on most Windows 11 systems).
-- The Apple Silicon DMG is signed with an Apple Developer ID and notarized by Apple, so it opens without a warning. The Intel build is not notarized yet: if macOS says the app "is damaged and can't be opened", run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose **Open**.
+- If macOS says the app "is damaged and can't be opened", run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose **Open**.
 
 ## Quick start
 

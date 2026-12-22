@@ -57,52 +57,42 @@ cleanup_old_versions() {
         | while read -r removed; do log "已删除旧版本: ${removed}"; done
 }
 
-# 镜像 macOS Apple Silicon 签名公证版到本站 downloads 目录。
-# 这个安装包来自 fork 的 GitHub Release（vX.Y.Z-macos.N），仓库与 tag 写在同目录的
-# macos-signed-build.json 中，与本仓库版本号无关。下载后按对方发布的 SHA256SUMS.txt 校验，
-# 校验不通过不会放进 downloads。任何失败只记日志，不影响 Windows 包的同步。
-sync_signed_macos() {
-    local cfg
-    cfg="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/macos-signed-build.json"
-    if [[ ! -f "${cfg}" ]]; then
-        log "跳过 macOS 签名版：找不到 ${cfg}"
-        return 0
-    fi
-    local repo tag
-    repo=$(sed -n 's/.*"repo"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${cfg}" | head -1)
-    tag=$(sed -n 's/.*"tag"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${cfg}" | head -1)
-    if [[ ! "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-macos\.[0-9]+$ ]]; then
-        log "跳过 macOS 签名版：配置无效 (repo=${repo} tag=${tag})"
-        return 0
-    fi
-
-    local file="AI-Helper-${tag}-macOS-aarch64.dmg"
-    local base="https://github.com/${repo}/releases/download/${tag}"
+# 即使 Windows 已同步，也要补齐本次发布的 Apple Silicon 安装包。
+sync_macos_arm64() {
+    local file="AI-Helper-${TAG}-macOS-aarch64.dmg"
+    local base="${GITHUB_BASE}"
     mkdir -p "${DOWNLOAD_DIR}"
 
     if [[ ! -f "${DOWNLOAD_DIR}/${file}" ]]; then
         local tmp expected actual
         tmp=$(mktemp -d)
-        log "Downloading signed macOS build: ${base}/${file}"
+        log "Downloading Apple Silicon build: ${base}/${file}"
         if curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/${file}" "${base}/${file}" \
             && curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/SHA256SUMS.txt" "${base}/SHA256SUMS.txt"; then
             expected=$(awk -v f="${file}" '$2 == f || $2 == "*" f { print $1; exit }' "${tmp}/SHA256SUMS.txt")
             actual=$(sha256sum "${tmp}/${file}" | awk '{ print $1 }')
             if [[ -n "${expected}" && "${expected}" == "${actual}" ]]; then
                 mv -f "${tmp}/${file}" "${DOWNLOAD_DIR}/${file}"
-                log "macOS 签名版已镜像: ${DOWNLOAD_DIR}/${file} (sha256 ${actual})"
+                log "macOS ARM64 已镜像: ${DOWNLOAD_DIR}/${file} (sha256 ${actual})"
             else
-                log "macOS 签名版 SHA-256 校验失败，未发布 (expected=${expected:-<missing>} actual=${actual})"
+                log "macOS ARM64 SHA-256 校验失败，未发布 (expected=${expected:-<missing>} actual=${actual})"
             fi
         else
-            log "macOS 签名版下载失败，下次同步重试"
+            log "macOS ARM64 下载失败，下次同步重试"
         fi
         rm -rf "${tmp}"
     fi
 
-    # 只保留当前配置的签名版 DMG
-    find "${DOWNLOAD_DIR}" -maxdepth 1 -type f -name 'AI-Helper-v*-macos.*-macOS-aarch64.dmg' ! -name "${file}" -print -delete \
-        | while read -r removed; do log "已删除旧的 macOS 签名版: ${removed}"; done
+    if [[ -f "${DOWNLOAD_DIR}/${file}" && ! -f "${DOWNLOAD_DIR}/${file}.sig" ]]; then
+        local sig
+        sig=$(mktemp)
+        if curl -fsSL --retry 3 -o "${sig}" "${base}/${file}.sig"; then
+            chmod 644 "${sig}"
+            mv -f "${sig}" "${DOWNLOAD_DIR}/${file}.sig"
+        else
+            rm -f "${sig}"
+        fi
+    fi
     return 0
 }
 
@@ -112,6 +102,12 @@ write_site_version() {
     local tag="v${ver#v}"
     local setup="AI-Helper-${tag}-Windows-x64-Setup.exe"
     local zip="AI-Helper-${tag}-Windows-x64-Standalone.zip"
+    local arm64="AI-Helper-${tag}-macOS-aarch64.dmg"
+    local arm64_github="https://github.com/${GITHUB_REPO}/releases/download/${tag}/${arm64}"
+    local arm64_url="${arm64_github}"
+    if [[ -f "${DOWNLOAD_DIR}/${arm64}" ]]; then
+        arm64_url="https://helper.bob-api.com/downloads/${arm64}"
+    fi
     local rel_date
     rel_date=$(date '+%Y-%m-%d')
 
@@ -123,6 +119,10 @@ write_site_version() {
   "releaseDate": "${rel_date}",
   "setupFileName": "${setup}",
   "zipFileName": "${zip}",
+  "macArm64FileName": "${arm64}",
+  "macArm64DownloadUrl": "${arm64_url}",
+  "fastMacArm64DownloadUrl": "https://ghfast.top/${arm64_github}",
+  "githubMacArm64DownloadUrl": "${arm64_github}",
   "setupDownloadUrl": "https://helper.bob-api.com/downloads/${setup}",
   "ossSetupDownloadUrl": "https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/${setup}",
   "zipDownloadUrl": "https://helper.bob-api.com/downloads/${zip}",
@@ -204,9 +204,9 @@ LATEST_JSON="${DOWNLOAD_DIR}/latest.json"
 if [[ -f "${LATEST_JSON}" ]]; then
     SYNCED_VER=$(grep '"version"' "${LATEST_JSON}" | head -1 | sed 's/.*"version": *"\([^"]*\)".*/\1/' | tr -d 'v')
     if [[ "${SYNCED_VER}" == "${VERSION}" ]]; then
-        log "Already up to date (v${VERSION}). Nothing to do."
-        # 先镜像签名版 DMG，再发布引用它的网页，避免页面先上线、链接 404
-        sync_signed_macos
+        log "Windows is up to date (v${VERSION}). Checking Apple Silicon mirror."
+        # 先镜像 ARM64 DMG，再发布引用它的网页，避免页面先上线、链接 404
+        sync_macos_arm64
         write_site_version "${VERSION}"
         cleanup_old_versions
         exit 0
@@ -244,10 +244,7 @@ download_file "${GITHUB_BASE}/latest.json.sig" "${TMP_DIR}/latest.json.sig"
 download_file_optional "${GITHUB_BASE}/SHA256SUMS.txt" "${TMP_DIR}/SHA256SUMS.txt"
 
 # ── 6. 同步 macOS 跨平台分发包与签名文件（若已发布）───────────────────────────
-DMG_ARM64="AI-Helper-${TAG}-macOS-arm64.dmg"
 DMG_X64="AI-Helper-${TAG}-macOS-x64.dmg"
-download_file_optional "${GITHUB_BASE}/${DMG_ARM64}"     "${TMP_DIR}/${DMG_ARM64}"
-download_file_optional "${GITHUB_BASE}/${DMG_ARM64}.sig" "${TMP_DIR}/${DMG_ARM64}.sig"
 download_file_optional "${GITHUB_BASE}/${DMG_X64}"       "${TMP_DIR}/${DMG_X64}"
 download_file_optional "${GITHUB_BASE}/${DMG_X64}.sig"   "${TMP_DIR}/${DMG_X64}.sig"
 
@@ -258,7 +255,7 @@ for f in "${TMP_DIR}"/*; do
     fi
 done
 
-sync_signed_macos
+sync_macos_arm64
 write_site_version "${VERSION}"
 cleanup_old_versions
 
