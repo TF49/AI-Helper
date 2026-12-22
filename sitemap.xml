@@ -6,28 +6,28 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://helper.bob-api.com/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://helper.bob-api.com/"/>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>
   <url>
     <loc>https://helper.bob-api.com/en/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://helper.bob-api.com/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://helper.bob-api.com/"/>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>
   <url>
     <loc>https://helper.bob-api.com/guides/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/guides/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://helper.bob-api.com/en/guides/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://helper.bob-api.com/guides/"/>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>
   <url>
     <loc>https://helper.bob-api.com/en/guides/</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/guides/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://helper.bob-api.com/en/guides/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://helper.bob-api.com/guides/"/>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>
   <url>
     <loc>https://helper.bob-api.com/guides/cursor-custom-model.html</loc>
@@ -62,14 +62,14 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/guides/codex-cli-custom-api.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://helper.bob-api.com/en/guides/codex-cli-custom-api.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://helper.bob-api.com/guides/codex-cli-custom-api.html"/>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>
   <url>
     <loc>https://helper.bob-api.com/en/guides/codex-cli-custom-api.html</loc>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/guides/codex-cli-custom-api.html"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://helper.bob-api.com/en/guides/codex-cli-custom-api.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://helper.bob-api.com/guides/codex-cli-custom-api.html"/>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>
   <url>
     <loc>https://helper.bob-api.com/guides/deepseek-harness-custom-api.html</loc>
@@ -113,7 +113,7 @@
   </url>
   <url>
     <loc>https://helper.bob-api.com/guides/ai-coding-config-paths.html</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>
   <url>
     <loc>https://helper.bob-api.com/guides/cursor-custom-model-not-working.html</loc>
@@ -125,6 +125,6 @@
   </url>
   <url>
     <loc>https://helper.bob-api.com/guides/codex-config-not-working.html</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-22</lastmod>
   </url>
 </urlset>

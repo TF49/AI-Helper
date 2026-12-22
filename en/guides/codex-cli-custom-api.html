@@ -23,7 +23,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.93">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -38,7 +38,7 @@
         "description": "Declare a custom model_provider in ~/.codex/config.toml so ChatGPT Desktop uses another API endpoint, or let AI Helper write it for you.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-22",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/codex-cli-custom-api.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -46,7 +46,7 @@
         "step": [
           { "@type": "HowToStep", "name": "Open the ChatGPT panel", "text": "Launch AI Helper and open the ChatGPT panel." },
           { "@type": "HowToStep", "name": "Choose a node, enter the key and model", "text": "Choose the BobAPI official node (https://bob-api.com/, recommended) or the TaijiAI backup node (https://taijiai.online/), enter your API key (or sign in to a Bob API account for one-click setup), then pick a GPT model such as gpt-5.6-sol. ChatGPT cannot be configured with Claude models. The first time you use a hand-entered key with a node, click Confirm for this node (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node." },
-          { "@type": "HowToStep", "name": "Test and save", "text": "Click Confirm and save ChatGPT config. Once the streaming connection test passes, AI Helper writes model, model_provider = \"custom\" and a [model_providers.custom] table to ~/.codex/config.toml. On Windows the key goes in the user environment variable CUSTOM_OPENAI_API_KEY; on macOS it is stored in the provider's experimental_bearer_token." },
+          { "@type": "HowToStep", "name": "Test and save", "text": "Click Confirm and save ChatGPT config. Once the streaming connection test passes, AI Helper writes model, model_provider = \"custom\" and a [model_providers.custom] table to ~/.codex/config.toml. On Windows the key goes in the user environment variable CUSTOM_OPENAI_API_KEY; on macOS a login agent restores the same variable from Keychain." },
           { "@type": "HowToStep", "name": "Reopen ChatGPT Desktop", "text": "Quit ChatGPT Desktop completely and open it again (or launch it from AI Helper) so the new settings and key are picked up." }
         ]
       },
@@ -60,8 +60,8 @@
           },
           {
             "@type": "Question",
-            "name": "Why doesn't AI Helper use an environment variable on macOS?",
-            "acceptedAnswer": { "@type": "Answer", "text": "ChatGPT Desktop opened from the Dock or Launchpad does not inherit variables from your shell profile or from other processes. So on macOS AI Helper stores the key in the experimental_bearer_token field of [model_providers.custom] and removes env_key. Do the same if you configure it by hand." }
+            "name": "How does AI Helper restore the macOS environment at login?",
+            "acceptedAnswer": { "@type": "Answer", "text": "AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock." }
           },
           {
             "@type": "Question",
@@ -75,8 +75,8 @@
           },
           {
             "@type": "Question",
-            "name": "Saving fails with \"the active Codex profile uses another provider\". What does that mean?",
-            "acceptedAnswer": { "@type": "Answer", "text": "The top-level profile in config.toml points at a profile that uses a different model_provider. To avoid showing one configuration in the app while ChatGPT actually uses another, AI Helper stops saving. Switch to a profile that uses custom, or remove the top-level profile setting, then save again." }
+            "name": "What happens to my old provider and profile when I switch to BobAPI?",
+            "acceptedAnswer": { "@type": "Answer", "text": "AI Helper backs up the existing file, carries over approval and sandbox settings from the active legacy profile, removes the old profile selector and sets custom as the provider. It keeps compatible providers and removes entries with reserved names, incompatible protocols or references to the same key variable. It creates the configuration if the file is missing or empty." }
           }
         ]
       },
@@ -107,10 +107,10 @@
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Custom API for ChatGPT Desktop</p>
     <article>
       <h1>How to use a custom API endpoint with the ChatGPT desktop app</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.92</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · By <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.93</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-22">2026-12-22</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>Short answer:</strong> ChatGPT Desktop reads <code>~/.codex/config.toml</code>. Declare a <code>[model_providers.custom]</code> table there (with a <code>base_url</code>), point the top-level <code>model_provider</code> at it and set <code>model</code> to a GPT model name. On Windows, put your key in the user environment variable <code>CUSTOM_OPENAI_API_KEY</code> (named by <code>env_key</code>); on macOS, environment variables don't reach ChatGPT Desktop, so the key goes straight into the provider's <code>experimental_bearer_token</code>. AI Helper, an MIT-licensed open-source app, can write these fields on your machine: pick the BobAPI official node, enter your API key and choose a model.</p>
+        <p><strong>Short answer:</strong> ChatGPT Desktop reads <code>~/.codex/config.toml</code>. Declare a <code>[model_providers.custom]</code> table there (with a <code>base_url</code>), point the top-level <code>model_provider</code> at it and set <code>model</code> to a GPT model name. On Windows, put your key in the user environment variable <code>CUSTOM_OPENAI_API_KEY</code> (named by <code>env_key</code>); on macOS, a login agent restores the same variable from Keychain. AI Helper, an MIT-licensed open-source app, can write these fields on your machine: pick the BobAPI official node, enter your API key and choose a model.</p>
       </div>
 
       <h2>Option 1: edit config.toml by hand</h2>
@@ -132,17 +132,17 @@ model_provider = "custom"
 [model_providers.custom]
 name = "Custom"
 base_url = "https://bob-api.com/v1"
-experimental_bearer_token = "your-api-key"
+env_key = "CUSTOM_OPENAI_API_KEY"
 wire_api = "responses"</code></pre>
-      <p>ChatGPT Desktop opened from the Dock doesn't see variables exported in <code>~/.zshrc</code> or other shell profiles, so on macOS skip <code>env_key</code> and put the key in the provider itself. Press <code>⌘Q</code> to quit ChatGPT completely, then open it again.</p>
+      <p>AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock. A shell profile alone does not set the environment for Dock launches. If ChatGPT reopened automatically before the login task finished, quit it and reopen it after login. Other applications in your session may also inherit this variable.</p>
       <div class="note">ChatGPT Desktop only works with GPT models (for example <code>gpt-5.6-sol</code>) and cannot be configured with Claude models; AI Helper refuses to write a Claude model to the ChatGPT config. Use Claude models in Claude Code or Cursor.</div>
 
       <h2>Option 2: configure it in one step with AI Helper</h2>
       <ol>
         <li>Launch AI Helper and open the <strong>ChatGPT</strong> panel.</li>
         <li>Choose a node: the <strong>BobAPI official node</strong> (BobAPI 官方节点, <code>https://bob-api.com/</code>, recommended) or the <strong>TaijiAI accelerated node</strong> (TaijiAI 加速节点, <code>https://taijiai.online/</code>, a backup line). Enter your API key (or sign in to a Bob API account for one-click setup) and choose a GPT model (for example <code>gpt-5.6-sol</code>). The first time you use a hand-entered key with a node, click <em>Confirm for this node</em> (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node.</li>
-        <li>Click <em>Confirm and save ChatGPT config</em> (确认并保存 ChatGPT 配置); AI Helper writes once the streaming connection test passes. On Windows it stores the key in the current user's <code>CUSTOM_OPENAI_API_KEY</code> environment variable and tells the system to refresh its environment. On macOS it stores the key in <code>experimental_bearer_token</code> inside <code>[model_providers.custom]</code>.</li>
-        <li>Quit ChatGPT Desktop completely and open it again, or launch ChatGPT straight from AI Helper.</li>
+        <li>Click <em>Confirm and save ChatGPT config</em> (确认并保存 ChatGPT 配置); AI Helper writes once the streaming connection test passes. On Windows it stores the key in the current user's <code>CUSTOM_OPENAI_API_KEY</code> environment variable and tells the system to refresh its environment. On macOS it saves the key to Keychain and sets the GUI session variable.</li>
+        <li>Quit ChatGPT Desktop completely, then reopen it from the Dock, the Start menu or AI Helper.</li>
       </ol>
       <div class="table-wrap">
         <table>
@@ -153,28 +153,31 @@ wire_api = "responses"</code></pre>
             <tr><td><code>model</code></td><td>Writes the model you chose (Claude models are rejected)</td></tr>
             <tr><td><code>model_provider</code></td><td>Sets it to <code>"custom"</code></td></tr>
             <tr><td><code>base_url</code> in <code>[model_providers.custom]</code></td><td>Writes the selected node's URL, adding <code>/v1</code> if it's missing</td></tr>
-            <tr><td>Where the key lives</td><td>Windows: <code>env_key = "CUSTOM_OPENAI_API_KEY"</code>, with the key in the user variable of that name. macOS: <code>experimental_bearer_token</code>, with no <code>env_key</code></td></tr>
+            <tr><td>Where the key lives</td><td>Both platforms use <code>env_key = "CUSTOM_OPENAI_API_KEY"</code>. Windows uses a user variable. macOS restores it from Keychain at login.</td></tr>
             <tr><td>Other credential headers in <code>custom</code>, such as <code>Authorization</code></td><td>Removed, so there is exactly one key source</td></tr>
-            <tr><td>Other providers, profiles, sandbox settings, etc.</td><td>Left untouched</td></tr>
+            <tr><td>Legacy profile and other providers</td><td>Preserves approval and sandbox settings and compatible providers. Removes conflicting providers and the legacy selector when switching to BobAPI.</td></tr>
           </tbody>
         </table>
       </div>
-      <div class="note">AI Helper only manages the provider named <code>custom</code>. Any other providers, profiles and sandbox settings you have in <code>config.toml</code> are kept. With one-click setup (which requires signing in to a Bob API account), ChatGPT uses the key from the <code>Codex-不降质</code> group — the key group in a Bob API account reserved for ChatGPT Desktop (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>gpt-5.6-sol</code>.</div>
+      <div class="note">AI Helper removes previous routing headers, query parameters and model catalog overrides when switching to BobAPI. Backups can contain old credentials. Keep them private. With one-click setup (which requires signing in to a Bob API account), ChatGPT uses the key from the <code>Codex-不降质</code> group — the key group in a Bob API account reserved for ChatGPT Desktop (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>gpt-5.6-sol</code>.</div>
 
+      <h2>Verify that BobAPI received the request</h2>
+      <p>Restart ChatGPT, open a new local Codex task, check the selected model and ask it to reply with just <code>gateway-ok</code>. Follow <a href="https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway#verify-the-connection">OpenAI’s verification steps</a> and match the time, model and key group in the BobAPI request log. A reply alone cannot identify the route.</p>
       <h2>How to restore your original settings</h2>
-      <p>Before AI Helper changes your ChatGPT settings for the first time, it saves a snapshot that covers both <code>config.toml</code> and the related environment variable. Use one-click restore on the Settings page to roll it back.</p>
+      <p>Use one-click restore on the Settings page to restore the original configuration from the first snapshot. On macOS, AI Helper also removes its login task and restores the previous value from Keychain if the session variable still contains the managed key.</p>
 
       <h2>FAQ</h2>
       <h3>On Windows, ChatGPT Desktop says it cannot find the API key. What's wrong?</h3>
       <p>On Windows, ChatGPT Desktop reads the key from the user environment variable named in <code>env_key</code>, <code>CUSTOM_OPENAI_API_KEY</code>. A ChatGPT window that was already running does not see a newly set variable, so quit ChatGPT completely (including the tray process) and open it again.</p>
-      <h3>Why doesn't AI Helper use an environment variable on macOS?</h3>
-      <p>ChatGPT Desktop opened from the Dock or Launchpad does not inherit variables from your shell profile or from other processes. So on macOS AI Helper stores the key in the <code>experimental_bearer_token</code> field of <code>[model_providers.custom]</code> and removes <code>env_key</code>. Do the same if you configure it by hand.</p>
+      <h3>How does AI Helper restore the macOS environment at login?</h3>
+      <p>AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock. Other applications in the same session may inherit this variable.</p>
+      <p>Each time AI Helper overwrites an existing configuration, <code>config.toml.bak</code> keeps only the previous version. Keep it private because it may contain an old key. Reset uses a separate snapshot taken before the first change.</p>
       <h3>Can I use a Claude model in ChatGPT Desktop?</h3>
       <p>No. ChatGPT Desktop only works with GPT models, and AI Helper refuses to save a Claude model for it. Use Claude models in Claude Code or Cursor instead.</p>
       <h3>Why do I get model_not_found?</h3>
       <p>The group your API key belongs to does not offer that model. Pick a model again from the list AI Helper fetched from the selected node.</p>
-      <h3>Saving fails with "the active Codex profile uses another provider". What does that mean?</h3>
-      <p>The top-level <code>profile</code> in <code>config.toml</code> points at a profile that uses a different <code>model_provider</code>. To avoid showing one configuration in the app while ChatGPT actually uses another, AI Helper stops saving. Switch to a profile that uses <code>custom</code>, or remove the top-level <code>profile</code> setting, then save again.</p>
+      <h3>What happens to my old provider and profile when I switch to BobAPI?</h3>
+      <p>AI Helper backs up the existing file, carries over approval and sandbox settings from the active legacy profile, removes the old profile selector and sets custom as the provider. It keeps compatible providers and removes entries with reserved names, incompatible protocols or references to the same key variable. It creates the configuration if the file is missing or empty.</p>
 
       <h2>Reference: OpenAI documentation</h2>
       <ul>

@@ -19,7 +19,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.93">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,7 +32,7 @@
         "description": "Claude Code、ChatGPT Desktop、Cursor、WorkBuddy、Accio Work、DeepSeek Harness 以及 AI Helper 自身的配置文件路径、关键字段、环境变量和本地 Bridge 端口速查表。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-22",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "about": [
@@ -69,7 +69,7 @@
           {
             "@type": "Question",
             "name": "ChatGPT Desktop 的 API Key 存在哪里？",
-            "acceptedAnswer": { "@type": "Answer", "text": "在 Windows 上，AI Helper 把 Key 写入当前用户的 CUSTOM_OPENAI_API_KEY 环境变量，config.toml 中的 env_key 指向它。在 macOS 上，环境变量传不到从程序坞打开的 ChatGPT Desktop，所以 AI Helper 把 Key 直接写在 [model_providers.custom] 的 experimental_bearer_token 中，不使用 env_key。修改后需彻底退出 ChatGPT Desktop 再重新打开。" }
+            "acceptedAnswer": { "@type": "Answer", "text": "Windows 使用用户环境变量 CUSTOM_OPENAI_API_KEY。macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。" }
           },
           {
             "@type": "Question",
@@ -97,7 +97,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / 配置文件路径与环境变量大全</p>
     <article>
       <h1>AI 编程客户端配置文件路径与环境变量大全（Windows &amp; macOS）</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.92</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.93</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-22">2026-12-22</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>Claude Code 读 <code>~/.claude/settings.json</code>，ChatGPT Desktop 读 <code>~/.codex/config.toml</code>，WorkBuddy 读 <code>~/.workbuddy/models.json</code>，DeepSeek Harness 读 <code>~/.dsh/profiles/desktop/cordis.patch.yml</code> 和 <code>~/.dsh/.credentials.yaml</code>。Cursor 和 Accio Work 不能直接填第三方 API，AI Helper 把它们的配置放在 <code>~/.ai-helper/</code> 下，并通过本地 Bridge（<code>127.0.0.1:8969</code> / <code>127.0.0.1:8787</code>）接入。Windows 上 <code>~</code> 即 <code>C:\Users\&lt;用户名&gt;</code>。</p>
@@ -155,12 +155,12 @@
         <table style="min-width: 640px">
           <tbody>
             <tr><th>配置文件</th><td>Windows：<code>C:\Users\&lt;用户名&gt;\.codex\config.toml</code><br>macOS：<code>/Users/&lt;用户名&gt;/.codex/config.toml</code></td></tr>
-            <tr><th>关键字段</th><td>顶层 <code>model</code>、<code>model_provider = "custom"</code>；<code>[model_providers.custom]</code> 中的 <code>base_url</code>（以 <code>/v1</code> 结尾），以及 Windows 上的 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code> 或 macOS 上的 <code>experimental_bearer_token</code></td></tr>
-            <tr><th>API Key 存放</th><td>Windows：环境变量 <code>CUSTOM_OPENAI_API_KEY</code>，AI Helper 写入当前用户环境变量（注册表 <code>HKEY_CURRENT_USER\Environment</code>）并通知系统刷新；macOS：环境变量传不到 ChatGPT Desktop，Key 写入 <code>[model_providers.custom]</code> 的 <code>experimental_bearer_token</code>，不写 <code>env_key</code></td></tr>
+            <tr><th>关键字段</th><td>顶层 <code>model</code>、<code>model_provider = "custom"</code>；<code>[model_providers.custom]</code> 中的 <code>base_url</code>（以 <code>/v1</code> 结尾），以及 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code></td></tr>
+            <tr><th>API Key 存放</th><td>两个平台都使用 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code>。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。</td></tr>
             <tr><th>模型限制</th><td>只接受 GPT 系列模型；AI Helper 拒绝把 Claude 模型写入 ChatGPT 配置</td></tr>
             <tr><th>AI Helper 修改</th><td>上述字段；<code>custom</code> provider 缺少 <code>name</code> 时补为 <code>Custom</code>、缺少 <code>wire_api</code> 时补为 <code>responses</code>；移除 <code>custom</code> provider 中的 <code>env_key_instructions</code>、<code>auth</code>、<code>requires_openai_auth</code> 以及 <code>http_headers</code> / <code>env_http_headers</code> 中的鉴权类请求头；当前活动 profile 使用 <code>custom</code> 且覆盖了模型时，同步更新该 profile 的 <code>model</code></td></tr>
             <tr><th>AI Helper 保留</th><td>其他 provider、其他 profile、sandbox 与审批设置等全部内容</td></tr>
-            <tr><th>备份 / 快照</th><td>写入前备份为 <code>config.toml.bak</code>；快照同时记录 <code>config.toml</code> 和 <code>CUSTOM_OPENAI_API_KEY</code> 的原值</td></tr>
+            <tr><th>备份 / 快照</th><td><code>config.toml.bak</code> 只保留最近一次覆盖前的版本，可能含旧密钥，请妥善保管。一键恢复使用首次修改前的独立快照。</td></tr>
             <tr><th>Windows 安装探测</th><td>Microsoft Store 应用包；<code>C:\Users\&lt;用户名&gt;\AppData\Local\Programs\ChatGPT\ChatGPT.exe</code>；<code>C:\Users\&lt;用户名&gt;\AppData\Local\ChatGPT\ChatGPT.exe</code>；<code>C:\Program Files\ChatGPT\ChatGPT.exe</code></td></tr>
             <tr><th>macOS 安装探测</th><td><code>/Applications/ChatGPT.app</code>、<code>~/Applications/ChatGPT.app</code></td></tr>
           </tbody>
@@ -256,7 +256,7 @@
           </thead>
           <tbody>
             <tr><td><code>ANTHROPIC_BASE_URL</code> / <code>ANTHROPIC_AUTH_TOKEN</code> / <code>ANTHROPIC_MODEL</code></td><td>Claude Code</td><td>AI Helper 写在 <code>settings.json</code> 的 <code>env</code> 字段中，不修改系统环境变量</td></tr>
-            <tr><td><code>CUSTOM_OPENAI_API_KEY</code></td><td>ChatGPT Desktop</td><td>仅 Windows：<code>env_key</code> 指向的 Key 变量，写入当前用户环境变量；macOS 上 Key 写在 <code>config.toml</code> 的 <code>experimental_bearer_token</code> 中</td></tr>
+            <tr><td><code>CUSTOM_OPENAI_API_KEY</code></td><td>ChatGPT Desktop</td><td>Windows 使用用户环境变量，macOS 使用登录任务恢复同名变量。</td></tr>
             <tr><td><code>WORKBUDDY_CONFIG_DIR</code> / <code>CODEBUDDY_CONFIG_DIR</code></td><td>WorkBuddy</td><td>设置后 AI Helper 改用该目录下的 <code>models.json</code></td></tr>
             <tr><td><code>DSH_HOME</code></td><td>DeepSeek Harness</td><td>覆盖默认配置目录 <code>~/.dsh</code></td></tr>
             <tr><td><code>GATEWAY_BASE_URL</code>、<code>ADK_BASE_URL</code>、<code>ADK_MODEL</code>、<code>EMBEDDING_BASE_URL</code>、<code>EMBEDDING_MODEL</code></td><td>Accio Work</td><td>AI Helper 启动 Accio Work 时注入，指向本地 Bridge（macOS 仅 <code>GATEWAY_BASE_URL</code>）</td></tr>
@@ -284,7 +284,7 @@
       <h3>哪些客户端需要本地 Bridge？端口是多少？</h3>
       <p>Cursor 和 Accio Work 需要。Cursor 的 Bridge 默认监听 <code>127.0.0.1:8969</code>，Accio Work 的 Bridge 默认监听 <code>127.0.0.1:8787</code>。首选端口被占用时，AI Helper 会依次尝试后面 20 个端口，并把实际端口写回配置。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 直接连接配置文件中写入的 API 地址，不经过 Bridge。</p>
       <h3>ChatGPT Desktop 的 API Key 存在哪里？</h3>
-      <p>在 Windows 上，AI Helper 把 Key 写入当前用户的 <code>CUSTOM_OPENAI_API_KEY</code> 环境变量，<code>config.toml</code> 中的 <code>env_key</code> 指向它。在 macOS 上，环境变量传不到从程序坞打开的 ChatGPT Desktop，所以 AI Helper 把 Key 直接写在 <code>[model_providers.custom]</code> 的 <code>experimental_bearer_token</code> 中，不使用 <code>env_key</code>。修改后需彻底退出 ChatGPT Desktop 再重新打开。</p>
+      <p>两个平台都使用 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code>。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。</p>
       <h3>如何把所有客户端恢复到 AI Helper 修改前的状态？</h3>
       <p>在 AI Helper 的设置 → 客户端配置 → 恢复所有客户端原生配置中点击「清除配置」。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 会按 <code>~/.ai-helper/reset_state.json</code> 中的快照恢复，文件在接管后被改动过的只清理受管字段；Cursor 和 Accio Work 会停止 Bridge、删除 AI Helper 专用配置，Cursor 的客户端补丁也会被还原。</p>
 
