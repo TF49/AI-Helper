@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>公告管理 · AI Helper</title>
+    <link rel="stylesheet" href="./admin.css" />
+    <script type="module" src="./admin.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong><i>AI</i> AI Helper</strong><span>公告管理</span>
+      <div class="grow"></div>
+      <button id="theme">切换外观</button
+      ><button id="logout" hidden>退出登录</button>
+    </header>
+    <p id="message" role="status" hidden></p>
+    <form id="login" class="panel">
+      <h1>管理员登录</h1>
+      <p>使用 AI Helper 监控后台的管理员账号。</p>
+      <label
+        >管理员账号<input name="username" autocomplete="username" required
+      /></label>
+      <label
+        >密码<input
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required
+      /></label>
+      <button class="primary">登录</button>
+    </form>
+    <main hidden>
+      <section id="library">
+        <div class="bar">
+          <h1>公告管理</h1>
+          <button id="reload">刷新</button
+          ><button class="primary" id="new">＋ 新建公告</button>
+        </div>
+        <div class="bar">
+          <input
+            type="search"
+            placeholder="搜索标题"
+            aria-label="搜索标题"
+            id="search"
+          />
+          <select aria-label="发布状态" id="status">
+            <option>全部状态</option>
+            <option>草稿</option>
+            <option>待发布</option>
+            <option>生效中</option>
+            <option>已过期</option>
+            <option>已下架</option>
+            <option>已删除</option>
+          </select>
+        </div>
+        <div id="list"></div>
+      </section>
+      <form id="editor" hidden>
+        <div class="bar">
+          <h1 id="heading"></h1>
+          <button type="button" id="back">返回列表</button>
+        </div>
+        <div class="columns">
+          <section class="panel">
+            <h2>公告内容</h2>
+            <label
+              >标题<input
+                name="title"
+                maxlength="100"
+                required
+                placeholder="输入公告标题"
+            /></label>
+            <label
+              >正文 · Markdown<textarea
+                name="body"
+                maxlength="16000"
+                required
+                rows="12"
+                placeholder="支持标题、粗体、列表、代码和链接"
+              ></textarea>
+            </label>
+            <label
+              >封面图片<input
+                name="image"
+                type="url"
+                placeholder="官网 HTTPS 图片地址"
+            /></label>
+            <div class="row">
+              <label
+                >按钮文字<input
+                  name="button"
+                  maxlength="32"
+                  placeholder="了解详情" /></label
+              ><label
+                >跳转地址<input
+                  name="url"
+                  type="url"
+                  placeholder="https://bob-api.com/"
+              /></label>
+            </div>
+            <small
+              >支持官网、bob-api.com 和 GitHub 项目页。图片使用官网
+              PNG、JPEG、WebP 或 GIF 直链。</small
+            >
+          </section>
+          <section class="panel">
+            <h2>投放设置</h2>
+            <div class="row">
+              <label>公告类型<select name="type"></select></label
+              ><label>接收平台<select name="platform"></select></label>
+            </div>
+            <div class="row">
+              <label
+                >最低版本<input name="minVersion" placeholder="不限" /></label
+              ><label
+                >最高版本<input name="maxVersion" placeholder="不限"
+              /></label>
+            </div>
+            <label
+              >指定版本<input name="versions" placeholder="如 1.0.92, 1.0.93"
+            /></label>
+            <div class="row">
+              <label
+                >优先级 · 数字越大越靠前<input
+                  name="priority"
+                  type="number"
+                  min="0"
+                  max="999"
+                  value="0" /></label
+              ><label><input name="pinned" type="checkbox" />置顶公告</label>
+            </div>
+            <label
+              >发布时间 · 留空立即发布<input
+                name="publishAt"
+                type="datetime-local"
+                step="0.001"
+            /></label>
+            <label
+              >过期时间 · 留空长期有效<input
+                name="expiresAt"
+                type="datetime-local"
+                step="0.001"
+            /></label>
+            <small id="zone"></small>
+            <div class="row">
+              <label
+                ><input name="auto" type="checkbox" checked />自动弹窗</label
+              ><label
+                ><input
+                  name="later"
+                  type="checkbox"
+                  checked
+                />允许稍后提醒</label
+              >
+            </div>
+            <small>仅重要和紧急公告支持弹窗。</small>
+            <label id="again"
+              ><input name="remind" type="checkbox" />重新提醒已读用户</label
+            >
+          </section>
+        </div>
+        <div class="actions panel">
+          <button type="button" id="preview">预览</button
+          ><button type="button" id="draft">保存草稿</button
+          ><button type="button" class="primary" id="publish">发布公告</button>
+        </div>
+      </form>
+    </main>
+    <dialog>
+      <div class="bar">
+        <h2 id="caption"></h2>
+        <button id="close">关闭</button>
+      </div>
+      <div id="detail"></div>
+    </dialog>
+  </body>
+</html>

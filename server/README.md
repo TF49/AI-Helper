@@ -4,6 +4,8 @@
 
 ---
 
+远程公告的部署、授权、操作与备份见 [公告管理与发布指南](../docs/公告管理与发布指南.md)。同时升级现有服务时，先补全管理员密码和会话密钥。
+
 ## 一、核心定位与真实性保障
 
 1. **服务对象**：仅限内部开发与运维人员使用（内部专用，严禁对外公开发布）。
@@ -54,7 +56,7 @@ flowchart TD
 如果您的服务器已安装 Docker 和 Docker Compose，只需 1 步即可启动 MySQL 8.0 与监控 API：
 
 1. 将 `server/` 和 `website/` 目录上传到服务器同一父级目录下（例如 `/opt/ai-helper/`）。
-2. 进入 `server/` 目录执行：
+2. 进入 `server/` 目录，按下文配置 `.env`（Docker 中使用 `DB_HOST=mysql`，设置 `MYSQL_ROOT_PASSWORD`，并让 `DB_PASSWORD` 与之匹配），然后执行
    ```bash
    docker compose up -d
    ```
@@ -119,7 +121,7 @@ pm2 startup
 
 1. **访问开发者监控中心与登录**：
    - 打开浏览器访问：`http://<您的服务器IP>:3001/diagnostics.html`。
-   - 首次访问弹出管理员登录窗口，输入设置的 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD`（默认 `admin` / `admin123`）。
+   - 首次访问弹出管理员登录窗口，输入设置的 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD`（需在服务端设置密码）。
    - 支持勾选「保持登录状态（30 天）」，登录成功后自动颁发 HMAC-SHA256 签名 Session Token 并持久化登录态。
    - 顶部导航栏显示当前登录管理员身份及「退出登录」按钮。
    - 顶部状态指示点显示：`🟢 MySQL 已连接 (Host: 127.0.0.1, 累计 N 台设备)`。

@@ -548,6 +548,7 @@ export interface AppSettings {
   minimizeToTray: boolean;
   startupPage: MainNav;
   showAnnouncementModal: boolean;
+  announcementInterval: number;
   language: string;
   enableAurora: boolean;
 }

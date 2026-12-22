@@ -26,7 +26,9 @@ import { getVersion } from "@tauri-apps/api/app";
 import { BuildBadge } from "./components/BuildBadge";
 import { BrandLogo } from "./components/BrandIcons";
 import { WorkspaceView } from "./components/views/WorkspaceView";
-import { AnnouncementModal, LATEST_ANNOUNCEMENT_ID } from "./components/AnnouncementModal";
+import { useAnnouncements } from "./lib/useAnnouncements";
+import { version as buildVersion } from "../package.json";
+import { AnnouncementModal } from "./components/AnnouncementModal";
 import { QuickToolsModal } from "./components/QuickToolsModal";
 import { FeedbackModal } from "./components/FeedbackModal";
 import { CommunityModal, COMMUNITY_DISMISSED_KEY } from "./components/CommunityModal";
@@ -83,7 +85,8 @@ export default function App() {
 }
 
 function AppContent() {
-  const { settings } = useSettings();
+  const preferences = useSettings();
+  const { settings } = preferences;
 
   const [mainNav, setMainNav] = useState<MainNav>(() => {
     const startup = settings.startupPage;
@@ -103,23 +106,6 @@ function AppContent() {
   const [initModalOpen, setInitModalOpen] = useState(false);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [qqGroupModalOpen, setQqGroupModalOpen] = useState(false);
-  const [announcementModalOpen, setAnnouncementModalOpen] = useState(false);
-  const [hasUnreadAnnouncement, setHasUnreadAnnouncement] = useState<boolean>(() => {
-    return localStorage.getItem("ai_helper_read_announcement_id") !== LATEST_ANNOUNCEMENT_ID;
-  });
-
-  const handleOpenAnnouncement = () => {
-    setAnnouncementModalOpen(true);
-    localStorage.setItem("ai_helper_read_announcement_id", LATEST_ANNOUNCEMENT_ID);
-    setHasUnreadAnnouncement(false);
-  };
-
-  const handleCloseAnnouncement = () => {
-    setAnnouncementModalOpen(false);
-    localStorage.setItem("ai_helper_read_announcement_id", LATEST_ANNOUNCEMENT_ID);
-    setHasUnreadAnnouncement(false);
-  };
-
   // 社群渠道全部来自管理员后台；一个可显示的渠道都没有时，所有入口都不显示
   const communityChannels = useCommunityChannels(qqGroupModalOpen);
   const hasCommunity = communityChannels.length > 0;
@@ -205,6 +191,13 @@ function AppContent() {
     handleExit: handleUpdateExit,
   } = useAppUpdater();
 
+  const announcements = useAnnouncements(
+    appVersion, settings,
+    !isBootCheckComplete || !isAuthReady || !authState.is_logged_in ||
+    updatePhase !== "idle" || loginModalOpen || tokenModalOpen || initModalOpen ||
+    feedbackModalOpen || qqGroupModalOpen || toolsOpen || helpMenuOpen || userMenuOpen,
+  );
+
   const checkNetwork = async () => {
     setNetworkState("checking");
     try {
@@ -257,9 +250,9 @@ function AppContent() {
     if (isTauri) {
       void getVersion()
         .then((v) => setAppVersion(v))
-        .catch(() => setAppVersion("1.0.72"));
+        .catch(() => setAppVersion(buildVersion));
     } else {
-      setAppVersion("1.0.72 (Web Preview)");
+      setAppVersion(buildVersion);
     }
   }, []);
 
@@ -436,6 +429,20 @@ function AppContent() {
 
         {/* 右侧：帮助支持 Popover + 日夜主题切换 + Windows 窗口控制按钮 */}
         <div className="flex items-center gap-1.5 pr-1 pointer-events-auto">
+          <button
+            type="button"
+            className="relative flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-black/5 hover:text-blue-600 dark:text-gray-300 dark:hover:bg-white/10"
+            title="公告中心"
+            aria-label={`公告中心，${announcements.unread} 条未读`}
+            onClick={announcements.openCenter}
+          >
+            <Bell size={16} />
+            {announcements.unread > 0 && (
+              <span className="absolute -right-1 -top-0.5 min-w-[15px] rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-[15px] text-white ring-1 ring-white dark:ring-slate-900">
+                {announcements.unread > 99 ? "99+" : announcements.unread}
+              </span>
+            )}
+          </button>
           {/* 帮助中心快捷菜单 (含公告、售后群、反馈、更新、后台运行) */}
           <Popover.Root open={helpMenuOpen} onOpenChange={setHelpMenuOpen}>
             <Popover.Trigger asChild>
@@ -445,9 +452,6 @@ function AppContent() {
                 title="帮助与常用支持"
               >
                 <HelpCircle size={15} />
-                {hasUnreadAnnouncement && (
-                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-black" />
-                )}
               </button>
             </Popover.Trigger>
             <Popover.Portal>
@@ -465,7 +469,7 @@ function AppContent() {
                   <button
                     type="button"
                     onClick={() => {
-                      handleOpenAnnouncement();
+                      announcements.openCenter();
                       setHelpMenuOpen(false);
                     }}
                     className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-slate-700 dark:text-gray-200 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer text-left"
@@ -899,6 +903,7 @@ function AppContent() {
                 >
                   <Suspense fallback={null}>
                   <SettingsView
+                    preferences={preferences}
                     appVersion={appVersion}
                     onOpenFeedback={() => setFeedbackModalOpen(true)}
                     onCheckUpdates={() => void checkForUpdates(true)}
@@ -949,11 +954,7 @@ function AppContent() {
         channels={communityChannels}
       />
 
-      <AnnouncementModal
-        open={announcementModalOpen}
-        onClose={handleCloseAnnouncement}
-        appVersion={appVersion}
-      />
+      <AnnouncementModal center={announcements} />
 
       <ForceUpdateModal
         phase={updatePhase}

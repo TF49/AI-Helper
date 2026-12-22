@@ -20,6 +20,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
+import { initAnnouncements, registerAnnouncements } from './announcements.js';
 
 dotenv.config();
 
@@ -31,7 +32,11 @@ const PORT = process.env.PORT || 3001;
 
 // 中间件配置
 const corsOrigin = process.env.CORS_ORIGIN || '*';
-app.use(cors({ origin: corsOrigin }));
+// 公告跨域策略和监控后台独立。预检和实际请求必须使用同一套规则。
+app.use(cors((req, done) => done(null, req.path === '/api/announcements'
+  ? { origin: '*', methods: ['GET'], allowedHeaders: ['If-None-Match'], exposedHeaders: ['ETag'] }
+  : { origin: corsOrigin }
+)));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -81,6 +86,7 @@ app.use(express.static(path.join(__dirname, '../website')));
 // 数据库连接池
 let pool = null;
 let isDbConnected = false;
+let announcementsReady = false;
 let dbMeta = {
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT) || 3306,
@@ -213,6 +219,12 @@ async function initDatabase(retryCount = 0, maxRetries = 8) {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='管理员配置的应用设置';
     `);
 
+    try {
+      await initAnnouncements(conn);
+      announcementsReady = true;
+    } catch (error) {
+      console.error('[Announcements] 表初始化失败，请检查建表权限并重启服务', error.code);
+    }
     conn.release();
     isDbConnected = true;
     dbMeta.error = null;
@@ -290,9 +302,22 @@ app.get('/api/health', async (req, res) => {
 // 认证与登录态管理体系 (账号密码 + HMAC-SHA256 会话 Token)
 // -----------------------------------------------------------------------------
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN;
-const SESSION_SECRET = process.env.SESSION_SECRET || ADMIN_TOKEN || 'ai_helper_telemetry_jwt_secret_2026';
+const configuredSecret = process.env.SESSION_SECRET;
+const invalidSecret = configuredSecret && (configuredSecret.length < 32 || configuredSecret.startsWith('<CHANGE_ME'));
+const SESSION_SECRET = configuredSecret && !invalidSecret ? configuredSecret : crypto.randomBytes(32).toString('hex');
+
+registerAnnouncements(app, () => announcementsReady && isDbConnected ? pool : null, (req, res, next) => {
+  const token = req.get('Authorization');
+  const auth = token?.startsWith('Bearer ') && verifyAuthToken(token.slice(7));
+  if (!auth?.valid) return res.status(401).json({ error: '请先登录' });
+  if (auth.user.role !== 'admin' || auth.user.username !== ADMIN_USERNAME) {
+    return res.status(403).json({ error: '需要管理员权限' });
+  }
+  req.user = auth.user;
+  next();
+}, adminLimiter);
 
 // 已注销 Session Token 黑名单
 const revokedTokens = new Set();
@@ -433,6 +458,11 @@ function requireAdminAuth(req, res, next) {
 // 认证接口处理函数 (支持独立导出与单元测试)
 // -----------------------------------------------------------------------------
 async function loginHandler(req, res) {
+  if (!ADMIN_PASSWORD || ADMIN_PASSWORD === 'admin123' || ADMIN_PASSWORD.startsWith('<CHANGE_ME') ||
+      invalidSecret) {
+    return res.status(503).json({ success: false, error: '请先在服务器配置管理员密码和安全的会话密钥' });
+  }
+  res.set('Cache-Control', 'no-store');
   const { username, password, rememberMe } = req.body || {};
   if (!username || !password) {
     return res.status(400).json({ success: false, error: '请输入用户名与密码' });
@@ -1166,7 +1196,7 @@ const isDirectRun = Boolean(process.argv[1]) && path.resolve(fileURLToPath(impor
 
 if (isDirectRun) {
   initDatabase().finally(() => {
-    app.listen(PORT, '0.0.0.0', () => {
+    app.listen(PORT, process.env.HOST || '0.0.0.0', () => {
       console.log(`====================================================`);
       console.log(`🚀 AI-Helper 内部开发全量诊断监控服务已启动!`);
       console.log(`📡 服务监听端口: http://localhost:${PORT}`);

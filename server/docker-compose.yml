@@ -7,7 +7,7 @@ services:
     container_name: ai_helper_mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password_here}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请设置 MySQL 密码}
       MYSQL_DATABASE: ai_helper_telemetry
     # 不暴露 MySQL 端口到宿主机，仅允许内部服务间通信
     expose:
@@ -23,7 +23,7 @@ services:
       - --innodb-buffer-pool-size=32M
       - --max-connections=50
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD:-root_password_here} --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot --silent"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -42,8 +42,11 @@ services:
       DB_HOST: mysql
       DB_PORT: 3306
       DB_USER: root
-      DB_PASSWORD: ${DB_PASSWORD:-${MYSQL_ROOT_PASSWORD:-root_password_here}}
+      DB_PASSWORD: ${DB_PASSWORD:-${MYSQL_ROOT_PASSWORD}}
       DB_NAME: ai_helper_telemetry
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请设置管理员密码}
+      SESSION_SECRET: ${SESSION_SECRET:?请设置会话密钥}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?请在 .env 中设置 ADMIN_TOKEN}
       SERVER_PUBLIC_URL: ${SERVER_PUBLIC_URL:-}
       DATA_RETENTION_DAYS: ${DATA_RETENTION_DAYS:-90}

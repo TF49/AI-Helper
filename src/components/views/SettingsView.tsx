@@ -44,6 +44,7 @@ import {
 type SettingsTab = "general" | "appearance" | "about";
 
 interface SettingsViewProps {
+  preferences: ReturnType<typeof useSettings>;
   appVersion: string;
   onOpenFeedback: () => void;
   onCheckUpdates: () => void | Promise<unknown>;
@@ -68,13 +69,14 @@ const STARTUP_PAGES: { id: MainNav; label: string }[] = [
 ];
 
 export function SettingsView({
+  preferences,
   appVersion,
   onOpenFeedback,
   onCheckUpdates,
   isCheckingUpdates,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
-  const { settings, loadingAutoStart, updateSetting } = useSettings();
+  const { settings, loadingAutoStart, updateSetting } = preferences;
   const { theme, resolvedTheme, setTheme } = useTheme();
 
   const [langMenuOpen, setLangMenuOpen] = useState(false);
@@ -323,7 +325,7 @@ export function SettingsView({
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                        新公告弹窗框
+                        重要及紧急公告弹窗
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-gray-400 mt-0.5">
                         关闭后，您仍可通过小铃铛查看公告历史。
@@ -334,6 +336,7 @@ export function SettingsView({
                   <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
                     <input
                       type="checkbox"
+                      aria-label="新公告弹窗"
                       checked={settings.showAnnouncementModal}
                       onChange={(e) =>
                         void updateSetting(
@@ -346,6 +349,17 @@ export function SettingsView({
                     <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-white/10 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
                   </label>
                 </div>
+
+                <label className="flex items-center justify-between gap-2 px-4 py-3 text-xs">
+                  公告检查间隔
+                  <select
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-white/10 dark:bg-slate-900"
+                    value={settings.announcementInterval}
+                    onChange={(e) => void updateSetting("announcementInterval", Number(e.target.value))}
+                  >
+                    {[5, 10, 15, 30, 60].map((n) => <option key={n} value={n}>{n} 分钟</option>)}
+                  </select>
+                </label>
 
                 {/* 5. 界面语言 (复刻图二下拉列表) */}
                 <div className="flex items-center justify-between p-4 hover:bg-slate-50/50 dark:hover:bg-white/[0.02] transition-colors relative">
