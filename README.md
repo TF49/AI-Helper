@@ -29,7 +29,7 @@ English | [简体中文](./README_ZH.md)
 
 **Bob AI Helper** (shown in the app as "AI Helper") is a free, MIT-licensed desktop app for Windows and macOS that sets the API endpoint, API key and model for your AI coding clients from one place. It detects installed clients, runs a real streaming connection test, writes their local config files once it passes, and launches or restarts the client. Cursor and Accio Work reach third-party models through a built-in local bridge; DeepSeek Harness gets one API key split across Claude, GPT and Chinese-model routes by protocol.
 
-- **Current version:** <!--ver-->v1.0.92<!--/ver--> (<!--date-->2026-12-19<!--/date-->)
+- **Current version:** <!--ver-->v1.0.93<!--/ver--> (<!--date-->2026-12-22<!--/date-->)
 - **Platforms:** Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon and Intel
 - **License:** MIT. The app is free; model usage is billed by Bob API.
 - **Built with:** Tauri 2, Rust, React, TypeScript
@@ -66,14 +66,14 @@ English | [简体中文](./README_ZH.md)
 
 ## Download
 
-Current release: **<!--ver-->v1.0.92<!--/ver-->**
+Current release: **<!--ver-->v1.0.93<!--/ver-->**
 
 | Platform | Package | Official mirror | GitHub |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.92-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.92/AI-Helper-v1.0.92-Windows-x64-Setup.exe) |
-| Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.92-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.92/AI-Helper-v1.0.92-Windows-x64-Standalone.zip) |
+| Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.93-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.93/AI-Helper-v1.0.93-Windows-x64-Setup.exe) |
+| Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.93-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.93/AI-Helper-v1.0.93-Windows-x64-Standalone.zip) |
 | macOS 11+ Apple Silicon | `aarch64.dmg` (signed and notarized) | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg) | [Download](https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg) |
-| macOS 11+ Intel | `x64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.92-macOS-x64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.92/AI-Helper-v1.0.92-macOS-x64.dmg) |
+| macOS 11+ Intel | `x64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.93-macOS-x64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.93/AI-Helper-v1.0.93-macOS-x64.dmg) |
 
 All versions are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases). Only download from the official site or GitHub Releases.
 
@@ -122,7 +122,7 @@ Yes. The app is MIT-licensed and free. Model usage is billed by Bob API.
 AI Helper is built for the Bob API service. Each panel offers the BobAPI official node and the TaijiAI accelerated node (backup line); you paste an API key or sign in for one-click setup. Account keys and one-click setup only work with the BobAPI official node; a hand-entered key must be confirmed once per node (确认用于此节点). It does not provide a field for other API providers.
 
 **Is my API key uploaded anywhere?**
-No. Keys are written only to local config files and sent only to the BobAPI node you select.
+AI Helper stores keys locally. Account keys go only to BobAPI. To use TaijiAI, enter a separate key and confirm that destination.
 
 **How do I use glm-5.3 or another third-party model in Cursor?**
 Enter the endpoint, key and model in the Cursor panel, pass the test and save; this starts the local bridge (default `127.0.0.1:8969`). Then click **Connect AI Helper** (接入 AI Helper) to patch Cursor, restart Cursor and pick your model from the list. See the [Cursor guide](https://helper.bob-api.com/en/guides/cursor-custom-model.html).
@@ -140,7 +140,9 @@ Cursor uses Connect-RPC / HTTP2 and internal message formats, so changing an Ope
 Claude Code reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_MODEL` from the `env` block of `~/.claude/settings.json`. AI Helper merges those three fields and keeps everything else. See the [Claude Code guide](https://helper.bob-api.com/en/guides/claude-code-custom-api.html).
 
 **How do I set a custom endpoint for ChatGPT Desktop?**
-ChatGPT Desktop reads `[model_providers.custom]` from `~/.codex/config.toml`, with the top-level `model_provider` pointing at it. AI Helper writes the provider's `base_url` and model for you. On Windows the key goes into the `CUSTOM_OPENAI_API_KEY` user variable (`env_key`); on macOS it is stored in the provider entry itself (`experimental_bearer_token`), because a variable would not reach ChatGPT Desktop.
+ChatGPT Desktop reads `[model_providers.custom]` from `~/.codex/config.toml`, with the top-level `model_provider` pointing at it. AI Helper writes the provider's `base_url` and model for you. On Windows the key goes into the `CUSTOM_OPENAI_API_KEY` user variable (`env_key`). AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock.
+
+When AI Helper overwrites an existing file, `config.toml.bak` keeps only the previous version. It may contain an old key. Keep it private. Reset uses a separate snapshot from before the first change.
 
 **Does configuring DeepSeek Harness affect my official DeepSeek account?**
 No. Only `aihelper-*` routes and `AIHELPER_*` key refs in the desktop profile are managed; the official account login, official API-key routes (`api.deepseek.com`) and your own routes are kept. Launch DeepSeek Harness once to initialize it before configuring, then restart it to see the new routes. See the [DeepSeek Harness guide](https://helper.bob-api.com/en/guides/deepseek-harness-custom-api.html).

@@ -22,6 +22,9 @@ export function classifyTestFailure(result: {
   const code = result.statusCode ?? null;
   const message = (result.message ?? "").trim();
   const lower = message.toLowerCase();
+  if (/没有有效订阅|subscription_not_found|no active subscription found for this group/.test(lower)) {
+    return { text: "密钥所属分组没有有效订阅，原来的设置没有变。请检查分组或更换密钥后重试" };
+  }
   // 余额不足有时也以 401 / 403 返回，先按文字判断，免得让用户白白重新登录
   if (
     code === 402 ||

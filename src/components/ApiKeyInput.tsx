@@ -19,7 +19,7 @@ import { TokenSelectModal } from "./auth/TokenSelectModal";
 import { ChannelGroupMonitor } from "./ChannelGroupMonitor";
 import { getUserTokens, getTokenKey, getCredentialStatus, confirmCredentialDestination } from "../lib/api";
 import type { CredentialStatus } from "../lib/api";
-import type { TokenItem } from "../types";
+import { accountGateway, type TokenItem } from "../types";
 import { isKeyMatch, type BoundTokenInfo } from "../lib/useBoundTokenGroup";
 import { getGroupClientRestriction } from "../lib/groupRestrictions";
 import { scheduleClipboardClear } from "../lib/secureClipboard";
@@ -28,6 +28,7 @@ export interface ApiKeyInputProps {
   value: string;
   onChange: (v: string) => void;
   destinationUrl?: string;
+  onDestinationChange: (url: string) => void;
   placeholder?: string;
   envVarName?: string;
   hintText?: string;
@@ -56,6 +57,7 @@ export function ApiKeyInput({
   value,
   onChange,
   destinationUrl = "",
+  onDestinationChange,
   placeholder = "sk-...",
   envVarName,
   hintText,
@@ -273,6 +275,17 @@ export function ApiKeyInput({
     };
   }, [authState.is_logged_in, authState.user?.id, authSessionGeneration, value, boundToken, storageKey]);
 
+  // 账号令牌与官网节点同时更新。手动输入、粘贴和读取本地配置不触发切换。
+  const applyAccountKey = (key: string, source: "selection" | "sync") => {
+    const gateway = accountGateway(effectiveToolId);
+    if (destinationUrl !== gateway) {
+      onDestinationChange(gateway);
+      // 全套同步由发起方统一提示，避免每个已挂载面板重复弹出。
+      if (source === "selection") toast.info("已随账号密钥切换到 BobAPI 官方节点");
+    }
+    onChange(key);
+  };
+
   // 监听全套同步与分组变更事件
   useEffect(() => {
     const handleSyncEvent = (e: Event) => {
@@ -290,7 +303,7 @@ export function ApiKeyInput({
           void getTokenKey(customEvent.detail.id)
             .then((key) => {
               if (request !== syncRequest.current || !isCurrentInput(snapshot)) return;
-              if (key) onChange(key);
+              if (key) applyAccountKey(key, "sync");
             })
             .catch(() => {});
         }
@@ -345,7 +358,7 @@ export function ApiKeyInput({
       window.removeEventListener("ai_helper_sync_all_tokens", handleSyncEvent);
       window.removeEventListener("ai_helper_group_updated", handleGroupUpdated);
     };
-  }, [storageKey, effectiveToolId, onChange, authSessionGeneration]);
+  }, [storageKey, effectiveToolId, onChange, destinationUrl, onDestinationChange, authSessionGeneration]);
 
   const handlePaste = async () => {
     const snapshot = currentInput.current;
@@ -380,7 +393,7 @@ export function ApiKeyInput({
   };
 
   const handleKeySelected = (plainKey: string, token: TokenItem) => {
-    onChange(plainKey);
+    applyAccountKey(plainKey, "selection");
     const info = {
       id: token.id,
       name: token.name,
@@ -724,7 +737,7 @@ export function ApiKeyInput({
                   >
                     {envVarName}
                   </code>
-                  {" "}读取；Windows 写入用户环境变量，macOS/Linux 同步至应用进程（独立终端持久化方式取决于操作系统）。
+                  {" "}读取。Windows 使用用户环境变量，macOS 使用登录钥匙串并在登录时恢复图形会话变量。其他同一用户启动的应用也可能继承该变量。
                 </span>
               ) : hintText ? (
                 <span>{hintText}</span>

@@ -404,6 +404,7 @@ export function AccioWorkPanel() {
                 badgeText="accio_config.json"
                 value={apiKey}
                 destinationUrl={url}
+                onDestinationChange={setUrl}
                 onChange={setApiKey}
                 placeholder="sk-... (填入所选服务商的 API 密钥)"
                 storageLocation="~/.ai-helper/accio_config.json"

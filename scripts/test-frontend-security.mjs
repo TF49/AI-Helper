@@ -29,7 +29,7 @@ const fields = {
     "setSwitchModalState", "loadData", "handleInitiateSwitchGroup", "handleConfirmSwitchGroup", "handleCloseSwitchModal"],
   AuthProvider: ["authState", "wallet", "walletError", "isLoadingWallet", "authSessionGeneration", "isAuthReady",
     "refreshState", "refreshWallet", "logout", "onLoginSuccess", "onTokenSelected", "loginModalOpen"],
-  ApiKeyInput: ["credentialStatus", "confirmingDestination", "credentialError", "boundToken", "groupRestriction", "handleConfirmDestination"],
+  ApiKeyInput: ["credentialStatus", "confirmingDestination", "credentialError", "boundToken", "groupRestriction", "handleConfirmDestination", "handleKeySelected"],
   BoundTokenGroupHost: ["group", "onBoundTokenChange"],
 };
 
@@ -93,6 +93,7 @@ function environment() {
     updateUserTokenGroup: (id, group) => ({ ...fakeToken, id, group }), getAuthState: () => auth(null),
     getUserWallet: () => ({ balance: "fake-wallet" }), logoutAccount: () => undefined, openUrl: () => undefined,
     checkBobApiNetwork: () => ({ reachable: true }),
+    getDshConfig: () => null, fetchDshModels: () => [],
     getUserUsageLogs: () => ({ items: [], total: 0, page: 1, page_size: 20 }),
     getUserUsageStat: () => null,
     getCredentialStatus: () => ({ source: "unknown", authorized: false, can_confirm: true,
@@ -197,12 +198,12 @@ class Harness {
         if (name.endsWith("/tokenKeyFingerprint")) return load("src/lib/tokenKeyFingerprint.ts");
         if (name.endsWith("/secureClipboard")) return { scheduleClipboardClear: (key) => env.clipboardCleanup.push(key) };
         if (name.endsWith("/utils")) return { cn: (...args) => args.filter((arg) => typeof arg === "string").join(" ") };
-        if (name.endsWith("/types")) return { isUserAdmin: (user) => (user?.role || 0) >= 10 };
+        if (name.endsWith("/types")) return load("src/types.ts");
         if (name.endsWith("/ButtonToLoaderToSuccess")) return { ButtonToLoaderToSuccess: button };
         return placeholder;
       };
       const FakeDate = class extends Date { static now() { return env.now; } };
-      const sandbox = { exports, require: requireMock, console: { warn() {}, log() {} }, Date: FakeDate,
+      const sandbox = { exports, URL, require: requireMock, console: { warn() {}, log() {} }, Date: FakeDate,
         __capture: (value) => { this.capture = value; }, window: env.window, document: { body: {} },
         CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
         navigator: { clipboard: { writeText: async (value) => { env.clipboard.push(value); } } },
@@ -229,6 +230,7 @@ class Harness {
       : component === "TokenSelectModal" ? "src/components/auth/TokenSelectModal.tsx"
         : component === "ApiKeyInput" ? "src/components/ApiKeyInput.tsx" : "src/components/ChannelGroupMonitor.tsx";
     this.fn = load(filename, component)[component];
+    this.load = load;
     this.groupPricing = load("src/lib/groupPricing.ts");
     this.groupRestrictions = load("src/lib/groupRestrictions.ts");
     this.boundTokenGroup = load("src/lib/useBoundTokenGroup.ts");
@@ -840,7 +842,10 @@ test("unmounted wallet and token requests cannot apply results", async () => {
 
 async function credentialInput(env = environment()) {
   env.impl.getUserTokens = () => [];
-  const h = await ready("ApiKeyInput", env); env.advance(150); await settle(h);
+  const destinations = [];
+  const h = await ready("ApiKeyInput", env, { onDestinationChange: (url) => destinations.push(url) });
+  h.destinations = destinations;
+  env.advance(150); await settle(h);
   return h;
 }
 
@@ -912,12 +917,93 @@ test("managed credential at a forbidden external destination never offers BYOK c
   assert.equal(env.count("confirmCredentialDestination"), 0);
 });
 
+test("a missing group subscription does not suggest signing in again", async () => {
+  const h = await credentialInput();
+  const { classifyTestFailure } = h.load("src/lib/testFailure.ts");
+  const failure = classifyTestFailure({ statusCode: 403, message: "当前密钥所属分组没有有效订阅" });
+  assert.match(failure.text, /没有有效订阅/);
+  assert.equal(failure.fix, undefined);
+  assert.equal(classifyTestFailure({ statusCode: 403 }).fix, "login");
+});
+
+test("quick setup uses the account gateway throughout a relay switch", async () => {
+  const h = await credentialInput();
+  const { accountGateway } = h.load("src/types.ts");
+  for (const target of ["chatgpt", "claude", "cursor", "acciowork", "dsh"]) {
+    assert.equal(accountGateway(target), "https://bob-api.com/");
+  }
+  assert.equal(accountGateway("workbuddy"), "https://bob-api.com/v1");
+  const { buildDshQuickPayload } = h.load("src/lib/dshQuickPayload.ts");
+  h.env.impl.getDshConfig = () => ({ routes: [
+    { configured: true, base_url: "https://old.example/v1", api_key: "fake-old", models: ["old"] },
+  ] });
+  h.env.impl.fetchDshModels = () => ["new-model"];
+  const { payload } = await buildDshQuickPayload("fake-new");
+  assert.deepEqual(h.env.calls.get("fetchDshModels")[0], ["https://bob-api.com/", "fake-new"]);
+  assert.equal(payload.base_url, "https://bob-api.com/");
+  assert.equal(payload.default_model, "new-model");
+});
+
+test("Codex recognizes complete preset configurations and official aliases", async () => {
+  const h = await credentialInput();
+  const { hasManagedCodexConfig } = h.load("src/types.ts");
+  const ready = { config_exists: true, api_key: "fake-new", model: "gpt-5.6-sol", base_url: "https://bob-api.com/" };
+  assert.equal(hasManagedCodexConfig(ready), true);
+  assert.equal(hasManagedCodexConfig({ ...ready, requires_login_repair: true }), true);
+  assert.equal(hasManagedCodexConfig({ ...ready, base_url: "https://bob-api.com/v1/" }), true);
+  for (const host of ["www.bob-api.com", "api.bob-api.com", "helper.bob-api.com", "taijiai.online"]) {
+    assert.equal(hasManagedCodexConfig({ ...ready, base_url: `https://${host}/v1` }), true);
+  }
+  for (const base_url of ["https://taijiai.online.bad.example", "http://taijiai.online",
+    "https://bob-api.com:8080", "https://user@bob-api.com", "https://bob-api.com/path",
+    "https://bob-api.com/v1?group=old", "not a url"]) {
+    assert.equal(hasManagedCodexConfig({ ...ready, base_url }), false);
+  }
+  assert.equal(hasManagedCodexConfig(null), false);
+  assert.equal(hasManagedCodexConfig({ config_exists: true }), false);
+  for (const change of [
+    { config_exists: false }, { requires_key_migration: true }, { api_key: " " }, { model: "" }, { base_url: "" },
+    { base_url: "https://old.example/v1" }, { base_url: "https://bob-api.com.example/v1" },
+  ]) assert.equal(hasManagedCodexConfig({ ...ready, ...change }), false);
+});
+
+test("selecting a WorkBuddy account key includes the API version", async () => {
+  const h = await credentialInput();
+  h.render({ toolId: "workbuddy", destinationUrl: "https://old.example/v1" });
+  h.capture.handleKeySelected("sk-fake-new", fakeToken);
+  assert.deepEqual(h.destinations, ["https://bob-api.com/v1"]);
+});
+
+test("selecting an account key replaces a previous relay destination", async () => {
+  const h = await credentialInput();
+  h.render({ destinationUrl: "https://api.kunkunapi.top/" });
+  assert.deepEqual(h.destinations, []);
+  h.capture.handleKeySelected("sk-fake-new", fakeToken);
+  assert.deepEqual(h.destinations, ["https://bob-api.com/"]);
+  assert.deepEqual(h.changed, ["sk-fake-new"]);
+  assert.equal(h.env.notices.filter(([, text]) => text.includes("切换到 BobAPI")).length, 1);
+  assert.equal(h.env.count("confirmCredentialDestination"), 0);
+});
+
+test("credential broadcasts switch all mounted panels without duplicate notices", async () => {
+  const env = environment();
+  const first = await credentialInput(env), second = await credentialInput(env);
+  second.render({ toolId: "workbuddy" });
+  env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens",
+    detail: { id: 11, name: "fake", toolIds: ["chatgpt", "workbuddy"] } });
+  await settle(first); await settle(second);
+  assert.deepEqual(first.destinations, ["https://bob-api.com/"]);
+  assert.deepEqual(second.destinations, ["https://bob-api.com/v1"]);
+  assert.equal(env.notices.filter(([kind]) => kind === "info").length, 0);
+});
+
 test("credential sync events affect only toolIds that actually succeeded", async () => {
   const h = await credentialInput();
   h.env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens", detail: { id: 11, name: "fake", toolIds: ["claude"] } });
   await settle(h); assert.equal(h.env.count("getTokenKey"), 0); assert.equal(h.changed.length, 0);
   h.env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens", detail: { id: 11, name: "fake", toolIds: ["chatgpt"] } });
   await settle(h); assert.equal(h.env.count("getTokenKey"), 1); assert.equal(h.changed[0], "sk-fake-test-only");
+  assert.deepEqual(h.destinations, ["https://bob-api.com/"]);
 });
 
 test("credential confirmation cannot authorize after the auth session changes", async () => {
@@ -932,7 +1018,7 @@ test("credential sync key response cannot overwrite a manually replaced input", 
   const h = await credentialInput(), wait = deferred(); h.env.impl.getTokenKey = () => wait.promise;
   h.env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens", detail: { id: 11, name: "fake", toolIds: ["chatgpt"] } });
   h.render({ value: "sk-fake-manually-edited" }); wait.resolve("sk-fake-old-sync"); await settle(h);
-  assert.equal(h.changed.length, 0);
+  assert.equal(h.changed.length, 0); assert.deepEqual(h.destinations, []);
 });
 
 test("credential sync keeps the latest event when key responses arrive in reverse order", async () => {

@@ -2870,19 +2870,13 @@ async fn finish_created_token(
     Ok(item)
 }
 
-fn managed_destination(url: &str, default: &str) -> Result<String, String> {
-    let dest = if url.trim().is_empty() {
-        default.to_string()
+/// Account keys always use the BobAPI gateway, never a previous relay's URL.
+fn quick_destination(target: &str) -> String {
+    if target == "workbuddy" {
+        format!("{BASE_URL}/v1")
     } else {
-        url.to_string()
-    };
-    crate::credential_policy::assert_managed_key_destination(
-        &dest,
-        &crate::credential_policy::default_managed_origins(),
-        crate::credential_policy::loopback_http_allowed(),
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(dest)
+        format!("{BASE_URL}/")
+    }
 }
 
 /// 一键配置会按目标 Agent 覆盖为对应分组的推荐模型。
@@ -2891,7 +2885,7 @@ fn managed_destination(url: &str, default: &str) -> Result<String, String> {
 /// 可用渠道中，最终会出现 `model_not_found`，形成“Key 已切换但模型未切换”的
 /// 半配置状态。
 const DEFAULT_CLAUDE_MODEL: &str = "claude-sonnet-5-5";
-const DEFAULT_CODEX_MODEL: &str = "gpt-5.6-sol";
+pub(crate) const DEFAULT_CODEX_MODEL: &str = "gpt-5.6-sol";
 const DEFAULT_DOMESTIC_MODEL: &str = "glm-5.3";
 
 fn default_model_for_target(target: &str) -> Option<&'static str> {
@@ -2933,21 +2927,13 @@ pub async fn apply_api_key_to_agents(
                     .to_string();
                 let key = api_key.clone();
                 let outcome = run_config_blocking(move || {
-                    // 读取当前已有配置
-                    let cur = crate::codex::get_codex_config().ok();
-                    let url = cur
-                        .as_ref()
-                        .map(|c| c.base_url.clone())
-                        .unwrap_or_else(|| "https://bob-api.com/".to_string());
-                    managed_destination(&url, "https://bob-api.com/").and_then(|url| {
-                        crate::codex::set_codex_config_at_generation(
-                            url,
-                            key,
-                            Some(model),
-                            reset_generation,
-                        )
-                        .map_err(|e| e.to_string())
-                    })
+                    crate::codex::set_codex_config_at_generation(
+                        quick_destination(&target),
+                        key,
+                        Some(model),
+                        reset_generation,
+                    )
+                    .map_err(|e| e.to_string())
                 })
                 .await
                 .and_then(|result| result);
@@ -2967,20 +2953,13 @@ pub async fn apply_api_key_to_agents(
                     .to_string();
                 let key = api_key.clone();
                 let outcome = run_config_blocking(move || {
-                    let cur = crate::claude::get_claude_config().ok();
-                    let url = cur
-                        .as_ref()
-                        .map(|c| c.base_url.clone())
-                        .unwrap_or_else(|| "https://bob-api.com/".to_string());
-                    managed_destination(&url, "https://bob-api.com/").and_then(|url| {
-                        crate::claude::set_claude_config_at_generation(
-                            url,
-                            key,
-                            Some(model),
-                            reset_generation,
-                        )
-                        .map_err(|e| e.to_string())
-                    })
+                    crate::claude::set_claude_config_at_generation(
+                        quick_destination(&target),
+                        key,
+                        Some(model),
+                        reset_generation,
+                    )
+                    .map_err(|e| e.to_string())
                 })
                 .await
                 .and_then(|result| result);
@@ -3000,12 +2979,7 @@ pub async fn apply_api_key_to_agents(
                     .to_string();
                 let key = api_key.clone();
                 let outcome = run_config_blocking(move || {
-                    let cur = crate::workbuddy::get_workbuddy_config().ok();
-                    let url = cur
-                        .as_ref()
-                        .map(|c| c.base_url.clone())
-                        .unwrap_or_else(|| "https://bob-api.com/v1".to_string());
-                    let url = managed_destination(&url, "https://bob-api.com/v1")?;
+                    let url = quick_destination(&target);
                     let payload = crate::workbuddy::WorkbuddySavePayload {
                         url,
                         api_key: key,
@@ -3045,16 +3019,7 @@ pub async fn apply_api_key_to_agents(
             }
             "accio" | "acciowork" => {
                 let cur = run_config_blocking(crate::accio::config::load_accio_config).await?;
-                let base_url = if cur.base_url.is_empty() {
-                    "https://bob-api.com/".to_string()
-                } else {
-                    cur.base_url
-                };
-                if let Err(e) = managed_destination(&base_url, "https://bob-api.com/") {
-                    error!("应用 Key 到 AccioWork 失败: {e}");
-                    results.insert("acciowork".to_string(), false);
-                    continue;
-                }
+                let base_url = quick_destination(&target);
                 let model = default_model_for_target(&target)
                     .expect("已知 Accio Work 目标必须有默认模型")
                     .to_string();
@@ -3115,16 +3080,7 @@ pub async fn apply_api_key_to_agents(
             "cursor" => {
                 let cur = run_config_blocking(crate::cursor::config::load_cursor_config).await?;
                 let old_fp = crate::cursor::model_source_fingerprint(&cur.base_url, &cur.api_key);
-                let base_url = if cur.base_url.is_empty() {
-                    "https://bob-api.com/".to_string()
-                } else {
-                    cur.base_url
-                };
-                if let Err(e) = managed_destination(&base_url, "https://bob-api.com/") {
-                    error!("应用 Key 到 Cursor 失败: {e}");
-                    results.insert("cursor".to_string(), false);
-                    continue;
-                }
+                let base_url = quick_destination(&target);
                 // 与 set_cursor_config 保持一致：Key 或地址变化后旧模型缓存失效
                 let new_fp = crate::cursor::model_source_fingerprint(&base_url, &api_key);
                 let source_changed = old_fp != new_fp;
@@ -4217,6 +4173,34 @@ mod tests {
             access_token: format!("fake-access-{id}"),
             access_expires_at: i64::MAX,
             session_sid: Some(format!("fake-sid-{id}")),
+        }
+    }
+
+    #[test]
+    fn one_click_destinations_use_the_managed_gateway() {
+        for target in [
+            "chatgpt",
+            "claude",
+            "workbuddy",
+            "accio",
+            "acciowork",
+            "cursor",
+        ] {
+            let url = quick_destination(target);
+            assert_eq!(
+                url,
+                if target == "workbuddy" {
+                    "https://bob-api.com/v1"
+                } else {
+                    "https://bob-api.com/"
+                }
+            );
+            crate::credential_policy::assert_managed_key_destination(
+                &url,
+                &crate::credential_policy::default_managed_origins(),
+                false,
+            )
+            .unwrap();
         }
     }
 

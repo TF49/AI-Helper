@@ -1,3 +1,4 @@
+import { accountGateway, hasManagedCodexConfig } from "../../types";
 import React, { useState, useEffect, useRef } from "react";
 import { MousePointerClick, ShieldCheck, ChevronDown, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -472,7 +473,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           }
           if (item.id === "chatgpt-app") {
             // ChatGPT 桌面端读取 ~/.codex/config.toml
-            const hasKey = Boolean(codexCfg?.api_key && codexCfg.api_key.trim());
+            const configured = hasManagedCodexConfig(codexCfg);
             const savedChatgpt = savedPaths?.chatgpt_client_path;
             const exists = Boolean(
               pathMap["chatgpt"]?.exists ||
@@ -481,11 +482,11 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
             );
             return {
               ...item,
-              status: (hasKey ? "installed" : exists ? "unconfigured" : "uninstalled") as AgentCardItem["status"],
+              status: (configured ? "installed" : exists ? "unconfigured" : "uninstalled") as AgentCardItem["status"],
               appExists: exists,
               running: isRunning("chatgpt"),
-              configuredKey: codexCfg?.api_key?.trim() || null,
-              configuredModel: codexCfg?.model?.trim() || null,
+              configuredKey: configured ? codexCfg!.api_key.trim() : null,
+              configuredModel: configured ? codexCfg!.model.trim() : null,
             };
           }
           if (item.id === "cursor-ide") {
@@ -702,8 +703,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       // WorkBuddy：检查通过后一并写入的其余模型（分组下的全部对话模型）
       let workbuddyExtraModels: string[] = [];
 
-      let targetUrl =
-        target === "workbuddy" ? "https://bob-api.com/v1" : "https://bob-api.com/";
+      const targetUrl = accountGateway(target);
 
       let cursorPayload: CursorConfig | undefined;
       let accioPayload: AccioConfig | undefined;
@@ -712,7 +712,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
 
       if (modalType === "dsh") {
         const built = await buildDshQuickPayload(resolved.key, defaultModel);
-        targetUrl = built.url;
         dshPayload = built.payload;
         if (built.fetchError) {
           toast.warning("没能获取可用的模型列表，将沿用已有模型", {
@@ -726,9 +725,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         }
       } else if (modalType === "cursor") {
         const curCfg = await getCursorConfig().catch(() => null);
-        if (curCfg?.base_url?.trim()) {
-          targetUrl = curCfg.base_url.trim();
-        }
         cursorPayload = {
           base_url: targetUrl,
           api_key: resolved.key.trim(),
@@ -739,9 +735,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         };
       } else if (modalType === "acciowork") {
         const accCfg = await getAccioConfig().catch(() => null);
-        if (accCfg?.base_url?.trim()) {
-          targetUrl = accCfg.base_url.trim();
-        }
         accioPayload = {
           base_url: targetUrl,
           api_key: resolved.key.trim(),
@@ -753,10 +746,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           prevent_official_leak: accCfg?.prevent_official_leak ?? true,
         };
       } else if (modalType === "workbuddy") {
-        const wbCfg = await getWorkbuddyConfig().catch(() => null);
-        if (wbCfg?.base_url?.trim()) {
-          targetUrl = wbCfg.base_url.trim();
-        }
         // 默认配置这把密钥所在分组的全部对话模型；列表拿不到时只配首选模型
         const quick = await resolveWorkbuddyQuickModels(targetUrl, resolved.key, defaultModel);
         defaultModel = quick.defaultModel;
@@ -765,16 +754,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           console.warn("WorkBuddy 模型列表获取失败，只配置首选模型:", quick.fetchError);
         }
         workbuddyPayload = workbuddyQuickPayload(targetUrl, resolved.key, defaultModel);
-      } else if (modalType === "claude") {
-        const cCfg = await getClaudeConfig().catch(() => null);
-        if (cCfg?.base_url?.trim()) {
-          targetUrl = cCfg.base_url.trim();
-        }
-      } else if (modalType === "chatgpt") {
-        const xCfg = await getCodexConfig().catch(() => null);
-        if (xCfg?.base_url?.trim()) {
-          targetUrl = xCfg.base_url.trim();
-        }
       }
 
       if (!mountedRef.current || requestSession !== sessionRef.current) {

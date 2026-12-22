@@ -964,6 +964,7 @@ export function DshPanel() {
                     title="API Key"
                     value={apiKey}
                     destinationUrl={url}
+                    onDestinationChange={setUrl}
                     onChange={setApiKey}
                     placeholder="sk-... (填入 BobAPI 密钥)"
                     hintText={

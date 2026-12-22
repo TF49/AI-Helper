@@ -2446,6 +2446,7 @@ export function InitializationModal({
                               }
                               value={editApiKey}
                               destinationUrl={editUrl}
+                              onDestinationChange={setEditUrl}
                               onChange={setEditApiKey}
                               placeholder="sk-..."
                               storageLocation={

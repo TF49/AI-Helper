@@ -1,3 +1,4 @@
+import { accountGateway } from "../../types";
 import { useEffect, useRef, useState } from "react";
 import {
   Terminal,
@@ -281,16 +282,7 @@ export function BatchTerminalModal({
       // WorkBuddy：检查通过后一并写入的其余模型（分组下的全部对话模型）
       let workbuddyExtraModels: string[] = [];
       const group = TARGET_GROUPS[target];
-      let defaultUrl =
-        target === "workbuddy" ? "https://bob-api.com/v1" : "https://bob-api.com/";
-
-      if (target === "cursor") {
-        const cur = await getCursorConfig().catch(() => null);
-        if (cur?.base_url?.trim()) defaultUrl = cur.base_url.trim();
-      } else if (target === "acciowork") {
-        const acc = await getAccioConfig().catch(() => null);
-        if (acc?.base_url?.trim()) defaultUrl = acc.base_url.trim();
-      }
+      const defaultUrl = accountGateway(target);
 
       setCurrentTarget(target);
       setProgressIndex(i + 1);
@@ -334,7 +326,6 @@ export function BatchTerminalModal({
       if (target === "dsh") {
         const built = await buildDshQuickPayload(resolved.key, model);
         dshPayload = built.payload;
-        defaultUrl = built.url;
         if (!openRef.current || !isSessionCurrent()) return;
         if (built.defaultModel) model = built.defaultModel;
         if (built.fetchedCount !== null) {
@@ -457,7 +448,7 @@ export function BatchTerminalModal({
           } else if (target === "acciowork") {
             const accCfg = await getAccioConfig().catch(() => null);
             const payload: AccioConfig = {
-              base_url: accCfg?.base_url?.trim() || defaultUrl,
+              base_url: defaultUrl,
               api_key: resolved.key.trim(),
               model: model.trim(),
               bridge_port: accCfg?.bridge_port || 8787,
@@ -485,7 +476,7 @@ export function BatchTerminalModal({
           } else if (target === "cursor") {
             const curCfg = await getCursorConfig().catch(() => null);
             const payload: CursorConfig = {
-              base_url: curCfg?.base_url?.trim() || defaultUrl,
+              base_url: defaultUrl,
               api_key: resolved.key.trim(),
               model: model.trim(),
               bridge_port: curCfg?.bridge_port || 8969,

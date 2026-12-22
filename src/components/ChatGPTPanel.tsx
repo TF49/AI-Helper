@@ -22,7 +22,7 @@ import { ChannelGroupMonitor } from "./ChannelGroupMonitor";
 import { ModelInput } from "./ModelInput";
 import { Label } from "./ui/label";
 import { cn, isClaudeModel, CLAUDE_MODEL_IN_CODEX_MESSAGE } from "../lib/utils";
-import { PRESET_URLS } from "../types";
+import { hasManagedCodexConfig, PRESET_URLS } from "../types";
 import { useModelFetch } from "../lib/useModelFetch";
 import { useBoundTokenGroup } from "../lib/useBoundTokenGroup";
 import { SpotlightCard } from "./react-bits/SpotlightCard";
@@ -58,6 +58,7 @@ export function ChatGPTPanel() {
   // ── 步骤化导航状态 ──
   const [currentStep, setCurrentStep] = useState(0);
   const [showSummary, setShowSummary] = useState(false);
+  const [requiresLoginRepair, setRequiresLoginRepair] = useState(false);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [maxStepReached, setMaxStepReached] = useState(0);
   const [configConfirmed, setConfigConfirmed] = useState(false);
@@ -72,6 +73,7 @@ export function ChatGPTPanel() {
     (m) => !isClaudeModel(m.id) && !isClaudeModel(m.ownedBy ?? ""),
   );
   const modelIsClaude = isClaudeModel(model);
+  const summaryIssue = modelIsClaude ? "需更换模型" : requiresLoginRepair ? "需修复登录项" : null;
   const { group: apiKeyGroup, onBoundTokenChange } = useBoundTokenGroup(
     "chatgpt",
     apiKey,
@@ -92,10 +94,11 @@ export function ChatGPTPanel() {
       setConfigExists(cfg.config_exists);
       setConfigPath(cfg.config_path);
 
-      if (cfg.config_exists) {
-        setShowSummary(true);
-        setMaxStepReached(TOTAL_STEPS - 1);
-      }
+      const complete = hasManagedCodexConfig(cfg);
+      setRequiresLoginRepair(Boolean(cfg.requires_login_repair));
+      setShowSummary(complete);
+      setMaxStepReached(complete ? TOTAL_STEPS - 1 : 0);
+      setCurrentStep(0);
     } catch (e) {
       toast.error(`读取配置失败: ${e}`);
     } finally {
@@ -299,7 +302,7 @@ export function ChatGPTPanel() {
                 <div className="flex items-center gap-2">
                   <CheckCircle2
                     size={18}
-                    className={modelIsClaude ? "text-red-500" : "text-emerald-500"}
+                    className={summaryIssue ? "text-red-500" : "text-emerald-500"}
                   />
                   <span className="text-sm font-semibold text-slate-900 dark:text-white">
                     当前配置概览
@@ -309,10 +312,10 @@ export function ChatGPTPanel() {
                   <span
                     className={cn(
                       "w-1.5 h-1.5 rounded-full",
-                      modelIsClaude ? "bg-red-500" : "bg-emerald-500",
+                      summaryIssue ? "bg-red-500" : "bg-emerald-500",
                     )}
                   />
-                  {modelIsClaude ? "需更换模型" : "已就绪"}
+                  {summaryIssue ?? "已就绪"}
                 </span>
               </div>
 
@@ -380,10 +383,11 @@ export function ChatGPTPanel() {
 
               <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-white/5">
                 <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/80 dark:bg-white/[0.03] dark:border-white/5 text-xs text-slate-500 dark:text-gray-400">
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
+                  <div className={cn("w-1.5 h-1.5 rounded-full flex-shrink-0", summaryIssue ? "bg-red-500" : "bg-emerald-500")} />
                   <span className="leading-relaxed">
-                    ChatGPT
-                    会在每次启动时自动加载此配置文件。如需调整参数可点击下方「重新配置」。
+                    {requiresLoginRepair
+                      ? "macOS 登录项或当前会话与已保存的密钥不一致。请点击「重新配置向导」确认并保存，再重启 ChatGPT。"
+                      : "ChatGPT 会在每次启动时自动加载此配置文件。如需调整参数可点击下方「重新配置向导」。"}
                   </span>
                 </div>
               </div>
@@ -430,8 +434,7 @@ export function ChatGPTPanel() {
                     onChange={setUrl}
                   />
                   <p className="mt-3 text-[11px] text-slate-500 dark:text-gray-400">
-                    请选择目标 API 路由节点，支持 BobAPI
-                    官方高速线路与备用加速节点。
+                    账号密钥会自动切换到 BobAPI 官方节点。使用 TaijiAI 时，请手动输入密钥并确认节点。
                   </p>
                 </SpotlightCard>
               )}
@@ -446,8 +449,9 @@ export function ChatGPTPanel() {
                     badgeText="环境变量"
                     value={apiKey}
                     destinationUrl={url}
+                    onDestinationChange={setUrl}
                     onChange={setApiKey}
-                    placeholder="sk-... (填入 BobAPI 密钥)"
+                    placeholder="sk-... (填入所选节点的密钥)"
                     envVarName="CUSTOM_OPENAI_API_KEY"
                     toolName="ChatGPT"
                     toolId="chatgpt"
@@ -545,18 +549,16 @@ export function ChatGPTPanel() {
               />
               <span>重新配置向导</span>
             </button>
-            {/* 配置已生效：概览只读，修改请走配置向导 */}
+            {/* 概览只读，修改请走配置向导 */}
             <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-gray-400 font-medium">
               <span
                 className={cn(
                   "w-1.5 h-1.5 rounded-full",
-                  modelIsClaude ? "bg-red-500" : "bg-emerald-500",
+                  summaryIssue ? "bg-red-500" : "bg-emerald-500",
                 )}
               />
               <span>
-                {modelIsClaude
-                  ? "当前模型不可用于 ChatGPT，请重新配置"
-                  : "ChatGPT 配置已生效 (config.toml)"}
+                {summaryIssue ?? "ChatGPT 配置已生效 (config.toml)"}
               </span>
             </div>
           </div>
@@ -632,6 +634,7 @@ export function ChatGPTPanel() {
         model={model}
         onSuccess={() => {
           setConfigExists(true);
+          setRequiresLoginRepair(false);
           setShowSummary(true);
           setMaxStepReached(TOTAL_STEPS - 1);
           setConfigConfirmed(false);

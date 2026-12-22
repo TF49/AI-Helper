@@ -6,7 +6,7 @@ use serde_json::json;
 use tauri::ipc::Channel;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
-const MAX_CURSOR_PROBE_RESPONSE_BYTES: usize = 1024 * 1024;
+const MAX_PROBE_RESPONSE_BYTES: usize = 1024 * 1024;
 
 fn test_http_client() -> Client {
     Client::builder()
@@ -102,6 +102,61 @@ pub(crate) fn classify_error_text(timeout: bool, connect: bool, chain: &str) -> 
         "网络连接失败：无法连接到服务器。请检查网络、代理或 VPN".to_string()
     } else {
         format!("请求异常: {chain}")
+    }
+}
+
+fn finish_http_error(
+    status: StatusCode,
+    body: &str,
+    api_key: &str,
+    hint: &str,
+    latency_ms: u64,
+    on_event: &Channel<TestStreamEvent>,
+) -> ApiTestResult {
+    let status_code = status.as_u16();
+    let cleaned_body = sanitize_error(body, api_key);
+    let _ = on_event.send(TestStreamEvent::Log {
+        text: format!(
+            "HTTP {} {} - 服务端返回异常 (耗时: {}ms)",
+            status_code,
+            status.canonical_reason().unwrap_or(""),
+            latency_ms
+        ),
+        level: "error".to_string(),
+    });
+    if !cleaned_body.is_empty() {
+        let _ = on_event.send(TestStreamEvent::Log {
+            text: format!("错误详情: {}", cleaned_body),
+            level: "error".to_string(),
+        });
+    }
+
+    // 针对不同状态码给出指引
+    let subscription = subscription_hint(status, body);
+    let _ = on_event.send(TestStreamEvent::Log {
+        text: subscription
+            .or_else(|| model_unavailable_hint(body))
+            .unwrap_or(hint)
+            .to_string(),
+        level: "warn".to_string(),
+    });
+
+    let message = subscription
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("服务返回 HTTP {status_code}"));
+    let _ = on_event.send(TestStreamEvent::Finish {
+        success: false,
+        message: message.clone(),
+        latency_ms,
+        status_code: Some(status_code),
+    });
+
+    ApiTestResult {
+        success: false,
+        message,
+        status_code: Some(status_code),
+        latency_ms: Some(latency_ms),
+        response_preview: None,
     }
 }
 
@@ -263,24 +318,6 @@ pub async fn test_codex_stream(
                 }
             } else {
                 let body = response.text().await.unwrap_or_default();
-                let cleaned_body = sanitize_error(&body, &api_key);
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: format!(
-                        "HTTP {} {} - 服务端返回异常 (耗时: {}ms)",
-                        status_code,
-                        status.canonical_reason().unwrap_or(""),
-                        latency_ms
-                    ),
-                    level: "error".to_string(),
-                });
-                if !cleaned_body.is_empty() {
-                    let _ = on_event.send(TestStreamEvent::Log {
-                        text: format!("错误详情: {}", cleaned_body),
-                        level: "error".to_string(),
-                    });
-                }
-
-                // 针对不同状态码给出指引
                 let hint = match status {
                     StatusCode::UNAUTHORIZED => "建议: 身份认证失败，请检查 API Key 是否正确填写或是否已被吊销。",
                     StatusCode::FORBIDDEN => "建议: 访问被拒绝，可能当前账号没有权限访问该模型，或 IP 属地受限。",
@@ -289,25 +326,7 @@ pub async fn test_codex_stream(
                     _ if status.is_server_error() => "建议: 上游服务器内部错误 (5xx)，请稍后重试或切换备用节点。",
                     _ => "建议: 请检查填写的 Base URL、API Key 与 Model 名称是否匹配。",
                 };
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: model_unavailable_hint(&body).unwrap_or(hint).to_string(),
-                    level: "warn".to_string(),
-                });
-
-                let _ = on_event.send(TestStreamEvent::Finish {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    latency_ms,
-                    status_code: Some(status_code),
-                });
-
-                ApiTestResult {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    status_code: Some(status_code),
-                    latency_ms: Some(latency_ms),
-                    response_preview: None,
-                }
+                finish_http_error(status, &body, &api_key, hint, latency_ms, &on_event)
             }
         }
         Err(err) => handle_stream_request_error(&err, latency_ms, &on_event),
@@ -403,23 +422,6 @@ pub async fn test_claude_stream(
                 }
             } else {
                 let body = response.text().await.unwrap_or_default();
-                let cleaned_body = sanitize_error(&body, &api_key);
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: format!(
-                        "HTTP {} {} - 服务端返回异常 (耗时: {}ms)",
-                        status_code,
-                        status.canonical_reason().unwrap_or(""),
-                        latency_ms
-                    ),
-                    level: "error".to_string(),
-                });
-                if !cleaned_body.is_empty() {
-                    let _ = on_event.send(TestStreamEvent::Log {
-                        text: format!("错误详情: {}", cleaned_body),
-                        level: "error".to_string(),
-                    });
-                }
-
                 let hint = match status {
                     StatusCode::UNAUTHORIZED => {
                         "建议: 身份认证失败，请检查 x-api-key / ANTHROPIC_AUTH_TOKEN 是否正确。"
@@ -434,25 +436,7 @@ pub async fn test_claude_stream(
                     }
                     _ => "建议: 请检查 Base URL、API Key 与 Model 配置。",
                 };
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: model_unavailable_hint(&body).unwrap_or(hint).to_string(),
-                    level: "warn".to_string(),
-                });
-
-                let _ = on_event.send(TestStreamEvent::Finish {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    latency_ms,
-                    status_code: Some(status_code),
-                });
-
-                ApiTestResult {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    status_code: Some(status_code),
-                    latency_ms: Some(latency_ms),
-                    response_preview: None,
-                }
+                finish_http_error(status, &body, &api_key, hint, latency_ms, &on_event)
             }
         }
         Err(err) => handle_stream_request_error(&err, latency_ms, &on_event),
@@ -543,23 +527,6 @@ pub async fn test_workbuddy_stream(
                 }
             } else {
                 let body = response.text().await.unwrap_or_default();
-                let cleaned_body = sanitize_error(&body, &api_key);
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: format!(
-                        "HTTP {} {} - 服务端返回异常 (耗时: {}ms)",
-                        status_code,
-                        status.canonical_reason().unwrap_or(""),
-                        latency_ms
-                    ),
-                    level: "error".to_string(),
-                });
-                if !cleaned_body.is_empty() {
-                    let _ = on_event.send(TestStreamEvent::Log {
-                        text: format!("错误详情: {}", cleaned_body),
-                        level: "error".to_string(),
-                    });
-                }
-
                 let hint = match status {
                     StatusCode::UNAUTHORIZED => "建议: 身份认证失败，请检查 API Key 是否正确填写或是否已被吊销。",
                     StatusCode::FORBIDDEN => "建议: 访问被拒绝，可能当前账号没有权限访问该模型，或 IP 属地受限。",
@@ -568,25 +535,7 @@ pub async fn test_workbuddy_stream(
                     _ if status.is_server_error() => "建议: 上游服务器内部错误 (5xx)，请稍后重试或切换备用节点。",
                     _ => "建议: 请检查 Base URL、API Key 与 Model 配置。",
                 };
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: model_unavailable_hint(&body).unwrap_or(hint).to_string(),
-                    level: "warn".to_string(),
-                });
-
-                let _ = on_event.send(TestStreamEvent::Finish {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    latency_ms,
-                    status_code: Some(status_code),
-                });
-
-                ApiTestResult {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    status_code: Some(status_code),
-                    latency_ms: Some(latency_ms),
-                    response_preview: None,
-                }
+                finish_http_error(status, &body, &api_key, hint, latency_ms, &on_event)
             }
         }
         Err(err) => handle_stream_request_error(&err, latency_ms, &on_event),
@@ -666,6 +615,18 @@ fn model_unavailable_hint(body: &str) -> Option<&'static str> {
     (lower.contains("model_not_found") || lower.contains("no available channel for model")).then_some(
         "建议: 该模型不在此 API Key 当前分组中（分组可能已在 bob-api 网页切换）。请在配置向导「选择模型」中重新拉取可用模型，取消勾选不可用的模型后再保存。",
     )
+}
+
+fn subscription_hint(status: StatusCode, body: &str) -> Option<&'static str> {
+    if status != StatusCode::FORBIDDEN {
+        return None;
+    }
+    let response = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    let code = response
+        .get("code")
+        .or_else(|| response.pointer("/error/code"))?;
+    (code == "SUBSCRIPTION_NOT_FOUND")
+        .then_some("当前密钥所属分组没有有效订阅，请检查分组或更换密钥后重试")
 }
 
 fn api_root(url: &str) -> &str {
@@ -786,10 +747,10 @@ fn cursor_probe_has_tool_call(value: &serde_json::Value, protocol: CursorProbePr
     }
 }
 
-async fn read_cursor_probe_response(mut response: reqwest::Response) -> Result<String, String> {
+async fn read_probe_response(mut response: reqwest::Response) -> Result<String, String> {
     if response
         .content_length()
-        .is_some_and(|length| length > MAX_CURSOR_PROBE_RESPONSE_BYTES as u64)
+        .is_some_and(|length| length > MAX_PROBE_RESPONSE_BYTES as u64)
     {
         return Err("上游探测响应超过 1MB 限制".into());
     }
@@ -800,7 +761,7 @@ async fn read_cursor_probe_response(mut response: reqwest::Response) -> Result<S
         .await
         .map_err(|error| format!("读取上游探测响应失败: {error}"))?
     {
-        if chunk.len() > MAX_CURSOR_PROBE_RESPONSE_BYTES.saturating_sub(bytes.len()) {
+        if chunk.len() > MAX_PROBE_RESPONSE_BYTES.saturating_sub(bytes.len()) {
             return Err("上游探测响应超过 1MB 限制".into());
         }
         bytes.extend_from_slice(&chunk);
@@ -824,9 +785,19 @@ async fn send_test_request(request: reqwest::RequestBuilder) -> ApiTestResult {
                     response_preview: None,
                 }
             } else {
+                let subscription = if status == StatusCode::FORBIDDEN {
+                    read_probe_response(response)
+                        .await
+                        .ok()
+                        .and_then(|body| subscription_hint(status, &body))
+                } else {
+                    None
+                };
                 ApiTestResult {
                     success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
+                    message: subscription
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| format!("服务返回 HTTP {status_code}")),
                     status_code: Some(status_code),
                     latency_ms: Some(latency),
                     response_preview: None,
@@ -1015,23 +986,6 @@ pub async fn test_accio_stream(
                 }
             } else {
                 let body = response.text().await.unwrap_or_default();
-                let cleaned_body = sanitize_error(&body, &api_key);
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: format!(
-                        "HTTP {} {} - 服务端返回异常 (耗时: {}ms)",
-                        status_code,
-                        status.canonical_reason().unwrap_or(""),
-                        latency_ms
-                    ),
-                    level: "error".to_string(),
-                });
-                if !cleaned_body.is_empty() {
-                    let _ = on_event.send(TestStreamEvent::Log {
-                        text: format!("错误详情: {}", cleaned_body),
-                        level: "error".to_string(),
-                    });
-                }
-
                 let hint = match status {
                     StatusCode::UNAUTHORIZED => "建议: 身份认证失败，请检查 API Key 是否正确填写或是否已被吊销。",
                     StatusCode::FORBIDDEN => "建议: 访问被拒绝，可能当前账号没有权限访问该模型，或 IP 属地受限。",
@@ -1047,25 +1001,7 @@ pub async fn test_accio_stream(
                     _ if status.is_server_error() => "建议: 上游服务器内部错误 (5xx)，请稍后重试或切换备用节点。",
                     _ => "建议: 请检查填写的 Base URL、API Key 与 Model 名称是否匹配。",
                 };
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: model_unavailable_hint(&body).unwrap_or(hint).to_string(),
-                    level: "warn".to_string(),
-                });
-
-                let _ = on_event.send(TestStreamEvent::Finish {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    latency_ms,
-                    status_code: Some(status_code),
-                });
-
-                ApiTestResult {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    status_code: Some(status_code),
-                    latency_ms: Some(latency_ms),
-                    response_preview: None,
-                }
+                finish_http_error(status, &body, &api_key, hint, latency_ms, &on_event)
             }
         }
         Err(err) => handle_stream_request_error(&err, latency_ms, &on_event),
@@ -1166,7 +1102,7 @@ pub async fn test_cursor_stream(
                     level: "success".to_string(),
                 });
 
-                let body_text = match read_cursor_probe_response(response).await {
+                let body_text = match read_probe_response(response).await {
                     Ok(body) => body,
                     Err(error) => {
                         let _ = on_event.send(TestStreamEvent::Log {
@@ -1231,26 +1167,9 @@ pub async fn test_cursor_stream(
                     response_preview: reply_preview,
                 }
             } else {
-                let body = read_cursor_probe_response(response)
+                let body = read_probe_response(response)
                     .await
                     .unwrap_or_else(|error| error);
-                let cleaned_body = sanitize_error(&body, &api_key);
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: format!(
-                        "HTTP {} {} - 服务端返回异常 (耗时: {}ms)",
-                        status_code,
-                        status.canonical_reason().unwrap_or(""),
-                        latency_ms
-                    ),
-                    level: "error".to_string(),
-                });
-                if !cleaned_body.is_empty() {
-                    let _ = on_event.send(TestStreamEvent::Log {
-                        text: format!("错误详情: {}", cleaned_body),
-                        level: "error".to_string(),
-                    });
-                }
-
                 let hint = match status {
                     StatusCode::UNAUTHORIZED => "建议: 身份认证失败，请检查 API Key 是否正确填写或是否已被吊销。",
                     StatusCode::FORBIDDEN => "建议: 访问被拒绝，可能当前账号没有权限访问该模型，或 IP 属地受限。",
@@ -1263,25 +1182,7 @@ pub async fn test_cursor_stream(
                     _ if status.is_server_error() => "建议: 上游服务器内部错误 (5xx)，请稍后重试或切换备用节点。",
                     _ => "建议: 请检查 Base URL、API Key 与 Model 配置。",
                 };
-                let _ = on_event.send(TestStreamEvent::Log {
-                    text: model_unavailable_hint(&body).unwrap_or(hint).to_string(),
-                    level: "warn".to_string(),
-                });
-
-                let _ = on_event.send(TestStreamEvent::Finish {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    latency_ms,
-                    status_code: Some(status_code),
-                });
-
-                ApiTestResult {
-                    success: false,
-                    message: format!("服务返回 HTTP {}", status_code),
-                    status_code: Some(status_code),
-                    latency_ms: Some(latency_ms),
-                    response_preview: None,
-                }
+                finish_http_error(status, &body, &api_key, hint, latency_ms, &on_event)
             }
         }
         Err(err) => handle_stream_request_error(&err, latency_ms, &on_event),
@@ -1291,6 +1192,63 @@ pub async fn test_cursor_stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_warning_finish_and_result_agree_on_missing_subscription() {
+        for (body, expected) in [
+            (
+                r#"{"code":"SUBSCRIPTION_NOT_FOUND","message":"model_not_found"}"#,
+                "没有有效订阅",
+            ),
+            (
+                r#"{"error":{"code":"SUBSCRIPTION_NOT_FOUND"}}"#,
+                "没有有效订阅",
+            ),
+            (r#"{"code":"OTHER"}"#, "服务返回 HTTP 403"),
+        ] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let channel = Channel::new(move |event| {
+                tx.send(event.deserialize::<TestStreamEvent>().unwrap())
+                    .unwrap();
+                Ok(())
+            });
+            let result = finish_http_error(
+                StatusCode::FORBIDDEN,
+                body,
+                "fake-key",
+                "fallback",
+                12,
+                &channel,
+            );
+            assert!(!result.success);
+            assert!(result.message.contains(expected));
+            let events = rx.try_iter().collect::<Vec<_>>();
+            let warning = if expected.contains("403") {
+                "fallback"
+            } else {
+                &result.message
+            };
+            assert!(events.iter().any(|event| matches!(event,
+                TestStreamEvent::Log { text, level } if level == "warn" && text == warning)));
+            assert!(matches!(events.last(), Some(TestStreamEvent::Finish {
+                success: false, message, latency_ms: 12, status_code: Some(403)
+            }) if message == &result.message));
+        }
+    }
+
+    #[test]
+    fn subscription_failure_is_distinct_from_other_forbidden_responses() {
+        for body in [
+            r#"{"code":"SUBSCRIPTION_NOT_FOUND","message":"No active subscription found for this group"}"#,
+            r#"{"error":{"code":"SUBSCRIPTION_NOT_FOUND"}}"#,
+        ] {
+            assert!(subscription_hint(StatusCode::FORBIDDEN, body)
+                .unwrap()
+                .contains("没有有效订阅"));
+            assert!(subscription_hint(StatusCode::UNAUTHORIZED, body).is_none());
+        }
+        assert!(subscription_hint(StatusCode::FORBIDDEN, r#"{"code":"OTHER"}"#).is_none());
+    }
 
     #[test]
     fn model_missing_from_group_gets_its_own_hint() {

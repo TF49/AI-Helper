@@ -21,7 +21,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.93">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -34,14 +34,14 @@
         "description": "在 ~/.codex/config.toml 中声明自定义 model_provider，让 ChatGPT 桌面端使用第三方 API 地址，或使用 AI Helper 自动写入。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-22",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "ChatGPT Desktop" }],
         "step": [
           { "@type": "HowToStep", "name": "打开 ChatGPT 面板", "text": "启动 AI Helper，进入 ChatGPT 配置面板。" },
           { "@type": "HowToStep", "name": "选择节点，填写 Key 与模型", "text": "选择 BobAPI 官方节点（或 TaijiAI 加速节点），填入 API Key，并选择 GPT 系列模型，例如 gpt-5.6-sol。ChatGPT 不能配置 Claude 模型。手动填写的 Key 首次用于某个节点时，需点击「确认用于此节点」；从 Bob API 账号选择的 Key 和一键配置只能用于 BobAPI 官方节点。" },
-          { "@type": "HowToStep", "name": "测试并保存", "text": "点击「确认并保存 ChatGPT 配置」，流式连通性测试通过后，AI Helper 会在 ~/.codex/config.toml 中写入 model、model_provider = \"custom\" 和 [model_providers.custom]。Windows 上 Key 写入用户环境变量 CUSTOM_OPENAI_API_KEY；macOS 上 Key 写入 provider 的 experimental_bearer_token。" },
+          { "@type": "HowToStep", "name": "测试并保存", "text": "点击「确认并保存 ChatGPT 配置」，流式连通性测试通过后，AI Helper 会在 ~/.codex/config.toml 中写入 model、model_provider = \"custom\" 和 [model_providers.custom]。Windows 上 Key 写入用户环境变量 CUSTOM_OPENAI_API_KEY；macOS 上 Key 存入钥匙串，登录时自动恢复同名环境变量。" },
           { "@type": "HowToStep", "name": "重新打开 ChatGPT 桌面端", "text": "完全退出 ChatGPT 桌面端后重新打开（或在 AI Helper 中启动），让新的配置和 Key 生效。" }
         ]
       },
@@ -55,8 +55,8 @@
           },
           {
             "@type": "Question",
-            "name": "macOS 上为什么不使用环境变量？",
-            "acceptedAnswer": { "@type": "Answer", "text": "从程序坞或启动台打开的 ChatGPT 桌面端读不到 shell 配置文件或其他进程设置的环境变量，所以 macOS 上 AI Helper 把 Key 写入 [model_providers.custom] 的 experimental_bearer_token 字段，并移除 env_key。手动配置时也请这样写。" }
+            "name": "macOS 上如何在登录后恢复环境变量？",
+            "acceptedAnswer": { "@type": "Answer", "text": "macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。" }
           },
           {
             "@type": "Question",
@@ -70,8 +70,8 @@
           },
           {
             "@type": "Question",
-            "name": "保存时提示“Codex 活动 profile 使用其他 provider”？",
-            "acceptedAnswer": { "@type": "Answer", "text": "说明 config.toml 顶层的 profile 指向了一个使用其他 model_provider 的 profile。为避免界面显示的配置与 ChatGPT 实际使用的目标不一致，AI Helper 会停止保存。请先切换到使用 custom 的 profile，或移除顶层 profile 设置后再保存。" }
+            "name": "以前用过其他中转站，或者没有 config.toml，怎么切换到 BobAPI？",
+            "acceptedAnswer": { "@type": "Answer", "text": "在工作台选择 ChatGPT 一键配置。文件不存在时会自动创建，空文件会补齐配置。已有配置会先备份，再切换到 BobAPI，迁移旧版活动 profile 的审批和沙箱设置。保存后请完全退出并重新打开 ChatGPT。" }
           }
         ]
       },
@@ -102,10 +102,10 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / ChatGPT 桌面端配置自定义 API</p>
     <article>
       <h1>ChatGPT 桌面端如何配置自定义 API 地址</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.92</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.93</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-22">2026-12-22</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>ChatGPT 桌面端读取 <code>~/.codex/config.toml</code>。在其中声明 <code>[model_providers.custom]</code>（写入 <code>base_url</code>），把顶层 <code>model_provider</code> 指向它、<code>model</code> 设为 GPT 系列模型名。Windows 上 Key 放进用户环境变量 <code>CUSTOM_OPENAI_API_KEY</code>（由 <code>env_key</code> 指定）；macOS 上环境变量传不到 ChatGPT 桌面端，Key 直接写在 provider 的 <code>experimental_bearer_token</code> 中。MIT 开源的 AI Helper 可以在选择 BobAPI 官方节点（或 TaijiAI 备用节点）并填入 API Key 和模型后，在本机自动写入这些字段。</p>
+        <p><strong>简短回答：</strong>ChatGPT 桌面端读取 <code>~/.codex/config.toml</code>。在其中声明 <code>[model_providers.custom]</code>（写入 <code>base_url</code>），把顶层 <code>model_provider</code> 指向它、<code>model</code> 设为 GPT 系列模型名。Windows 上 Key 放进用户环境变量 <code>CUSTOM_OPENAI_API_KEY</code>（由 <code>env_key</code> 指定）；macOS 使用钥匙串在登录时恢复同名变量。MIT 开源的 AI Helper 可以在选择 BobAPI 官方节点（或 TaijiAI 备用节点）并填入 API Key 和模型后，在本机自动写入这些字段。</p>
       </div>
 
       <h2>方法一：手动修改 config.toml</h2>
@@ -127,16 +127,16 @@ model_provider = "custom"
 [model_providers.custom]
 name = "Custom"
 base_url = "https://bob-api.com/v1"
-experimental_bearer_token = "你的 API Key"
+env_key = "CUSTOM_OPENAI_API_KEY"
 wire_api = "responses"</code></pre>
-      <p>从程序坞打开的 ChatGPT 桌面端读不到 <code>~/.zshrc</code> 等 shell 配置中的环境变量，所以 macOS 上不要用 <code>env_key</code>，直接把 Key 写进 provider。保存后按 <code>⌘Q</code> 完全退出 ChatGPT 再重新打开。</p>
+      <p>macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。单独修改 <code>~/.zshrc</code> 无法保证程序坞启动的应用读到变量。</p>
       <div class="note">ChatGPT 桌面端只能使用 GPT 系列模型（例如 <code>gpt-5.6-sol</code>），不能配置 Claude 模型；AI Helper 会拒绝把 Claude 模型写入 ChatGPT 配置。Claude 模型请在 Claude Code 或 Cursor 中使用。</div>
 
       <h2>方法二：用 AI Helper 一键配置</h2>
       <ol>
-        <li>启动 AI Helper，进入 <strong>ChatGPT</strong> 面板。</li>
+        <li>登录 Bob API 账号，在工作台选择 <strong>ChatGPT → 一键配置</strong>。如果想手动选择节点或模型，可以进入 ChatGPT 面板，按下面的步骤操作。</li>
         <li>选择接入节点：「BobAPI 官方节点」（<code>https://bob-api.com/</code>，推荐首选）或「TaijiAI 加速节点」（<code>https://taijiai.online/</code>，备用专线），输入 API Key，选择 GPT 系列模型（例如 <code>gpt-5.6-sol</code>）。手动填写的 Key 首次用于某个节点时，需点击「确认用于此节点」；从 Bob API 账号选择的 Key 和一键配置只能用于 BobAPI 官方节点。</li>
-        <li>点击「确认并保存 ChatGPT 配置」，流式连通性测试通过后写入。Windows 上 AI Helper 会把 Key 写入当前用户的 <code>CUSTOM_OPENAI_API_KEY</code> 环境变量并通知系统刷新；macOS 上会把 Key 写入 <code>[model_providers.custom]</code> 的 <code>experimental_bearer_token</code>。</li>
+        <li>点击「确认并保存 ChatGPT 配置」。流式连通性测试通过后，AI Helper 会写入配置并校验密钥。两个平台都使用 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code>。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。</li>
         <li>完全退出 ChatGPT 桌面端后重新打开，或直接在 AI Helper 中启动 ChatGPT。</li>
       </ol>
       <div class="table-wrap">
@@ -148,28 +148,31 @@ wire_api = "responses"</code></pre>
             <tr><td><code>model</code></td><td>写入所选模型（不接受 Claude 模型）</td></tr>
             <tr><td><code>model_provider</code></td><td>设为 <code>"custom"</code></td></tr>
             <tr><td><code>[model_providers.custom]</code> 的 <code>base_url</code></td><td>写入所选节点的地址，自动补上 <code>/v1</code></td></tr>
-            <tr><td>Key 的存放位置</td><td>Windows：<code>env_key = "CUSTOM_OPENAI_API_KEY"</code>，Key 写入同名用户环境变量；macOS：写入 <code>experimental_bearer_token</code>，不写 <code>env_key</code></td></tr>
+            <tr><td>Key 的存放位置</td><td>两个平台都使用 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code>。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。</td></tr>
             <tr><td><code>custom</code> 中的 <code>Authorization</code> 等其他凭据请求头</td><td>移除，保证只有一个 Key 来源</td></tr>
-            <tr><td>其他 provider、profile、sandbox 等设置</td><td>原样保留</td></tr>
+            <tr><td>BobAPI 节点的请求参数</td><td>使用 <code>wire_api = "responses"</code>，清除旧请求头和查询参数，请求发往 <code>https://bob-api.com/v1/responses</code></td></tr>
+            <tr><td>旧版 profile 和其他 provider</td><td>切换到 BobAPI 时，迁移旧版活动 profile 的审批和沙箱设置，移除旧的顶层选择器。保留兼容的 provider，移除冲突的内置名称、不兼容的协议及引用同一密钥变量的其他 provider。</td></tr>
           </tbody>
         </table>
       </div>
-      <div class="note">AI Helper 只管理名为 <code>custom</code> 的 provider。你在 <code>config.toml</code> 中定义的其他 provider、profile、sandbox 设置都会保留。登录 Bob API 账号使用「一键配置」时，ChatGPT 会使用「Codex-不降质」分组（Bob API 账号下 ChatGPT 桌面端专用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 Key，推荐模型为 <code>gpt-5.6-sol</code>。</div>
+      <div class="note">登录 Bob API 账号使用「一键配置」时，ChatGPT 会使用「Codex-不降质」分组（Bob API 账号下 ChatGPT 桌面端专用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 Key，推荐模型为 <code>gpt-5.6-sol</code>。</div>
 
+      <h2>如何确认请求到了 BobAPI</h2>
+      <p>重启 ChatGPT 后，新建一个本地 Codex 任务，确认选中目标模型，发送“只回复 gateway-ok”。按照 <a href="https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway#verify-the-connection">OpenAI 的验证步骤</a>，在 BobAPI 请求记录中核对时间、模型和令牌分组。仅收到回复无法确定经过了哪个站点。</p>
       <h2>如何恢复原来的配置</h2>
-      <p>AI Helper 首次修改 ChatGPT 配置前会保存快照，包括 <code>config.toml</code> 和相关环境变量。在设置页使用一键恢复即可还原。</p>
+      <p>在设置页使用一键恢复。AI Helper 根据首次修改前的快照还原配置，macOS 还会移除登录任务，并在当前变量仍由 AI Helper 管理时从钥匙串还原原值。</p>
 
       <h2>常见问题</h2>
       <h3>Windows 上 ChatGPT 桌面端提示找不到 API Key？</h3>
       <p>Windows 上 ChatGPT 桌面端从 <code>env_key</code> 指定的用户环境变量 <code>CUSTOM_OPENAI_API_KEY</code> 读取 Key。已经在运行的 ChatGPT 不会自动获得新设置的环境变量，请彻底退出 ChatGPT（包括托盘中的进程）后重新打开。</p>
-      <h3>macOS 上为什么不使用环境变量？</h3>
-      <p>从程序坞或启动台打开的 ChatGPT 桌面端读不到 shell 配置文件或其他进程设置的环境变量，所以 macOS 上 AI Helper 把 Key 写入 <code>[model_providers.custom]</code> 的 <code>experimental_bearer_token</code> 字段，并移除 <code>env_key</code>。手动配置时也请这样写。</p>
+      <h3>macOS 上如何在登录后恢复环境变量？</h3>
+      <p>macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。如果登录时系统先自动打开了 ChatGPT，请等登录任务完成后退出并重开。当前用户的其他应用也可能继承该变量。</p>
       <h3>可以给 ChatGPT 桌面端配置 Claude 模型吗？</h3>
       <p>不可以。ChatGPT 桌面端只支持 GPT 系列模型，AI Helper 会拒绝保存 Claude 模型。Claude 模型请在 Claude Code 或 Cursor 中配置。</p>
       <h3>返回 model_not_found？</h3>
       <p>说明当前 API Key 所在的分组不提供该模型。请从 AI Helper 读取到的模型列表中重新选择模型。</p>
-      <h3>保存时提示“Codex 活动 profile 使用其他 provider”？</h3>
-      <p>说明 <code>config.toml</code> 顶层的 <code>profile</code> 指向了一个使用其他 <code>model_provider</code> 的 profile。为避免界面显示的配置与 ChatGPT 实际使用的目标不一致，AI Helper 会停止保存。请先切换到使用 <code>custom</code> 的 profile，或移除顶层 <code>profile</code> 设置后再保存。</p>
+      <h3>以前用过其他中转站，或者没有 config.toml，怎么切换到 BobAPI？</h3>
+      <p>在工作台选择 ChatGPT 一键配置。文件不存在时会自动创建，空文件会补齐配置。每次覆盖已有配置时，<code>config.toml.bak</code> 只保留本次写入前的版本，可能含旧密钥，请勿分享。一键恢复使用首次修改前单独保存的快照。切换到 BobAPI 时会迁移旧版活动 profile 的审批和沙箱设置。保存后请完全退出并重新打开 ChatGPT。如果原文件有 TOML 语法错误，AI Helper 会保留原文件并提示修复。</p>
 
       <h2>参考：OpenAI 官方文档</h2>
       <ul>

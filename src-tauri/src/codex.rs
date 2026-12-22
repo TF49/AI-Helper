@@ -1,22 +1,41 @@
-use crate::error::AppError;
+use crate::{error::AppError, reset::managed_url};
 use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item, TableLike};
 
 const MANAGED_PROVIDER: &str = "custom";
-const LEGACY_ENV_KEY: &str = "CUSTOM_OPENAI_API_KEY";
+pub(crate) const LEGACY_ENV_KEY: &str = "CUSTOM_OPENAI_API_KEY";
 /// Provider field Codex reads a bearer token from directly.
 const INLINE_KEY_FIELD: &str = "experimental_bearer_token";
+const AUTH_OVERRIDES: &[&str] = &[
+    INLINE_KEY_FIELD,
+    "env_key_instructions",
+    "auth",
+    "gateway_oauth",
+    "requires_openai_auth",
+];
+
+// Preset saves remove these overrides. Login must not publish a key if they return.
+const RELAY_OVERRIDES: &[&str] = &[
+    "query_params",
+    "http_headers",
+    "env_http_headers",
+    "supports_websockets",
+    "model_catalog_url",
+    "usage_url",
+    "aws",
+    "credential_file",
+    "location",
+    "project_id",
+    "capabilities",
+    "supports_standalone_web_search",
+];
 
 /// How the managed provider gets its API key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyBinding<'a> {
-    /// `env_key` names a user-level environment variable. Used on Windows,
-    /// where a registry environment variable reaches every new process.
+    /// User environment on Windows, GUI login session on macOS.
     Environment,
-    /// The key is stored in the provider entry itself. Used on macOS and
-    /// Linux: a variable set in this process never reaches a Codex started
-    /// from the Dock or from the user's own terminal, so `env_key` would
-    /// leave Codex failing with "Missing environment variable".
+    /// Linux fallback for independently launched clients.
     Inline(&'a str),
 }
 
@@ -24,7 +43,7 @@ impl<'a> KeyBinding<'a> {
     /// The binding this platform uses for `api_key`. An empty key keeps the
     /// environment form, which carries no secret.
     pub fn for_platform(api_key: &'a str) -> Self {
-        if cfg!(target_os = "windows") || api_key.is_empty() {
+        if cfg!(any(target_os = "windows", target_os = "macos")) || api_key.is_empty() {
             Self::Environment
         } else {
             Self::Inline(api_key)
@@ -54,6 +73,10 @@ pub fn is_claude_model(model: &str) -> bool {
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct CodexConfig {
+    #[serde(default)]
+    pub requires_key_migration: bool,
+    #[serde(default)]
+    pub requires_login_repair: bool,
     pub base_url: String,
     pub api_key: String,
     pub model: String,
@@ -82,6 +105,33 @@ fn custom_provider(doc: &DocumentMut) -> Option<&dyn TableLike> {
     doc.get("model_providers")?
         .get(MANAGED_PROVIDER)?
         .as_table_like()
+}
+
+pub(crate) fn matches_login_target(raw: &[u8], url: &str) -> bool {
+    let Some(doc) = std::str::from_utf8(raw)
+        .ok()
+        .and_then(|text| text.parse::<DocumentMut>().ok())
+    else {
+        return false;
+    };
+    doc.get("profile").is_none()
+        && selected_provider(&doc).is_ok_and(|id| id == MANAGED_PROVIDER)
+        && custom_provider(&doc).is_some_and(|p| {
+            p.get("base_url").and_then(Item::as_str) == Some(url)
+                && p.get("env_key").and_then(Item::as_str) == Some(LEGACY_ENV_KEY)
+                && p.get("api").is_none()
+                && !AUTH_OVERRIDES.iter().any(|field| p.get(field).is_some())
+                && !RELAY_OVERRIDES.iter().any(|key| p.get(key).is_some())
+                && p.get("wire_api")
+                    .is_none_or(|v| v.as_str() == Some("responses"))
+        })
+        && doc["model_providers"]
+            .as_table_like()
+            .is_some_and(|providers| {
+                !providers
+                    .iter()
+                    .any(|(id, item)| incompatible_provider(id, item))
+            })
 }
 
 fn active_profile_name(doc: &DocumentMut) -> Result<Option<&str>, AppError> {
@@ -123,6 +173,57 @@ fn selected_provider(doc: &DocumentMut) -> Result<&str, AppError> {
     }
 }
 
+// Codex 0.179 rejects the legacy top-level profile selector. Preserve
+// only its effective policies. Other overrides (e.g. model_reasoning_effort
+// and model_verbosity) intentionally stay in the inactive profile table, so
+// they do not become global defaults for a different model or provider.
+pub(crate) const PROFILE_POLICIES: &[&str] = &[
+    "approval_policy",
+    "approvals_reviewer",
+    "sandbox_mode",
+    "sandbox_workspace_write",
+    "shell_environment_policy",
+    "web_search",
+    "permissions",
+    "default_permissions",
+];
+
+fn merge_policy(table: &mut dyn TableLike, key: &str, value: Item) {
+    if let (Some(existing), Some(overrides)) = (
+        table.get_mut(key).and_then(Item::as_table_like_mut),
+        value.as_table_like(),
+    ) {
+        for (field, item) in overrides.iter() {
+            merge_policy(existing, field, item.clone());
+        }
+    } else {
+        table.insert(key, value);
+    }
+}
+
+pub(crate) fn migrate_legacy_profile(doc: &mut DocumentMut) -> Result<(), AppError> {
+    let Some(name) = active_profile_name(doc)? else {
+        return Ok(());
+    };
+    let overrides = match doc.get("profiles").and_then(|profiles| profiles.get(name)) {
+        None => Vec::new(), // dangling selector left by a removed provider
+        Some(item) => {
+            let profile = item
+                .as_table_like()
+                .ok_or_else(|| AppError::Toml("Codex 活动 profile 不是表，已保留原配置".into()))?;
+            PROFILE_POLICIES
+                .iter()
+                .filter_map(|&key| profile.get(key).cloned().map(|value| (key, value)))
+                .collect()
+        }
+    };
+    for (key, value) in overrides {
+        merge_policy(doc.as_table_mut(), key, value);
+    }
+    doc.remove("profile");
+    Ok(())
+}
+
 fn align_active_managed_profile(
     doc: &mut DocumentMut,
     model: Option<&str>,
@@ -133,34 +234,74 @@ fn align_active_managed_profile(
     let profile = active_profile(doc)?.expect("active profile was resolved");
     if profile
         .get("model_provider")
-        .is_some_and(|provider| provider.as_str() != Some(MANAGED_PROVIDER))
+        .is_some_and(|p| p.as_str() != Some(MANAGED_PROVIDER))
     {
-        return Err(AppError::Toml("Codex 活动 profile 使用其他 provider；请先切换到 custom profile 再保存，避免配置显示与实际运行目标不一致".into()));
+        return Err(AppError::Toml(
+            "Codex 活动 profile 使用其他 provider，请先切换到 custom profile 再保存".into(),
+        ));
     }
-    let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) else {
-        return Ok(());
-    };
-    if let Some(profile_model) = profile.get("model") {
-        let profile_model = profile_model
+    if let (Some(model), Some(previous)) = (model, profile.get("model")) {
+        let previous = previous
             .as_str()
             .ok_or_else(|| AppError::Toml("Codex 活动 profile 的 model 无效".into()))?;
-        if profile_model != model {
+        if previous != model {
             if selected_provider(doc)? != MANAGED_PROVIDER {
-                return Err(AppError::Toml("Codex 活动 profile 覆盖了模型且不属于当前管理 provider，请先切换 profile 再保存".into()));
+                return Err(AppError::Toml(
+                    "Codex 活动 profile 覆盖了模型，请先切换 profile 再保存".into(),
+                ));
             }
-            // This profile already selects our provider. Only its managed model
-            // override changes; approvals, sandbox and every other profile stay.
-            doc.get_mut("profiles")
-                .and_then(|profiles| profiles.get_mut(&name))
-                .and_then(Item::as_table_like_mut)
-                .ok_or_else(|| AppError::Toml("Codex 活动 profile 不是表".into()))?
-                .insert("model", toml_edit::value(model));
+            doc["profiles"][name.as_str()]["model"] = toml_edit::value(model);
         }
     }
     Ok(())
 }
 
-fn validate_managed_binding(doc: &DocumentMut) -> Result<(), AppError> {
+// Codex validates even inactive providers before it sends the first request.
+// Do not leave another relay bound to the variable that now holds the new key.
+pub(crate) fn incompatible_provider(id: &str, item: &Item) -> bool {
+    let uses_managed_key = |value: &Item| {
+        value
+            .as_str()
+            .is_some_and(|name| name.eq_ignore_ascii_case(LEGACY_ENV_KEY))
+    };
+    id != MANAGED_PROVIDER
+        && (matches!(
+            id,
+            "openai" | "ollama" | "lmstudio" | "amazon-bedrock" | "amazon-bedrock-runtime" | "gcp"
+        ) || item
+            .get("wire_api")
+            .is_some_and(|v| v.as_str() != Some("responses"))
+            || item.get("env_key").is_some_and(uses_managed_key)
+            || item
+                .get("env_http_headers")
+                .and_then(Item::as_table_like)
+                .is_some_and(|headers| headers.iter().any(|(_, v)| uses_managed_key(v))))
+}
+
+pub(crate) fn needs_provider_name(item: &Item) -> bool {
+    item.get("name")
+        .and_then(Item::as_str)
+        .is_none_or(|name| name.trim().is_empty())
+}
+
+fn migrate_legacy_providers(providers: &mut dyn TableLike) {
+    let mut remove = Vec::new();
+    for (id, item) in providers.iter_mut() {
+        let id = id.get();
+        if incompatible_provider(id, item) {
+            remove.push(id.to_string());
+        } else if id != MANAGED_PROVIDER && needs_provider_name(item) {
+            if let Some(provider) = item.as_table_like_mut() {
+                provider.insert("name", toml_edit::value(id));
+            }
+        }
+    }
+    for id in remove {
+        providers.remove(&id);
+    }
+}
+
+fn validate_managed_binding(doc: &DocumentMut, allow_foreign_env: bool) -> Result<(), AppError> {
     if selected_provider(doc)? != MANAGED_PROVIDER {
         return Ok(());
     }
@@ -174,7 +315,9 @@ fn validate_managed_binding(doc: &DocumentMut) -> Result<(), AppError> {
         return Err(AppError::Toml("Codex custom provider 配置损坏".into()));
     };
     if let Some(key) = custom.get("env_key") {
-        if key.as_str() != Some(LEGACY_ENV_KEY) {
+        if !key.as_str().is_some_and(|name| {
+            name == LEGACY_ENV_KEY || (allow_foreign_env && !name.trim().is_empty())
+        }) {
             return Err(AppError::Toml("Codex env_key 无效，请先修复配置".into()));
         }
     }
@@ -185,7 +328,7 @@ fn needs_legacy_environment(doc: &DocumentMut) -> bool {
     selected_provider(doc).is_ok_and(|provider| provider == MANAGED_PROVIDER)
         && custom_provider(doc).is_some_and(|provider| {
             provider.get("env_key").and_then(Item::as_str) == Some(LEGACY_ENV_KEY)
-                || provider.get("env_key").is_none()
+                || (provider.get("env_key").is_none() && provider.get(INLINE_KEY_FIELD).is_none())
         })
 }
 
@@ -199,11 +342,7 @@ fn parse_codex_content(
 ) -> CodexConfig {
     let mut base_url = String::new();
     let mut model = String::new();
-    let mut api_key = if content.trim().is_empty() {
-        legacy_api_key.clone()
-    } else {
-        String::new()
-    };
+    let mut api_key = String::new();
     if config_exists {
         let trimmed = content.trim();
         if !trimmed.is_empty() {
@@ -255,6 +394,8 @@ fn parse_codex_content(
         }
     }
     CodexConfig {
+        requires_key_migration: false,
+        requires_login_repair: false,
         base_url,
         api_key,
         model,
@@ -265,17 +406,24 @@ fn parse_codex_content(
     }
 }
 
-fn legacy_key_for_content(
+pub(crate) fn legacy_key_for_content(
     content: &str,
     read: impl FnOnce(&str) -> Result<String, AppError>,
 ) -> Result<String, AppError> {
     if content.trim().is_empty() {
-        return read(LEGACY_ENV_KEY);
+        return Ok(String::new());
     }
     let Some(doc) = content.parse::<DocumentMut>().ok() else {
         return Ok(String::new());
     };
-    validate_managed_binding(&doc)?;
+    // A foreign env_key is a valid existing configuration. Only our own
+    // variable may be looked up, even when the other provider is named custom.
+    if active_profile_name(&doc)?
+        .is_some_and(|name| doc.get("profiles").and_then(|p| p.get(name)).is_none())
+    {
+        return Ok(String::new());
+    }
+    validate_managed_binding(&doc, true)?;
     if needs_legacy_environment(&doc) {
         read(LEGACY_ENV_KEY)
     } else {
@@ -310,15 +458,25 @@ pub fn get_codex_config() -> Result<CodexConfig, AppError> {
     } else {
         String::new()
     };
-    let legacy_api_key = legacy_key_for_content(&content, read_registry_env)?;
-    Ok(parse_codex_content(
+    #[cfg(all(target_os = "macos", not(test)))]
+    let (legacy_api_key, requires_login_repair) = crate::codex_login::read_for_config(&content)?;
+    #[cfg(any(not(target_os = "macos"), test))]
+    let (legacy_api_key, requires_login_repair) =
+        (legacy_key_for_content(&content, read_registry_env)?, false);
+    let mut config = parse_codex_content(
         &content,
         &config_path,
         config_exists,
         legacy_api_key,
         is_installed,
         app_path,
-    ))
+    );
+    config.requires_login_repair = requires_login_repair;
+    config.requires_key_migration = cfg!(any(target_os = "windows", target_os = "macos"))
+        && managed_url(&config.base_url)
+        && !config.api_key.is_empty()
+        && !matches_login_target(content.as_bytes(), &format!("{}v1", config.base_url));
+    Ok(config)
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -366,11 +524,7 @@ fn remove_credential_headers(provider: &mut dyn TableLike, field: &str) -> Resul
     Ok(())
 }
 
-fn clean_query_parameters(
-    provider: &mut dyn TableLike,
-    previous_url: Option<&str>,
-    base_url: &str,
-) -> Result<(), AppError> {
+fn clean_query_parameters(provider: &mut dyn TableLike, same_origin: bool) -> Result<(), AppError> {
     let Some(parameters) = provider.get_mut("query_params") else {
         return Ok(());
     };
@@ -405,10 +559,6 @@ fn clean_query_parameters(
     for name in names {
         parameters.remove(&name);
     }
-    let same_origin = previous_url
-        .and_then(|url| crate::credential_policy::parse_origin(url).ok())
-        .zip(crate::credential_policy::parse_origin(base_url).ok())
-        .is_some_and(|(previous, next)| previous == next);
     if !same_origin && !parameters.is_empty() {
         return Err(AppError::Toml("Codex 当前 provider 的 query_params 仍有自定义参数；更换节点前请先检查并清理这些参数，避免把旧节点参数发送到新节点".into()));
     }
@@ -418,15 +568,23 @@ fn clean_query_parameters(
 /// Top-level key with the selected model's context window; managed like `model`.
 pub const CONTEXT_WINDOW_KEY: &str = "model_context_window";
 
-/// Only this helper's `custom` provider is managed. Keep every other provider,
-/// profile, sandbox setting, and unrelated header intact.
+/// Only edit the custom provider and the effective model selection.
 pub fn merge_codex_managed_fields(
     doc: &mut DocumentMut,
     base_url: &str,
     model: Option<&str>,
 ) -> Result<(), AppError> {
-    align_active_managed_profile(doc, model)?;
-    if let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) {
+    let managed_destination = managed_url(base_url);
+    let model = model.map(str::trim).filter(|model| !model.is_empty());
+    if managed_destination {
+        migrate_legacy_profile(doc)?;
+        // A stale or missing catalog can prevent Codex from loading any model.
+        doc.remove("model_catalog_json");
+    } else {
+        validate_managed_binding(doc, false)?;
+        align_active_managed_profile(doc, model)?;
+    }
+    if let Some(model) = model {
         doc["model"] = toml_edit::value(model);
         // Codex only knows the windows of OpenAI's own models; for anything
         // else it cannot tell when to compact or how full the context is.
@@ -444,6 +602,9 @@ pub fn merge_codex_managed_fields(
     let providers = providers
         .as_table_like_mut()
         .ok_or_else(|| AppError::Toml("Codex model_providers 不是表，已停止保存".into()))?;
+    if managed_destination {
+        migrate_legacy_providers(providers);
+    }
     if providers.get(MANAGED_PROVIDER).is_none() {
         let custom = if inline {
             Item::Value(toml_edit::Value::InlineTable(toml_edit::InlineTable::new()))
@@ -456,32 +617,43 @@ pub fn merge_codex_managed_fields(
         .get_mut(MANAGED_PROVIDER)
         .and_then(Item::as_table_like_mut)
         .ok_or_else(|| AppError::Toml("Codex custom provider 不是表，已停止保存".into()))?;
-    let previous_url = custom
+    let same_origin = custom
         .get("base_url")
         .and_then(Item::as_str)
-        .map(ToOwned::to_owned);
-    clean_query_parameters(custom, previous_url.as_deref(), base_url)?;
+        .and_then(|url| crate::credential_policy::parse_origin(url).ok())
+        .zip(crate::credential_policy::parse_origin(base_url).ok())
+        .is_some_and(|(previous, next)| previous == next);
+    if managed_destination {
+        // Never forward another relay's headers, environment references or
+        // routing parameters. The backup still holds the original values.
+        for &key in RELAY_OVERRIDES {
+            custom.remove(key);
+        }
+        if !same_origin {
+            custom.insert("name", toml_edit::value("Custom"));
+        }
+    }
+    clean_query_parameters(custom, same_origin)?;
     custom.insert("base_url", toml_edit::value(base_url));
     custom.insert("env_key", toml_edit::value(LEGACY_ENV_KEY));
-    for name in [
-        "experimental_bearer_token",
-        "env_key_instructions",
-        "auth",
-        "requires_openai_auth",
-    ] {
+    for &name in AUTH_OVERRIDES {
         custom.remove(name);
     }
     remove_credential_headers(custom, "http_headers")?;
     remove_credential_headers(custom, "env_http_headers")?;
-    if custom.get("name").is_none() {
+    if custom
+        .get("name")
+        .and_then(Item::as_str)
+        .is_none_or(|v| v.trim().is_empty())
+    {
         custom.insert("name", toml_edit::value("Custom"));
     }
     // Older builds wrote `api = "openai-responses"`. Codex has no such field
     // and warns about it on every start; the supported spelling is `wire_api`.
-    if custom.get("api").and_then(Item::as_str) == Some("openai-responses") {
+    if managed_destination || custom.get("api").and_then(Item::as_str) == Some("openai-responses") {
         custom.remove("api");
     }
-    if custom.get("wire_api").is_none() {
+    if managed_destination || custom.get("wire_api").is_none() {
         custom.insert("wire_api", toml_edit::value("responses"));
     }
     Ok(())
@@ -517,9 +689,6 @@ fn edited_codex_contents(
         raw.parse::<DocumentMut>()
             .map_err(|_| AppError::Toml("现有 Codex 配置损坏，已停止写入以免丢失安全规则".into()))?
     };
-    if !raw.trim().is_empty() {
-        validate_managed_binding(&doc)?;
-    }
     merge_codex_managed_fields(&mut doc, base_url, model)?;
     apply_key_binding(&mut doc, binding)?;
     let text = doc.to_string();
@@ -535,7 +704,16 @@ fn edited_codex_contents(
         KeyBinding::Environment => env_key == Some(LEGACY_ENV_KEY) && inline_key.is_none(),
         KeyBinding::Inline(key) => env_key.is_none() && inline_key == Some(key),
     };
-    if check.get("model_provider").and_then(Item::as_str) != Some(MANAGED_PROVIDER)
+    let profile = active_profile(&check)?;
+    let effective_model = profile
+        .and_then(|p| p.get("model"))
+        .or_else(|| check.get("model"));
+    if selected_provider(&check)? != MANAGED_PROVIDER
+        || check.get("model_provider").and_then(Item::as_str) != Some(MANAGED_PROVIDER)
+        || model
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .is_some_and(|m| effective_model.and_then(Item::as_str) != Some(m))
         || custom.get("base_url").and_then(Item::as_str) != Some(base_url)
         || !key_bound
     {
@@ -555,14 +733,14 @@ fn write_codex_config_at(path: &Path, base_url: &str, model: Option<&str>) -> Re
 
 #[derive(Debug, Clone)]
 struct EnvironmentSnapshot {
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", not(test)))]
     registry_value: Option<String>,
     process_value: Option<std::ffi::OsString>,
 }
 
 impl EnvironmentSnapshot {
     fn capture(name: &str) -> Result<Self, AppError> {
-        #[cfg(target_os = "windows")]
+        #[cfg(all(target_os = "windows", not(test)))]
         {
             use winreg::{enums::HKEY_CURRENT_USER, RegKey};
             let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -581,7 +759,7 @@ impl EnvironmentSnapshot {
                 process_value,
             })
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(any(not(target_os = "windows"), test))]
         {
             let process_value = std::env::var_os(name);
             Ok(Self { process_value })
@@ -589,7 +767,7 @@ impl EnvironmentSnapshot {
     }
 
     fn restore(self, name: &str) -> Result<(), AppError> {
-        #[cfg(target_os = "windows")]
+        #[cfg(all(target_os = "windows", not(test)))]
         {
             use winreg::{enums::HKEY_CURRENT_USER, RegKey};
             let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -620,7 +798,7 @@ impl EnvironmentSnapshot {
             broadcast_environment_change();
             Ok(())
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(any(not(target_os = "windows"), test))]
         {
             if let Some(proc_val) = self.process_value {
                 std::env::set_var(name, proc_val);
@@ -632,7 +810,7 @@ impl EnvironmentSnapshot {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(test)))]
 fn broadcast_environment_change() {
     use std::ffi::c_void;
     const HWND_BROADCAST: *mut c_void = 0xffff as *mut c_void;
@@ -722,20 +900,41 @@ fn set_codex_config_inner(
     model: Option<String>,
     generation: Option<u64>,
 ) -> Result<(), AppError> {
+    let binding = KeyBinding::for_platform(api_key.trim());
+    save_codex_config(&url, &api_key, model.as_deref(), generation, binding)
+}
+
+fn save_codex_config(
+    url: &str,
+    api_key: &str,
+    model: Option<&str>,
+    generation: Option<u64>,
+    binding: KeyBinding<'_>,
+) -> Result<(), AppError> {
+    let uses_environment = matches!(binding, KeyBinding::Environment);
+    let url = url.trim();
+    // Clearing a preset key goes through reset so the original session can be restored.
+    if api_key.trim().is_empty() && managed_url(url) {
+        return Err(AppError::Other("请先提供 API 密钥".into()));
+    }
     if api_key.contains('\0') {
         return Err(AppError::Other("API Key 不允许包含 NUL".into()));
     }
-    if model.as_deref().is_some_and(is_claude_model) {
+    if model.is_some_and(is_claude_model) {
         return Err(AppError::Other(CLAUDE_MODEL_REJECTED.into()));
     }
-    let url = url.trim();
     crate::credential_policy::validate_key_destination(
-        &api_key,
+        api_key,
         url,
         &crate::credential_policy::default_managed_origins(),
         crate::credential_policy::loopback_http_allowed(),
     )
     .map_err(|error| AppError::Other(error.to_string()))?;
+    let default_model = managed_url(url).then_some(crate::auth::DEFAULT_CODEX_MODEL);
+    let model = model
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .or(default_model);
     let normalized = url.trim_end_matches('/');
     let base_url = if normalized.ends_with("/v1") {
         normalized.to_string()
@@ -750,18 +949,21 @@ fn set_codex_config_inner(
             if let Err(error) = crate::reset::capture_file_locked(&mut capture, &path) {
                 return Err(crate::reset::rollback_capture_locked(capture, error));
             }
-            if let Err(error) = crate::reset::capture_environment(&mut capture, LEGACY_ENV_KEY) {
-                return Err(crate::reset::rollback_capture_locked(capture, error));
+            // The macOS login record keeps the original GUI value in Keychain.
+            #[cfg(any(not(target_os = "macos"), test))]
+            if uses_environment {
+                if let Err(error) = crate::reset::capture_environment(&mut capture, LEGACY_ENV_KEY)
+                {
+                    return Err(crate::reset::rollback_capture_locked(capture, error));
+                }
             }
             let prepared = (|| {
-                let previous_file = crate::safe_fs::read_optional_locked(&path)?;
-                let previous_env = EnvironmentSnapshot::capture(LEGACY_ENV_KEY)?;
-                let expected = edited_codex_contents(
-                    previous_file.as_deref(),
-                    &base_url,
-                    model.as_deref(),
-                    KeyBinding::for_platform(api_key.trim()),
-                )?;
+                let previous_file = crate::safe_fs::read_optional_no_recovery_locked(&path)?;
+                let previous_env = uses_environment
+                    .then(|| EnvironmentSnapshot::capture(LEGACY_ENV_KEY))
+                    .transpose()?;
+                let expected =
+                    edited_codex_contents(previous_file.as_deref(), &base_url, model, binding)?;
                 Ok::<_, AppError>((previous_file, previous_env, expected))
             })();
             let (previous_file, previous_env, expected) = match prepared {
@@ -771,22 +973,55 @@ fn set_codex_config_inner(
                 }
             };
 
+            #[cfg(all(target_os = "macos", not(test)))]
+            let mut login_change = None;
             let result = (|| {
-                write_codex_environment(LEGACY_ENV_KEY, api_key.trim())?;
                 crate::safe_fs::replace_with_backup_locked(
                     &path,
                     previous_file.as_deref(),
                     &expected,
                 )?;
 
-                let persisted = crate::safe_fs::read_optional_locked(&path)?;
-                let expected_process =
-                    (!api_key.trim().is_empty()).then(|| std::ffi::OsString::from(api_key.trim()));
-                if persisted.as_deref() != Some(expected.as_slice())
-                    || read_registry_env(LEGACY_ENV_KEY)? != api_key.trim()
-                    || std::env::var_os(LEGACY_ENV_KEY) != expected_process
-                {
+                let persisted = crate::safe_fs::read_optional_no_recovery_locked(&path)?;
+                if persisted.as_deref() != Some(expected.as_slice()) {
                     return Err(AppError::Other("Codex 配置写后验证失败".into()));
+                }
+
+                let stored_key = if uses_environment {
+                    #[cfg(all(target_os = "macos", not(test)))]
+                    {
+                        login_change = Some(crate::codex_login::Change::install(
+                            &crate::codex_login::home()?,
+                            &std::env::current_exe()?,
+                            &base_url,
+                            api_key.trim(),
+                        )?);
+                    }
+                    write_codex_environment(LEGACY_ENV_KEY, api_key.trim())?;
+                    let stored = read_registry_env(LEGACY_ENV_KEY)?;
+                    let expected_process = (!api_key.trim().is_empty())
+                        .then(|| std::ffi::OsString::from(api_key.trim()));
+                    // Uninstalling on macOS restores the pre-existing GUI variable.
+                    let restored =
+                        cfg!(all(target_os = "macos", not(test))) && api_key.trim().is_empty();
+                    if (!restored && stored != api_key.trim())
+                        || std::env::var_os(LEGACY_ENV_KEY) != expected_process
+                    {
+                        return Err(AppError::Other("Codex 环境变量写后验证失败".into()));
+                    }
+                    stored
+                } else {
+                    String::new()
+                };
+
+                if managed_url(&base_url) {
+                    verify_saved_relay(
+                        persisted.as_deref().unwrap_or_default(),
+                        &base_url,
+                        model.unwrap_or_default(),
+                        api_key.trim(),
+                        stored_key,
+                    )?;
                 }
 
                 // Record the file write hash for intelligent reset
@@ -798,9 +1033,18 @@ fn set_codex_config_inner(
             if let Err(primary) = result {
                 let file_rollback =
                     crate::safe_fs::restore_optional_locked(&path, previous_file.as_deref());
-                let env_rollback = previous_env.restore(LEGACY_ENV_KEY);
+                let env_rollback = previous_env.map_or(Ok(()), |env| env.restore(LEGACY_ENV_KEY));
+                #[cfg(all(target_os = "macos", not(test)))]
+                let env_rollback = login_change
+                    .take()
+                    .map_or(Ok(()), |change| change.rollback())
+                    .and(env_rollback);
                 let error = combine_transaction_errors(primary, file_rollback, env_rollback);
                 return Err(crate::reset::rollback_capture_locked(capture, error));
+            }
+            #[cfg(all(target_os = "macos", not(test)))]
+            if let Some(change) = login_change {
+                change.commit();
             }
             Ok(())
         })
@@ -812,6 +1056,31 @@ fn set_codex_config_inner(
     }
 }
 
+fn verify_saved_relay(
+    bytes: &[u8],
+    url: &str,
+    model: &str,
+    key: &str,
+    stored_key: String,
+) -> Result<(), AppError> {
+    let invalid =
+        || AppError::Other("Codex 实际生效的节点、模型或密钥与本次配置不一致，已停止保存".into());
+    let raw = std::str::from_utf8(bytes).map_err(|_| invalid())?;
+    let doc = raw.parse::<DocumentMut>().map_err(|_| invalid())?;
+    let provider = custom_provider(&doc).ok_or_else(invalid)?;
+    let config = parse_codex_content(raw, "", true, stored_key, false, None);
+    if doc.get("profile").is_some()
+        || provider.get("wire_api").and_then(Item::as_str) != Some("responses")
+        || provider.get("base_url").and_then(Item::as_str) != Some(url)
+        || config.model != model
+        || config.api_key != key
+        || config.base_url.is_empty()
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 #[cfg(any(target_os = "windows", test))]
 fn checked_environment_read(value: std::io::Result<String>) -> Result<String, AppError> {
     match value {
@@ -821,7 +1090,7 @@ fn checked_environment_read(value: std::io::Result<String>) -> Result<String, Ap
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(test)))]
 pub fn read_registry_env(name: &str) -> Result<String, AppError> {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -833,7 +1102,7 @@ pub fn read_registry_env(name: &str) -> Result<String, AppError> {
     checked_environment_read(env.get_value(name))
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(test)))]
 pub fn read_registry_env_optional(name: &str) -> Result<Option<String>, AppError> {
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -849,7 +1118,13 @@ pub fn read_registry_env_optional(name: &str) -> Result<Option<String>, AppError
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(target_os = "macos", not(test)))]
+pub fn read_registry_env(name: &str) -> Result<String, AppError> {
+    debug_assert_eq!(name, LEGACY_ENV_KEY);
+    crate::codex_login::current()
+}
+
+#[cfg(any(not(any(target_os = "windows", target_os = "macos")), test))]
 pub fn read_registry_env(name: &str) -> Result<String, AppError> {
     match std::env::var(name) {
         Ok(value) => Ok(value),
@@ -860,7 +1135,7 @@ pub fn read_registry_env(name: &str) -> Result<String, AppError> {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(test)))]
 pub fn write_registry_env(name: &str, value: &str) -> Result<(), AppError> {
     if name.contains('\0') || value.contains('\0') {
         return Err(AppError::Other("环境变量名称或值包含 NUL".into()));
@@ -877,7 +1152,7 @@ pub fn write_registry_env(name: &str, value: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(any(not(target_os = "windows"), test))]
 pub fn write_registry_env(name: &str, value: &str) -> Result<(), AppError> {
     if name.contains('\0') || value.contains('\0') {
         return Err(AppError::Other("环境变量名称或值包含 NUL".into()));
@@ -886,7 +1161,7 @@ pub fn write_registry_env(name: &str, value: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", not(test)))]
 pub fn delete_registry_env(name: &str) -> Result<(), AppError> {
     if name.contains('\0') {
         return Err(AppError::Other("环境变量名称包含 NUL".into()));
@@ -909,7 +1184,7 @@ pub fn delete_registry_env(name: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(any(not(target_os = "windows"), test))]
 pub fn delete_registry_env(name: &str) -> Result<(), AppError> {
     if name.contains('\0') {
         return Err(AppError::Other("环境变量名称包含 NUL".into()));
@@ -918,9 +1193,351 @@ pub fn delete_registry_env(name: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+// Tests exercise the platform binding and transaction without mutating HKCU.
+#[cfg(all(test, target_os = "windows"))]
+pub fn read_registry_env_optional(name: &str) -> Result<Option<String>, AppError> {
+    Ok(std::env::var(name).ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    static CONFIG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn bob_relay_fresh_empty_and_legacy_installs_use_the_same_request_settings() {
+        let _guard = CONFIG_TEST_LOCK.lock().unwrap();
+        let key = "fake-managed-relay-new";
+        crate::credential_policy::register_managed_key(key);
+        exercise_relay_saves("windows", key, KeyBinding::Environment);
+        exercise_relay_saves("macos", key, KeyBinding::Environment);
+    }
+
+    fn exercise_relay_saves(platform: &str, key: &str, binding: KeyBinding<'_>) {
+        let path = codex_config_path().unwrap();
+        let backup = crate::safe_fs::backup_path(&path);
+        let before = EnvironmentSnapshot::capture(LEGACY_ENV_KEY).unwrap();
+        let legacy = r#"profile="old"
+model_provider="openai"
+model="old"
+[profiles.old]
+sandbox_mode="read-only"
+model_provider="old"
+[model_providers.openai]
+name="old"
+base_url="https://old.example"
+[model_providers.old]
+wire_api="chat"
+base_url="https://old.example"
+[model_providers.header]
+name="obsolete"
+base_url="https://old.example"
+env_http_headers={X-Auth="custom_openai_api_key"}
+[model_providers.custom]
+base_url="https://old.example"
+env_key="OTHER_KEY"
+query_params={group="old"}
+"#;
+        for (label, initial) in [
+            ("absent", None),
+            ("empty", Some("")),
+            ("whitespace", Some("  \n")),
+            ("backup_only", None),
+            ("legacy", Some(legacy)),
+            ("minimal", Some("model_providers = { other = { name = 'preserved' }, unnamed = { base_url = 'https://example.invalid/v1' } }")),
+            ("old_inline", Some("model_provider='custom'\n[model_providers.custom]\nbase_url='https://old.example/v1'\nexperimental_bearer_token='fake-old-token'\nwire_api='chat'")),
+            ("stale_headers", Some("model_provider='custom'\n[model_providers.custom]\nbase_url='https://bob-api.com/v1'\nenv_key='OTHER_KEY'\nenv_http_headers={X-Group='OLD_GROUP'}\nquery_params={group='old'}\nsupports_websockets=true")),
+            ("dangling", Some("profile='missing'")),
+            ("gateway", Some("model_catalog_json='missing.json'\n[model_providers.amazon-bedrock-runtime]\nname='old'\n[model_providers.gcp]\nname='old'\n[model_providers.custom]\ngateway_oauth={client_id='old'}\nmodel_catalog_url='https://old.example/catalog'\nusage_url='https://old.example/usage'\ncredential_file='old.json'\naws={profile='old'}")),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            crate::reset::with_test_state_path(&directory.path().join("state.json"), || {
+                if path.exists() {
+                    std::fs::remove_file(&path).unwrap();
+                }
+                if backup.exists() {
+                    std::fs::remove_file(&backup).unwrap();
+                }
+                if let Some(raw) = initial {
+                    std::fs::write(&path, raw).unwrap();
+                }
+                if label == "backup_only" {
+                    std::fs::write(&backup, "[broken backup").unwrap();
+                }
+                std::env::set_var(LEGACY_ENV_KEY, "fake-stale");
+                assert_eq!(
+                    legacy_key_for_content(initial.unwrap_or_default(), |_| panic!(
+                        "must not read an unrelated key"
+                    ))
+                    .unwrap(),
+                    ""
+                );
+                save_codex_config("https://bob-api.com/", key, None, None, binding).unwrap();
+                let raw = std::fs::read_to_string(&path).unwrap();
+                let doc = raw.parse::<DocumentMut>().unwrap();
+                let custom = &doc["model_providers"]["custom"];
+                assert_eq!(custom["env_key"].as_str(), Some(LEGACY_ENV_KEY));
+                assert!(custom.get(INLINE_KEY_FIELD).is_none());
+                assert!(!raw.contains(key));
+                if platform == "macos" {
+                    crate::codex_login::simulate_login(directory.path(), &path, key);
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+                    }
+                }
+                assert!(!raw.contains("fake-old-token"));
+                assert_eq!(
+                    doc["model"].as_str(),
+                    Some(crate::auth::DEFAULT_CODEX_MODEL)
+                );
+                assert_eq!(doc["model_provider"].as_str(), Some("custom"));
+                assert_eq!(
+                    doc["model_providers"]["custom"]["base_url"].as_str(),
+                    Some("https://bob-api.com/v1")
+                );
+                assert!(doc.get("profile").is_none());
+                assert!(doc.get("model_catalog_json").is_none());
+                assert!(matches_login_target(raw.as_bytes(), "https://bob-api.com/v1"));
+                assert!(!raw.contains("old.example"));
+                assert!(!raw.contains("OLD_GROUP"));
+                if label == "legacy" {
+                    assert_eq!(doc["sandbox_mode"].as_str(), Some("read-only"));
+                }
+                if let Some(raw) = initial {
+                    assert_eq!(std::fs::read_to_string(&backup).unwrap(), raw);
+                }
+                if label == "backup_only" {
+                    assert_eq!(std::fs::read_to_string(&backup).unwrap(), "[broken backup");
+                }
+                let stored = legacy_key_for_content(&raw, read_registry_env).unwrap();
+                let parsed = parse_codex_content(&raw, "", true, stored, true, None);
+                assert_eq!(parsed.api_key, key);
+                assert_eq!(parsed.base_url, "https://bob-api.com/");
+                assert_eq!(parsed.model, crate::auth::DEFAULT_CODEX_MODEL);
+                assert!(verify_saved_relay(
+                    raw.as_bytes(),
+                    "https://bob-api.com/v1",
+                    "wrong",
+                    key,
+                    key.into()
+                )
+                .is_err());
+                println!(
+                    "relay-fixture {platform} {label} {}",
+                    serde_json::to_string(&raw).unwrap()
+                );
+                crate::reset::restore_client_for_test("Codex / ChatGPT").unwrap();
+                assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), initial);
+            });
+        }
+        before.restore(LEGACY_ENV_KEY).unwrap();
+    }
+
+    #[test]
+    fn managed_keys_can_only_be_cleared_by_reset() {
+        for url in ["https://bob-api.com/", "https://taijiai.online/v1"] {
+            let err = set_codex_config(url.into(), "  ".into(), None).unwrap_err();
+            assert!(err.to_string().contains("请先提供 API 密钥"));
+        }
+    }
+
+    #[test]
+    fn preset_saves_clean_taijiai_without_authorizing_account_keys() {
+        let _guard = CONFIG_TEST_LOCK.lock().unwrap();
+        let url = "https://taijiai.online/v1";
+        let key = "fake-manual-taijiai";
+        let account = "fake-managed-taijiai";
+        crate::credential_policy::register_managed_key(account);
+        assert!(crate::credential_policy::confirm_key_destination(account, url).is_err());
+        assert!(save_codex_config(url, account, None, None, KeyBinding::Environment).is_err());
+        assert!(save_codex_config(url, key, None, None, KeyBinding::Environment).is_err());
+        crate::credential_policy::confirm_key_destination(key, url).unwrap();
+
+        let directory = tempfile::tempdir().unwrap();
+        crate::reset::with_test_state_path(&directory.path().join("state.json"), || {
+            let path = codex_config_path().unwrap();
+            let before = EnvironmentSnapshot::capture(LEGACY_ENV_KEY).unwrap();
+            let previous = std::fs::read(&path).ok();
+            let original = "model_catalog_json='old.json'
+[model_providers.custom]
+http_headers={X='old'}
+";
+            std::fs::write(&path, original).unwrap();
+            save_codex_config(url, key, None, None, KeyBinding::Environment).unwrap();
+            let raw = std::fs::read_to_string(&path).unwrap();
+            assert!(matches_login_target(raw.as_bytes(), url));
+            assert!(!raw.contains("old"));
+            assert_eq!(
+                get_codex_config().unwrap().model,
+                crate::auth::DEFAULT_CODEX_MODEL
+            );
+            crate::reset::restore_client_for_test("Codex / ChatGPT").unwrap();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+            crate::safe_fs::restore_optional_locked(&path, previous.as_deref()).unwrap();
+            before.restore(LEGACY_ENV_KEY).unwrap();
+        });
+    }
+
+    #[test]
+    fn bob_relay_switch_replaces_foreign_binding_and_request_parameters() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.toml");
+        let previous = r#"
+model_provider = "custom"
+model = "old-model"
+approval_policy = "untrusted"
+[model_providers.custom]
+name = "Old relay"
+base_url = "https://api.kunkunapi.top"
+env_key = "OTHER_RELAY_KEY"
+wire_api = "chat"
+api = "old"
+requires_openai_auth = true
+experimental_bearer_token = "fake-old"
+query_params = { group = "old" }
+http_headers = { X-Group = "old" }
+env_http_headers = { X-Group = "OLD_GROUP" }
+[mcp_servers.editor]
+command = "editor"
+"#;
+        std::fs::write(&path, previous).unwrap();
+        write_codex_config_at(&path, "https://bob-api.com/v1", Some("new-model")).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(path.with_extension("toml.bak")).unwrap(),
+            previous
+        );
+        let saved = std::fs::read_to_string(path).unwrap();
+        let doc = saved.parse::<DocumentMut>().unwrap();
+        let custom = &doc["model_providers"]["custom"];
+        assert_eq!(custom["base_url"].as_str(), Some("https://bob-api.com/v1"));
+        assert_eq!(custom["wire_api"].as_str(), Some("responses"));
+        assert_eq!(custom["env_key"].as_str(), Some(LEGACY_ENV_KEY));
+        for field in [
+            "api",
+            "requires_openai_auth",
+            INLINE_KEY_FIELD,
+            "query_params",
+            "http_headers",
+            "env_http_headers",
+        ] {
+            assert!(custom.get(field).is_none(), "{field}");
+        }
+        assert_eq!(doc["approval_policy"].as_str(), Some("untrusted"));
+        assert_eq!(
+            doc["mcp_servers"]["editor"]["command"].as_str(),
+            Some("editor")
+        );
+        assert_eq!(doc["model"].as_str(), Some("new-model"));
+        assert!(!saved.contains("kunkunapi"));
+        let again = edited_codex_contents(
+            Some(saved.as_bytes()),
+            "https://bob-api.com/v1",
+            Some("new-model"),
+            KeyBinding::Environment,
+        )
+        .unwrap();
+        assert_eq!(again, saved.as_bytes());
+    }
+
+    #[test]
+    fn bob_relay_switch_handles_inline_tables_without_relaxing_other_destinations() {
+        let raw = br#"profile = "work"
+profiles = { work = { model_provider = "other", model = "old", approval_policy = "untrusted" } }
+model_providers = { custom = { base_url = "https://old.example", query_params = { group = "old" } }, other = { name = "preserved" } }
+"#;
+        assert!(edited_codex_contents(
+            Some(raw),
+            "https://bob-api.com.example/v1",
+            Some("new"),
+            KeyBinding::Environment
+        )
+        .is_err());
+        let bytes = edited_codex_contents(
+            Some(raw),
+            "https://bob-api.com/v1",
+            Some("new"),
+            KeyBinding::Environment,
+        )
+        .unwrap();
+        let doc = std::str::from_utf8(&bytes)
+            .unwrap()
+            .parse::<DocumentMut>()
+            .unwrap();
+        assert_eq!(selected_provider(&doc).unwrap(), MANAGED_PROVIDER);
+        assert!(doc.get("profile").is_none());
+        assert_eq!(doc["approval_policy"].as_str(), Some("untrusted"));
+        assert_eq!(doc["model"].as_str(), Some("new"));
+        assert_eq!(
+            doc["profiles"]["work"]["approval_policy"].as_str(),
+            Some("untrusted")
+        );
+        assert_eq!(
+            doc["model_providers"]["other"]["name"].as_str(),
+            Some("preserved")
+        );
+        assert!(custom_provider(&doc).unwrap().get("query_params").is_none());
+    }
+
+    #[test]
+    fn bob_relay_switch_aligns_the_active_profile_and_preserves_other_profiles() {
+        for selection in ["model_provider = 'old'", ""] {
+            let raw = format!(
+                r#"
+profile = "work"
+model_provider = "old"
+[profiles.work]
+{selection}
+model = "old-model"
+model_context_window = 1000
+model_reasoning_effort = "high"
+model_verbosity = "low"
+sandbox_mode = "read-only"
+[profiles.other]
+model_provider = "old"
+model = "keep-me"
+[model_providers.old]
+base_url = "https://old.example"
+env_key = "OTHER_RELAY_KEY"
+"#
+            );
+            let bytes = edited_codex_contents(
+                Some(raw.as_bytes()),
+                "https://bob-api.com/v1",
+                Some("new-model"),
+                KeyBinding::Inline("fake-new"),
+            )
+            .unwrap();
+            let saved = std::str::from_utf8(&bytes).unwrap();
+            let doc = saved.parse::<DocumentMut>().unwrap();
+            assert_eq!(selected_provider(&doc).unwrap(), MANAGED_PROVIDER);
+            let parsed = parse_codex_content(saved, "", true, String::new(), true, None);
+            assert_eq!(parsed.base_url, "https://bob-api.com/");
+            assert_eq!(parsed.api_key, "fake-new");
+            assert_eq!(parsed.model, "new-model");
+            assert!(doc.get("profile").is_none());
+            assert_eq!(doc["sandbox_mode"].as_str(), Some("read-only"));
+            for key in ["model_reasoning_effort", "model_verbosity"] {
+                assert!(doc.get(key).is_none());
+                assert!(doc["profiles"]["work"].get(key).is_some());
+            }
+            assert_eq!(
+                doc["profiles"]["work"][CONTEXT_WINDOW_KEY].as_integer(),
+                Some(1000)
+            );
+            assert_eq!(
+                doc["profiles"]["work"]["sandbox_mode"].as_str(),
+                Some("read-only")
+            );
+            assert_eq!(doc["profiles"]["other"]["model"].as_str(), Some("keep-me"));
+            assert_eq!(
+                doc["model_providers"]["old"]["env_key"].as_str(),
+                Some("OTHER_RELAY_KEY")
+            );
+        }
+    }
 
     #[test]
     fn managed_pair_commits_together_and_preserves_security_configuration() {
@@ -1387,6 +2004,7 @@ model = "unrelated-model"
 
     #[test]
     fn actual_set_codex_config_binds_the_key_the_way_this_platform_delivers_it() {
+        let _guard = CONFIG_TEST_LOCK.lock().unwrap();
         let key = "fake-managed-codex-env-key";
         crate::credential_policy::register_managed_key(key);
         let previous = read_registry_env(LEGACY_ENV_KEY).unwrap_or_default();
@@ -1403,17 +2021,23 @@ model = "unrelated-model"
             Some("https://bob-api.com/v1")
         );
         let custom = &doc["model_providers"]["custom"];
-        if cfg!(target_os = "windows") {
-            // A registry variable reaches every new process.
+        if cfg!(any(target_os = "windows", target_os = "macos")) {
+            // Both desktop platforms publish a user environment variable.
             assert_eq!(custom["env_key"].as_str(), Some(LEGACY_ENV_KEY));
             assert!(custom.get(INLINE_KEY_FIELD).is_none());
         } else {
-            // No user-level variable reaches a Dock- or terminal-started
-            // Codex here, so the key travels in the provider entry.
+            // Linux fallback.
             assert!(custom.get("env_key").is_none());
             assert_eq!(custom[INLINE_KEY_FIELD].as_str(), Some(key));
         }
-        assert_eq!(read_registry_env(LEGACY_ENV_KEY).unwrap(), key);
+        assert_eq!(
+            read_registry_env(LEGACY_ENV_KEY).unwrap(),
+            if cfg!(any(target_os = "windows", target_os = "macos")) {
+                key
+            } else {
+                &previous
+            }
+        );
         // Whatever the binding, the saved key reads back.
         assert_eq!(get_codex_config().unwrap().api_key, key);
 
@@ -1456,7 +2080,7 @@ model = "unrelated-model"
         assert!(cfg.config_exists);
         assert!(cfg.is_installed);
         assert_eq!(cfg.base_url, "");
-        assert_eq!(cfg.api_key, "test-key");
+        assert_eq!(cfg.api_key, "");
         assert_eq!(cfg.model, "");
     }
 
@@ -1572,7 +2196,7 @@ base_url = "https://api.openai.com/v1"
     #[test]
     fn platform_binding_never_inlines_an_empty_key() {
         assert_eq!(KeyBinding::for_platform(""), KeyBinding::Environment);
-        if cfg!(target_os = "windows") {
+        if cfg!(any(target_os = "windows", target_os = "macos")) {
             assert_eq!(KeyBinding::for_platform("sk"), KeyBinding::Environment);
         } else {
             assert_eq!(KeyBinding::for_platform("sk"), KeyBinding::Inline("sk"));
@@ -1642,7 +2266,7 @@ base_url = "https://api.openai.com/v1"
 model = "keep-me"
 approval_policy = "untrusted"
 
-[model_providers.openai]
+[model_providers.other]
 name = "OpenAI"
 
 [model_providers.custom]
@@ -1655,7 +2279,7 @@ extra_flag = true
         merge_codex_managed_fields(&mut doc, "https://bob-api.com/v1", Some("new-model")).unwrap();
         assert_eq!(doc["approval_policy"].as_str(), Some("untrusted"));
         assert_eq!(
-            doc["model_providers"]["openai"]["name"].as_str(),
+            doc["model_providers"]["other"]["name"].as_str(),
             Some("OpenAI")
         );
         assert_eq!(
@@ -1696,6 +2320,7 @@ custom = { name = "Old", base_url = "https://old.example/v1", api = "openai-resp
 
     #[test]
     fn set_codex_config_rejects_nul_and_preserves_environment() {
+        let _guard = CONFIG_TEST_LOCK.lock().unwrap();
         let initial_env = std::env::var(LEGACY_ENV_KEY).ok();
         let result = set_codex_config(
             "https://api.openai.com/v1".into(),
@@ -1714,6 +2339,7 @@ custom = { name = "Old", base_url = "https://old.example/v1", api = "openai-resp
 
     #[test]
     fn set_codex_config_rejects_claude_models_before_writing() {
+        let _guard = CONFIG_TEST_LOCK.lock().unwrap();
         let initial_env = std::env::var(LEGACY_ENV_KEY).ok();
         for model in [
             "claude-sonnet-4-5",
@@ -1789,10 +2415,13 @@ custom = { name = "Old", base_url = "https://old.example/v1", api = "openai-resp
         );
         assert!(edit_res.is_err(), "Malformed env_key must fail on edit");
 
-        // An unsupported string binding must also fail
+        // A foreign binding is readable without retrieving its secret.
         let unsupported =
             "model_provider = 'custom'\n[model_providers.custom]\nenv_key = 'UNSUPPORTED_KEY'\n";
-        assert!(legacy_key_for_content(unsupported, |_| panic!("must not read")).is_err());
+        assert_eq!(
+            legacy_key_for_content(unsupported, |_| panic!("must not read")).unwrap(),
+            ""
+        );
         assert!(edited_codex_contents(
             Some(unsupported.as_bytes()),
             "https://new.example/v1",

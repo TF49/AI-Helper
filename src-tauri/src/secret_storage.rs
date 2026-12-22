@@ -12,6 +12,8 @@ const MAX_REFERENCE_BYTES: usize = 4 * MAX_SECRET_BYTES;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CredentialPurpose {
+    #[cfg(any(target_os = "macos", test))]
+    CodexLogin,
     SessionId,
     RefreshCookie,
     Generic,
@@ -20,6 +22,8 @@ pub enum CredentialPurpose {
 impl CredentialPurpose {
     fn label(self) -> &'static str {
         match self {
+            #[cfg(any(target_os = "macos", test))]
+            Self::CodexLogin => "codex-login",
             Self::SessionId => "session-id",
             Self::RefreshCookie => "refresh-cookie",
             Self::Generic => "generic",
@@ -171,7 +175,7 @@ fn new_reference() -> Result<String, AppError> {
 }
 
 fn invalid_credential() -> AppError {
-    AppError::Other("凭据格式、用途或完整性校验失败，请重新登录".into())
+    AppError::InvalidCredential
 }
 
 fn unavailable() -> AppError {
@@ -300,9 +304,16 @@ mod native_keyring {
         reference: &str,
     ) -> Result<Vec<u8>, AppError> {
         let _guard = KEYRING_ACCESS.lock().map_err(|_| unavailable())?;
-        entry(purpose, reference)?
-            .get_secret()
-            .map_err(|_| unavailable())
+        entry(purpose, reference)?.get_secret().map_err(|_error| {
+            // Only a confirmed missing item is recoverable. A locked Keychain
+            // must never cause a login reference to be discarded.
+            #[cfg(target_os = "macos")]
+            if purpose == CredentialPurpose::CodexLogin && matches!(_error, keyring::Error::NoEntry)
+            {
+                return invalid_credential();
+            }
+            unavailable()
+        })
     }
 
     pub(super) fn delete(purpose: CredentialPurpose, reference: &str) -> Result<(), AppError> {

@@ -116,7 +116,7 @@ function validate(snapshot) {
     && /security\s+default-keychain\b[^\n]*-s\b/.test(native) && /security\s+delete-keychain\b/.test(native)
     && /RUNNER_TEMP/.test(native), "native-macos-isolation", "macOS native tests need a disposable unlocked user-default Keychain and cleanup");
   require(!/(?:^|[;\s])(?:export\s+)?HOME\s*=/m.test(native), "native-home", "native isolation must not repoint HOME");
-  for (const name of ["native_secret_service", "native_keychain"]) {
+  for (const name of ["native_secret_service", "native_keychain_roundtrip_and_cleanup", "native_keychain_chatgpt_login"]) {
     require(new RegExp(`\\bcargo\\s+test\\b[^\\n]*\\b${name}\\b[^\\n]*--ignored\\b`).test(native.replace(/\\\r?\n/g, " ")),
       "native-smoke", `${name} must execute the real ignored backend regression`);
   }
@@ -261,6 +261,7 @@ rejectsMutation("missing native opt-in", (copy) => {
   delete workflow.env?.AI_HELPER_NATIVE_CREDENTIAL_TESTS;
 }, "ci-native");
 rejectsMutation("shared Linux bus", (copy) => { copy.nativeRunner = copy.nativeRunner.replaceAll("dbus-run-session", "shared-session"); }, "native-linux-isolation");
+rejectsMutation("missing macOS login test", (copy) => { copy.nativeRunner = copy.nativeRunner.replace("native_keychain_chatgpt_login", "missing_login"); }, "native-smoke");
 rejectsMutation("personal native service access", (copy) => { copy.nativeRunner = copy.nativeRunner.replaceAll("GITHUB_ACTIONS", "UNGUARDED_ACTIONS"); }, "native-disposable-guard");
 rejectsMutation("publish before macOS", (copy) => {
   const job = copy.workflows["release.yml"].jobs.publish;

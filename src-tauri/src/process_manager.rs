@@ -370,6 +370,13 @@ pub fn launch_app(app_type: &str, custom_path: Option<&str>) -> Result<String, S
 
             #[cfg(target_os = "macos")]
             {
+                #[cfg(not(test))]
+                let restore_failed = crate::codex_login::restore_session().is_err();
+                #[cfg(test)]
+                let restore_failed = false;
+                if restore_failed {
+                    log::warn!("未能恢复 ChatGPT 会话环境变量，将继续启动客户端");
+                }
                 let mut cmd = Command::new("open");
                 if let Some(ref path_str) = resolved_path {
                     let p = Path::new(path_str);
@@ -383,7 +390,11 @@ pub fn launch_app(app_type: &str, custom_path: Option<&str>) -> Result<String, S
                 }
                 cmd.spawn()
                     .map_err(|e| format!("启动 ChatGPT 客户端失败: {}", e))?;
-                Ok("ChatGPT 桌面客户端已启动".to_string())
+                if restore_failed {
+                    Ok("ChatGPT 已启动，但未能恢复 API 密钥，请检查钥匙串和登录项权限".into())
+                } else {
+                    Ok("ChatGPT 桌面客户端已启动".into())
+                }
             }
 
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]

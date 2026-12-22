@@ -404,6 +404,7 @@ export function ClaudePanel() {
                     badgeText="settings.json"
                     value={apiKey}
                     destinationUrl={url}
+                    onDestinationChange={setUrl}
                     onChange={setApiKey}
                     placeholder="sk-ant-... (填入 BobAPI 密钥)"
                     storageLocation="~/.claude/settings.json"

@@ -669,6 +669,7 @@ export function WorkbuddyPanel() {
                     badgeText="models.json"
                     value={apiKey}
                     destinationUrl={url}
+                    onDestinationChange={setUrl}
                     onChange={setApiKey}
                     placeholder="sk-... (填入 API Key)"
                     storageLocation={

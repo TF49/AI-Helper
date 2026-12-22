@@ -1,4 +1,6 @@
 export interface AgentConfig {
+  requires_key_migration?: boolean;
+  requires_login_repair?: boolean;
   base_url: string;
   api_key: string;
   model: string;
@@ -104,6 +106,32 @@ export const PRESET_URLS = [
   "https://bob-api.com/",
   "https://taijiai.online/",
 ] as const;
+
+/** 账号密钥的一键配置、连通测试和保存共用同一节点。 */
+export function accountGateway(toolId: string): string {
+  return toolId === "workbuddy" ? `${PRESET_URLS[0]}v1` : PRESET_URLS[0];
+}
+
+// 与后端 managed_url 对齐。TaijiAI 可使用单独确认的手填密钥，账号密钥仍由 accountGateway 固定到 BobAPI。
+const codexOrigins = new Set([
+  ...PRESET_URLS.map((url) => new URL(url).origin),
+  "https://www.bob-api.com",
+  "https://api.bob-api.com",
+  "https://helper.bob-api.com",
+]);
+
+export function hasManagedCodexConfig(cfg: AgentConfig | null): boolean {
+  if (!cfg?.config_exists || cfg.requires_key_migration || !cfg.api_key?.trim() || !cfg.model?.trim()) {
+    return false;
+  }
+  try {
+    const url = new URL(cfg.base_url);
+    return codexOrigins.has(url.origin) && !url.username && !url.password &&
+      !url.search && !url.hash && /^(?:\/v1)?\/*$/.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
 
 export type PresetUrl = (typeof PRESET_URLS)[number];
 

@@ -1,3 +1,4 @@
+import { isMac } from "../lib/platform";
 import { useEffect, useRef, useState } from "react";
 import {
   Terminal,
@@ -410,7 +411,9 @@ export function TerminalTestModal({
           if (!isSessionCurrent()) return;
           await setCodexConfig(url, apiKey.trim(), model.trim());
           addLog(`✓ 配置文件 ~/.codex/config.toml 已更新 (旧配置已备份至 .bak)`, "success");
-          addLog(`✓ CUSTOM_OPENAI_API_KEY 已更新；独立终端的持久化方式取决于操作系统`, "success");
+          addLog(isMac()
+            ? "✓ 密钥已存入钥匙串，登录任务将在下次登录时恢复 CUSTOM_OPENAI_API_KEY。请允许 AI Helper 后台运行，按 ⌘Q 退出 ChatGPT 后重新打开。"
+            : "✓ ChatGPT 密钥已更新，请完全退出 ChatGPT 后重新打开。", "success");
         } else if (type === "workbuddy") {
           addLog(
             `💾 正在将配置保存至本地 models.json (多模型拼接保存)...`,
