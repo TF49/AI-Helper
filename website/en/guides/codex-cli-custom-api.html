@@ -23,7 +23,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -38,7 +38,7 @@
         "description": "Declare a custom model_provider in ~/.codex/config.toml so ChatGPT Desktop uses another API endpoint, or let AI Helper write it for you.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-22",
+        "dateModified": "2026-12-23",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/codex-cli-custom-api.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -91,6 +91,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -98,22 +99,23 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/en/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="Main navigation">
-        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="lang-link" href="/guides/codex-cli-custom-api.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Custom API for ChatGPT Desktop</p>
-    <article>
-      <h1>How to use a custom API endpoint with the ChatGPT desktop app</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-22">2026-12-22</time> · By <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>ChatGPT Desktop — Use a custom endpoint</h1>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>Short answer:</strong> ChatGPT Desktop reads <code>~/.codex/config.toml</code>. Declare a <code>[model_providers.custom]</code> table there (with a <code>base_url</code>), point the top-level <code>model_provider</code> at it and set <code>model</code> to a GPT model name. On Windows, put your key in the user environment variable <code>CUSTOM_OPENAI_API_KEY</code> (named by <code>env_key</code>); on macOS, a login agent restores the same variable from Keychain. AI Helper, an MIT-licensed open-source app, can write these fields on your machine: pick the BobAPI official node, enter your API key and choose a model.</p>
+        <p>Select a provider and GPT model in config.toml. The key comes from the environment.</p>
+        <ul class="guide-flow" aria-label="Quick links"><li><a href="#part-1">Edit TOML</a></li><li><a href="#part-2">Use AI Helper</a></li><li><a href="#part-3">Verify</a></li></ul>
       </div>
 
-      <h2>Option 1: edit config.toml by hand</h2>
+      <h2 id="part-1">Option 1: edit config.toml by hand</h2>
       <p>Open (or create) <code>~/.codex/config.toml</code> — on Windows that is <code>C:\Users\&lt;your-username&gt;\.codex\config.toml</code>.</p>
       <h3>Windows</h3>
       <pre><code>model = "gpt-5.6-sol"
@@ -137,7 +139,7 @@ wire_api = "responses"</code></pre>
       <p>AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock. A shell profile alone does not set the environment for Dock launches. If ChatGPT reopened automatically before the login task finished, quit it and reopen it after login. Other applications in your session may also inherit this variable.</p>
       <div class="note">ChatGPT Desktop only works with GPT models (for example <code>gpt-5.6-sol</code>) and cannot be configured with Claude models; AI Helper refuses to write a Claude model to the ChatGPT config. Use Claude models in Claude Code or Cursor.</div>
 
-      <h2>Option 2: configure it in one step with AI Helper</h2>
+      <h2 id="part-2">Option 2: configure it in one step with AI Helper</h2>
       <ol>
         <li>Launch AI Helper and open the <strong>ChatGPT</strong> panel.</li>
         <li>Choose a node: the <strong>BobAPI official node</strong> (BobAPI 官方节点, <code>https://bob-api.com/</code>, recommended) or the <strong>TaijiAI accelerated node</strong> (TaijiAI 加速节点, <code>https://taijiai.online/</code>, a backup line). Enter your API key (or sign in to a Bob API account for one-click setup) and choose a GPT model (for example <code>gpt-5.6-sol</code>). The first time you use a hand-entered key with a node, click <em>Confirm for this node</em> (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node.</li>
@@ -161,12 +163,12 @@ wire_api = "responses"</code></pre>
       </div>
       <div class="note">AI Helper removes previous routing headers, query parameters and model catalog overrides when switching to BobAPI. Backups can contain old credentials. Keep them private. With one-click setup (which requires signing in to a Bob API account), ChatGPT uses the key from the <code>Codex-不降质</code> group — the key group in a Bob API account reserved for ChatGPT Desktop (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>gpt-5.6-sol</code>.</div>
 
-      <h2>Verify that BobAPI received the request</h2>
+      <h2 id="part-3">Verify that BobAPI received the request</h2>
       <p>Restart ChatGPT, open a new local Codex task, check the selected model and ask it to reply with just <code>gateway-ok</code>. Follow <a href="https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway#verify-the-connection">OpenAI’s verification steps</a> and match the time, model and key group in the BobAPI request log. A reply alone cannot identify the route.</p>
-      <h2>How to restore your original settings</h2>
+      <h2 id="part-4">How to restore your original settings</h2>
       <p>Use one-click restore on the Settings page to restore the original configuration from the first snapshot. On macOS, AI Helper also removes its login task and restores the previous value from Keychain if the session variable still contains the managed key.</p>
 
-      <h2>FAQ</h2>
+      <h2 id="part-5">FAQ</h2>
       <h3>On Windows, ChatGPT Desktop says it cannot find the API key. What's wrong?</h3>
       <p>On Windows, ChatGPT Desktop reads the key from the user environment variable named in <code>env_key</code>, <code>CUSTOM_OPENAI_API_KEY</code>. A ChatGPT window that was already running does not see a newly set variable, so quit ChatGPT completely (including the tray process) and open it again.</p>
       <h3>How does AI Helper restore the macOS environment at login?</h3>
@@ -179,7 +181,7 @@ wire_api = "responses"</code></pre>
       <h3>What happens to my old provider and profile when I switch to BobAPI?</h3>
       <p>AI Helper backs up the existing file, carries over approval and sandbox settings from the active legacy profile, removes the old profile selector and sets custom as the provider. It keeps compatible providers and removes entries with reserved names, incompatible protocols or references to the same key variable. It creates the configuration if the file is missing or empty.</p>
 
-      <h2>Reference: OpenAI documentation</h2>
+      <h2 id="part-6">Reference: OpenAI documentation</h2>
       <ul>
         <li><a href="https://developers.openai.com/codex/config-advanced">Advanced configuration: custom model_providers (config.toml format)</a></li>
       </ul>

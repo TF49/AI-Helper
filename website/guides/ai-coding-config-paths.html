@@ -19,7 +19,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,7 +32,7 @@
         "description": "Claude Code、ChatGPT Desktop、Cursor、WorkBuddy、Accio Work、DeepSeek Harness 以及 AI Helper 自身的配置文件路径、关键字段、环境变量和本地 Bridge 端口速查表。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-12-22",
+        "dateModified": "2026-12-23",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "about": [
@@ -81,6 +81,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -88,24 +89,25 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / 配置文件路径与环境变量大全</p>
-    <article>
-      <h1>AI 编程客户端配置文件路径与环境变量大全（Windows &amp; macOS）</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-22">2026-12-22</time> · 作者 <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>配置路径速查 · 文件、环境变量与端口</h1>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>Claude Code 读 <code>~/.claude/settings.json</code>，ChatGPT Desktop 读 <code>~/.codex/config.toml</code>，WorkBuddy 读 <code>~/.workbuddy/models.json</code>，DeepSeek Harness 读 <code>~/.dsh/profiles/desktop/cordis.patch.yml</code> 和 <code>~/.dsh/.credentials.yaml</code>。Cursor 和 Accio Work 不能直接填第三方 API，AI Helper 把它们的配置放在 <code>~/.ai-helper/</code> 下，并通过本地 Bridge（<code>127.0.0.1:8969</code> / <code>127.0.0.1:8787</code>）接入。Windows 上 <code>~</code> 即 <code>C:\Users\&lt;用户名&gt;</code>。</p>
+        <p>从总览定位客户端，再按需查看环境变量和本地 Bridge 端口。</p>
+        <ul class="guide-flow" aria-label="快速跳转"><li><a href="#part-2">文件位置</a></li><li><a href="#env-vars">环境变量</a></li><li><a href="#ports">本地端口</a></li></ul>
       </div>
 
       <p>本页按 AI Helper 源码中实际读写的路径整理，适合查找配置文件位置、手动修改或排查问题。AI Helper 是 MIT 开源的本地桌面工具，下表中「AI Helper 修改 / 保留」两列说明它在你保存配置时动哪些字段、不动哪些内容。在 AI Helper 面板中，接入节点可选「BobAPI 官方节点」（<code>https://bob-api.com/</code>）或「TaijiAI 加速节点」（<code>https://taijiai.online/</code>）。</p>
 
-      <h2>路径约定</h2>
+      <h2 id="part-1">路径约定</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -119,7 +121,7 @@
         </table>
       </div>
 
-      <h2>总览：各客户端配置文件位置</h2>
+      <h2 id="part-2">总览：各客户端配置文件位置</h2>
       <div class="table-wrap">
         <table style="min-width: 760px">
           <thead>
@@ -288,7 +290,7 @@
       <h3>如何把所有客户端恢复到 AI Helper 修改前的状态？</h3>
       <p>在 AI Helper 的设置 → 客户端配置 → 恢复所有客户端原生配置中点击「清除配置」。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 会按 <code>~/.ai-helper/reset_state.json</code> 中的快照恢复，文件在接管后被改动过的只清理受管字段；Cursor 和 Accio Work 会停止 Bridge、删除 AI Helper 专用配置，Cursor 的客户端补丁也会被还原。</p>
 
-      <h2>参考：官方文档</h2>
+      <h2 id="part-13">参考：官方文档</h2>
       <ul>
         <li><a href="https://code.claude.com/docs/zh-CN/settings">Claude Code：设置文件和优先级（settings.json 与 env 字段）</a></li>
         <li><a href="https://developers.openai.com/codex/config-advanced">OpenAI：config.toml 高级配置与自定义 model_providers</a></li>

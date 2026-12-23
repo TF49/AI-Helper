@@ -21,7 +21,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -34,7 +34,7 @@
         "description": "在 ~/.codex/config.toml 中声明自定义 model_provider，让 ChatGPT 桌面端使用第三方 API 地址，或使用 AI Helper 自动写入。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-22",
+        "dateModified": "2026-12-23",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "ChatGPT Desktop" }],
@@ -86,6 +86,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -93,22 +94,23 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/codex-cli-custom-api.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / ChatGPT 桌面端配置自定义 API</p>
-    <article>
-      <h1>ChatGPT 桌面端如何配置自定义 API 地址</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-22">2026-12-22</time> · 作者 <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>ChatGPT Desktop · 配置自定义 API</h1>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>ChatGPT 桌面端读取 <code>~/.codex/config.toml</code>。在其中声明 <code>[model_providers.custom]</code>（写入 <code>base_url</code>），把顶层 <code>model_provider</code> 指向它、<code>model</code> 设为 GPT 系列模型名。Windows 上 Key 放进用户环境变量 <code>CUSTOM_OPENAI_API_KEY</code>（由 <code>env_key</code> 指定）；macOS 使用钥匙串在登录时恢复同名变量。MIT 开源的 AI Helper 可以在选择 BobAPI 官方节点（或 TaijiAI 备用节点）并填入 API Key 和模型后，在本机自动写入这些字段。</p>
+        <p>在 config.toml 中选择服务商和 GPT 模型，密钥由环境变量提供。</p>
+        <ul class="guide-flow" aria-label="快速跳转"><li><a href="#part-1">手动配置</a></li><li><a href="#part-2">一键配置</a></li><li><a href="#part-3">验证请求</a></li></ul>
       </div>
 
-      <h2>方法一：手动修改 config.toml</h2>
+      <h2 id="part-1">方法一：手动修改 config.toml</h2>
       <p>打开（或新建）<code>~/.codex/config.toml</code>，Windows 上对应 <code>C:\Users\你的用户名\.codex\config.toml</code>。</p>
       <h3>Windows</h3>
       <pre><code>model = "gpt-5.6-sol"
@@ -132,7 +134,7 @@ wire_api = "responses"</code></pre>
       <p>macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。单独修改 <code>~/.zshrc</code> 无法保证程序坞启动的应用读到变量。</p>
       <div class="note">ChatGPT 桌面端只能使用 GPT 系列模型（例如 <code>gpt-5.6-sol</code>），不能配置 Claude 模型；AI Helper 会拒绝把 Claude 模型写入 ChatGPT 配置。Claude 模型请在 Claude Code 或 Cursor 中使用。</div>
 
-      <h2>方法二：用 AI Helper 一键配置</h2>
+      <h2 id="part-2">方法二：用 AI Helper 一键配置</h2>
       <ol>
         <li>登录 Bob API 账号，在工作台选择 <strong>ChatGPT → 一键配置</strong>。如果想手动选择节点或模型，可以进入 ChatGPT 面板，按下面的步骤操作。</li>
         <li>选择接入节点：「BobAPI 官方节点」（<code>https://bob-api.com/</code>，推荐首选）或「TaijiAI 加速节点」（<code>https://taijiai.online/</code>，备用专线），输入 API Key，选择 GPT 系列模型（例如 <code>gpt-5.6-sol</code>）。手动填写的 Key 首次用于某个节点时，需点击「确认用于此节点」；从 Bob API 账号选择的 Key 和一键配置只能用于 BobAPI 官方节点。</li>
@@ -157,12 +159,12 @@ wire_api = "responses"</code></pre>
       </div>
       <div class="note">登录 Bob API 账号使用「一键配置」时，ChatGPT 会使用「Codex-不降质」分组（Bob API 账号下 ChatGPT 桌面端专用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 Key，推荐模型为 <code>gpt-5.6-sol</code>。</div>
 
-      <h2>如何确认请求到了 BobAPI</h2>
+      <h2 id="part-3">如何确认请求到了 BobAPI</h2>
       <p>重启 ChatGPT 后，新建一个本地 Codex 任务，确认选中目标模型，发送“只回复 gateway-ok”。按照 <a href="https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway#verify-the-connection">OpenAI 的验证步骤</a>，在 BobAPI 请求记录中核对时间、模型和令牌分组。仅收到回复无法确定经过了哪个站点。</p>
-      <h2>如何恢复原来的配置</h2>
+      <h2 id="part-4">如何恢复原来的配置</h2>
       <p>在设置页使用一键恢复。AI Helper 根据首次修改前的快照还原配置，macOS 还会移除登录任务，并在当前变量仍由 AI Helper 管理时从钥匙串还原原值。</p>
 
-      <h2>常见问题</h2>
+      <h2 id="part-5">常见问题</h2>
       <h3>Windows 上 ChatGPT 桌面端提示找不到 API Key？</h3>
       <p>Windows 上 ChatGPT 桌面端从 <code>env_key</code> 指定的用户环境变量 <code>CUSTOM_OPENAI_API_KEY</code> 读取 Key。已经在运行的 ChatGPT 不会自动获得新设置的环境变量，请彻底退出 ChatGPT（包括托盘中的进程）后重新打开。</p>
       <h3>macOS 上如何在登录后恢复环境变量？</h3>
@@ -174,7 +176,7 @@ wire_api = "responses"</code></pre>
       <h3>以前用过其他中转站，或者没有 config.toml，怎么切换到 BobAPI？</h3>
       <p>在工作台选择 ChatGPT 一键配置。文件不存在时会自动创建，空文件会补齐配置。每次覆盖已有配置时，<code>config.toml.bak</code> 只保留本次写入前的版本，可能含旧密钥，请勿分享。一键恢复使用首次修改前单独保存的快照。切换到 BobAPI 时会迁移旧版活动 profile 的审批和沙箱设置。保存后请完全退出并重新打开 ChatGPT。如果原文件有 TOML 语法错误，AI Helper 会保留原文件并提示修复。</p>
 
-      <h2>参考：OpenAI 官方文档</h2>
+      <h2 id="part-6">参考：OpenAI 官方文档</h2>
       <ul>
         <li><a href="https://developers.openai.com/codex/config-advanced">高级配置：自定义 model_providers（config.toml 格式说明）</a></li>
       </ul>

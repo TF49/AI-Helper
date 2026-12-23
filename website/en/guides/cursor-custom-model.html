@@ -23,7 +23,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -38,7 +38,7 @@
         "description": "Use AI Helper's local bridge so Cursor can talk to glm-5.3 and other models available on BobAPI.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-23",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/cursor-custom-model.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -87,6 +87,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -94,31 +95,32 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/en/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="Main navigation">
-        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="lang-link" href="/guides/cursor-custom-model.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Third-party models in Cursor</p>
-    <article>
-      <h1>How to use glm-5.3 and other third-party models in Cursor</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · By <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>Cursor — Connect third-party models</h1>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>Short answer:</strong> Changing the OpenAI base URL isn't enough, because Cursor talks over Connect-RPC / HTTP2. AI Helper, an MIT-licensed open-source app, runs a bridge on your machine (<code>127.0.0.1:8969</code> by default) that translates Cursor's requests and forwards them to the BobAPI node with your API key — so Cursor can use glm-5.3 and other models available on BobAPI.</p>
+        <p>The local bridge translates Cursor Agent requests on port 8969.</p>
+        <ul class="guide-flow" aria-label="Quick links"><li><a href="#part-1">Prepare</a></li><li><a href="#part-2">Configure</a></li><li><a href="#part-4">Check bridge</a></li></ul>
       </div>
 
       <div class="note">AI Helper's interface is currently in Chinese. Button names in this guide are translated, with the original label in parentheses.</div>
 
-      <h2>Before you start</h2>
+      <h2 id="part-1">Before you start</h2>
       <ul>
         <li>Cursor is installed and has been launched at least once.</li>
         <li>You have a BobAPI API key, or a Bob API account you can sign in to for one-click setup.</li>
         <li>AI Helper is installed (<a href="/en/#downloads">download</a> — Windows 10/11 or macOS 11+).</li>
       </ul>
 
-      <h2>Step by step</h2>
+      <h2 id="part-2">Step by step</h2>
       <ol>
         <li><strong>Open the Cursor panel.</strong> Launch AI Helper. The home screen detects where Cursor is installed; open the Cursor configuration panel.</li>
         <li><strong>Choose a node and enter your key.</strong> Pick the <strong>BobAPI official node</strong> (BobAPI 官方节点, <code>https://bob-api.com/</code>, recommended) or the <strong>TaijiAI accelerated node</strong> (TaijiAI 加速节点, <code>https://taijiai.online/</code>, a backup line), then enter your API key — or sign in to a Bob API account and use one-click setup. The first time you use a hand-entered key with a node, click <em>Confirm for this node</em> (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node.</li>
@@ -128,7 +130,7 @@
         <li><strong>Restart Cursor.</strong> Click <em>Restart Cursor</em> (重启 Cursor), then select the model you just configured in Cursor's model picker.</li>
       </ol>
 
-      <h2>Changing the base URL vs using the AI Helper bridge</h2>
+      <h2 id="part-3">Changing the base URL vs using the AI Helper bridge</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -144,7 +146,7 @@
 
       <div class="note">If you sign in to AI Helper with a Bob API account and use one-click setup, Cursor automatically gets an API key from the <code>Claude code Max</code> group — the key group in a Bob API account shared by Claude Code and Cursor (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>claude-sonnet-5-5</code>. If your account has no key in that group yet, AI Helper creates one. With manual setup you can still pick <code>glm-5.3</code> or any other model.</div>
 
-      <h2>What the bridge supports</h2>
+      <h2 id="part-4">What the bridge supports</h2>
       <ul>
         <li>Two-way translation between Cursor's requests and OpenAI-style requests, including streaming responses.</li>
         <li>Text, reasoning output and image input.</li>
@@ -153,13 +155,13 @@
       </ul>
       <p>When you close the AI Helper main window, the app stays in the system tray and the bridge keeps running. The bridge only stops when you quit AI Helper from the tray — at that point, third-party models in Cursor stop working.</p>
 
-      <h2>Security measures</h2>
+      <h2 id="part-5">Security measures</h2>
       <p>The bridge only listens on the loopback address. For the first request on each connection, it looks up which process opened the connection (by its source port) and only accepts processes running as the same OS user as AI Helper; if the owner cannot be determined, the connection is rejected. It also validates the Host, Origin and Content-Type headers.</p>
 
-      <h2>How to switch back to Cursor's official connection</h2>
+      <h2 id="part-6">How to switch back to Cursor's official connection</h2>
       <p>Click <em>Restore official connection</em> (恢复官方连接) in the Cursor panel, or use one-click restore on AI Helper's Settings page. The bridge is stopped and the patch to the Cursor client is reverted.</p>
 
-      <h2>FAQ</h2>
+      <h2 id="part-7">FAQ</h2>
       <h3>Port 8969 is already in use. What should I do?</h3>
       <p>Change the bridge port in the Cursor panel to another free port, save, and click Restart Cursor. If Cursor is already connected to AI Helper, the client is re-patched for the new port before it restarts.</p>
       <h3>Third-party models stopped working after a Cursor update. Why?</h3>
@@ -169,7 +171,7 @@
       <h3>Cursor Agent says the workspace is not authorized when it edits files. What should I do?</h3>
       <p>The bridge only lets Cursor Agent write or delete files in workspaces you have authorized. Open the Cursor panel in AI Helper, click Allow on the pending request, and try again. Authorizations are stored in <code>~/.ai-helper/agent_workspaces.json</code> and can be revoked under authorized workspaces.</p>
 
-      <h2>Reference: Cursor documentation</h2>
+      <h2 id="part-8">Reference: Cursor documentation</h2>
       <ul>
         <li><a href="https://cursor.com/help/models-and-usage/api-keys">API keys in Cursor (Cursor's own settings)</a></li>
       </ul>

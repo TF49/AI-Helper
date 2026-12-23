@@ -23,7 +23,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -38,7 +38,7 @@
         "description": "Use AI Helper to write the BobAPI node, your API key and models to DeepSeek Harness desktop, with models split by protocol across the aihelper-claude, aihelper-codex and aihelper-cn routes.",
         "inLanguage": "en",
         "datePublished": "2026-11-21",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-23",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/deepseek-harness-custom-api.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -88,6 +88,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -95,24 +96,25 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/en/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="Main navigation">
-        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="lang-link" href="/guides/deepseek-harness-custom-api.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Custom API for DeepSeek Harness</p>
-    <article>
-      <h1>How to connect DeepSeek Harness to Claude, GPT and Chinese models</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · By <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>DeepSeek Harness — Route models by protocol</h1>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>Short answer:</strong> DeepSeek Harness (DSH) desktop keeps its model routes in <code>~/.dsh/profiles/desktop/cordis.patch.yml</code> and its keys in <code>~/.dsh/.credentials.yaml</code>. Claude, GPT and Chinese models speak different protocols, so they need three separate routes. AI Helper, an MIT-licensed open-source app running on your machine, takes one BobAPI API key, fetches every chat model it can use and writes each model to the matching <code>aihelper-*</code> route by protocol — your own routes and your official DeepSeek account stay exactly as they were.</p>
+        <p>Launch the desktop app once, then import models with one key. Existing routes and your official account stay in place.</p>
+        <ul class="guide-flow" aria-label="Quick links"><li><a href="#part-2">Prepare</a></li><li><a href="#part-3">Quick setup</a></li><li><a href="#part-4">Manual setup</a></li></ul>
       </div>
 
       <div class="note">AI Helper's interface is currently in Chinese. Menu and button names in this guide are translated, with the original label in parentheses where it helps.</div>
 
-      <h2>Why different models go into different routes</h2>
+      <h2 id="part-1">Why different models go into different routes</h2>
       <p>Each DeepSeek Harness route speaks exactly one API protocol, but the models behind one API key may use different protocols. So AI Helper sorts them into three routes:</p>
       <div class="table-wrap">
         <table>
@@ -128,16 +130,16 @@
       </div>
       <p>AI Helper works out the protocol for you; all you do is tick the models you want. Models it writes are declared as accepting text and image input by default, and any managed route that ends up with no models after saving is removed automatically.</p>
 
-      <h2>Before you start</h2>
+      <h2 id="part-2">Before you start</h2>
       <ol>
         <li>Launch DeepSeek Harness desktop once so it creates the <code>desktop</code> profile under <code>~/.dsh</code>. If you have set the <code>DSH_HOME</code> environment variable, AI Helper reads that directory instead.</li>
         <li>In AI Helper, go to <strong>Settings → Path management</strong> (设置 → 路径管理) and click <em>Detect</em> (探测) to confirm the DeepSeek Harness install path is found. AI Helper checks running processes, the Windows registry, <code>%LOCALAPPDATA%\Programs</code> and <code>/Applications</code> on macOS, in that order. You can also pick <code>DeepSeek Harness.exe</code> or <code>DeepSeek Harness.app</code> by hand.</li>
       </ol>
 
-      <h2>Option 1: one-click setup from the dashboard</h2>
+      <h2 id="part-3">Option 1: one-click setup from the dashboard</h2>
       <p>After signing in to a Bob API account, click one-click setup on the DeepSeek Harness card in the dashboard. AI Helper uses the API key from the <code>国产Token计划</code> group — the key group in a Bob API account reserved for Chinese models (see <a href="/about.html#groups">key groups</a>, in Chinese) — and creates one if your account doesn't have it yet. It writes every chat model available to that key and sets <code>deepseek-v4.1-flash</code> as the default model for new sessions. The batch <em>Configure all</em> (一键配置所有) run includes DeepSeek Harness too: it tests each route with its own protocol and writes everything in one go once they all pass.</p>
 
-      <h2>Option 2: set it up manually with the wizard</h2>
+      <h2 id="part-4">Option 2: set it up manually with the wizard</h2>
       <ol>
         <li>Open <strong>Configuration center → DeepSeek Harness</strong> (配置中心 → DeepSeek Harness).</li>
         <li>Choose a node: the <strong>BobAPI official node</strong> (BobAPI 官方节点, <code>https://bob-api.com/</code>, the default and recommended) or the <strong>TaijiAI accelerated node</strong> (TaijiAI 加速节点, <code>https://taijiai.online/</code>, a backup line).</li>
@@ -147,7 +149,7 @@
         <li>After saving, restart DeepSeek Harness (you can do this straight from the test console or the path management card). New routes such as <em>AI Helper · 国产模型</em> then appear in the model picker.</li>
       </ol>
 
-      <h2>Using keys from several groups at once</h2>
+      <h2 id="part-5">Using keys from several groups at once</h2>
       <p>Keys from different groups can be saved separately and used side by side — for example a Chinese-model key, a Claude key and a GPT key together:</p>
       <ul>
         <li><strong>Add a key from another group:</strong> in the overview, click <em>Add a key from another group</em> (添加其它分组的 Key). The new key sits alongside the keys you already connected, and only model types that are not connected yet are ticked by default.</li>
@@ -156,7 +158,7 @@
         <li><strong>Re-check:</strong> after switching a key's group on the bob-api website, you can re-check from the overview whether each route's models are still available.</li>
       </ul>
 
-      <h2>What AI Helper changes — and what it doesn't</h2>
+      <h2 id="part-6">What AI Helper changes — and what it doesn't</h2>
       <p>AI Helper only manages its own <code>aihelper-*</code> routes and <code>AIHELPER_*</code> key references. Everything else stays as it was:</p>
       <ul>
         <li>It only reads and writes the <code>desktop</code> profile; CLI, web and other profiles are never modified.</li>
@@ -166,7 +168,7 @@
       </ul>
       <div class="note">AI Helper takes a configuration snapshot before it first takes over. When you reset client configuration on the Settings page, the managed routes and key references go back to the snapshot, and DeepSeek Harness's token binding records are cleaned up as well.</div>
 
-      <h2>FAQ</h2>
+      <h2 id="part-7">FAQ</h2>
       <h3>I saved, but the new models don't show up in DeepSeek Harness. What now?</h3>
       <p>DeepSeek Harness reads its configuration at startup, so restart it after saving to load the new routes. You can restart it from the test console or from the client card under Settings → Path management. When AI Helper restarts it, it first sends the main process a graceful shutdown request, so you no longer get a "renderer exited: killed" crash dialog.</p>
       <h3>What does "group unavailable" mean?</h3>

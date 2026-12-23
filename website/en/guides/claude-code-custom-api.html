@@ -23,7 +23,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -38,7 +38,7 @@
         "description": "Set ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN and ANTHROPIC_MODEL in ~/.claude/settings.json, or let AI Helper write them for you.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-23",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/claude-code-custom-api.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -86,6 +86,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -93,22 +94,23 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/en/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="Main navigation">
-        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="lang-link" href="/guides/claude-code-custom-api.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Custom API for Claude Code</p>
-    <article>
-      <h1>How to change the API endpoint and model in Claude Code</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · By <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>Claude Code — Change the API and model</h1>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>Short answer:</strong> Claude Code reads its API settings from the <code>env</code> block in <code>~/.claude/settings.json</code>: set <code>ANTHROPIC_BASE_URL</code> to the new endpoint, <code>ANTHROPIC_AUTH_TOKEN</code> to your API key and <code>ANTHROPIC_MODEL</code> to the model name, then restart <code>claude</code>. AI Helper — MIT-licensed and running locally — can write all three for you after a streaming test: pick the BobAPI official node, enter your API key and choose a model.</p>
+        <p>Set the endpoint, key and model in the env block of settings.json, then restart Claude Code.</p>
+        <ul class="guide-flow" aria-label="Quick links"><li><a href="#part-1">Edit JSON</a></li><li><a href="#part-2">Use AI Helper</a></li><li><a href="#part-3">Restore</a></li></ul>
       </div>
 
-      <h2>Option 1: edit settings.json by hand</h2>
+      <h2 id="part-1">Option 1: edit settings.json by hand</h2>
       <p>Open (or create) <code>~/.claude/settings.json</code> — on Windows that is <code>C:\Users\&lt;your-username&gt;\.claude\settings.json</code> — and add or update the <code>env</code> block:</p>
       <pre><code>{
   "env": {
@@ -120,7 +122,7 @@
 }</code></pre>
       <p>Save the file, then quit and run <code>claude</code> again. Make sure the file is still valid JSON and that you keep any other fields that were already there (such as <code>permissions</code>).</p>
 
-      <h2>Option 2: switch in one step with AI Helper</h2>
+      <h2 id="part-2">Option 2: switch in one step with AI Helper</h2>
       <ol>
         <li>Launch AI Helper and open the <strong>Claude Code</strong> panel. AI Helper locates the <code>claude</code> CLI automatically, including installs made through Homebrew or NVM on macOS.</li>
         <li>Choose a node: the <strong>BobAPI official node</strong> (BobAPI 官方节点, <code>https://bob-api.com/</code>, recommended) or the <strong>TaijiAI accelerated node</strong> (TaijiAI 加速节点, <code>https://taijiai.online/</code>, a backup line). Then enter your API key, or sign in to a Bob API account and use one-click setup. The first time you use a hand-entered key with a node, click <em>Confirm for this node</em> (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node.</li>
@@ -143,10 +145,10 @@
       </div>
       <div class="note">With one-click setup (which requires signing in to a Bob API account), Claude Code uses the API key from the <code>Claude code Max</code> group — the key group in a Bob API account shared by Claude Code and Cursor (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>claude-sonnet-5-5</code>. With manual setup you type your API key yourself, without signing in or choosing a group.</div>
 
-      <h2>How to restore your original settings</h2>
+      <h2 id="part-3">How to restore your original settings</h2>
       <p>Before AI Helper changes your Claude Code settings for the first time, it saves a snapshot (in <code>~/.ai-helper/reset_state.json</code>). Use one-click restore on the Settings page to go back to exactly how things were before AI Helper touched them.</p>
 
-      <h2>FAQ</h2>
+      <h2 id="part-4">FAQ</h2>
       <h3>The connection test returns 401. What does that mean?</h3>
       <p>Authentication failed. Check that <code>ANTHROPIC_AUTH_TOKEN</code> (or <code>x-api-key</code>) belongs to that API endpoint, and that the key has not expired or been disabled.</p>
       <h3>I changed the settings but Claude Code still uses the old endpoint. Why?</h3>
@@ -156,7 +158,7 @@
       <h3>Will AI Helper overwrite settings.json if the file is malformed?</h3>
       <p>No. If the existing <code>~/.claude/settings.json</code> can't be parsed as JSON, AI Helper stops without writing and warns that the existing Claude configuration is corrupted, so that your security rules are not lost. Fix the file format first, then save again.</p>
 
-      <h2>Reference: Claude Code documentation</h2>
+      <h2 id="part-5">Reference: Claude Code documentation</h2>
       <ul>
         <li><a href="https://code.claude.com/docs/en/settings">Settings files and precedence (settings.json and the env block)</a></li>
         <li><a href="https://code.claude.com/docs/en/llm-gateway">Connecting to an LLM gateway (ANTHROPIC_BASE_URL)</a></li>

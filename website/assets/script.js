@@ -1,5 +1,10 @@
 "use strict";
 
+const english = document.documentElement.lang === "en";
+function localize(zh, en) {
+  return english ? en : zh;
+}
+
 const CURRENT_VERSION = "v1.0.94";
 const GITHUB_REPO = "TF49/AI-Helper";
 const GITHUB_RELEASES_URL = "https://github.com/" + GITHUB_REPO + "/releases";
@@ -11,44 +16,44 @@ const FINE_POINTER = window.matchMedia("(hover: hover) and (pointer: fine)");
 
 const SIMULATOR_DATA = {
   chatgpt: {
-    title: "ChatGPT 桌面端配置中心",
-    desc: "统一管理 ~/.codex/config.toml，并兼容 Store 隔离包与 Win32 原生版。",
+    title: localize("ChatGPT 桌面端配置中心", "ChatGPT Desktop"),
+    desc: localize("支持商店版和独立安装版。", "Store and standalone installs."),
     configPath: "~/.codex/config.toml",
-    apiUrl: "https://api.openai.com/v1",
+    apiUrl: "https://bob-api.com/v1",
     model: "gpt-5.6-sol",
     chips: ["gpt-5.6-sol", "gpt-4o", "o1", "o3-mini"],
-    groupName: "Codex-不降质",
+    groupName: localize("Codex-不降质", "Codex"),
     groupRate: "99.9%",
     groupLatency: "75ms",
-    status: "ChatGPT 已就绪",
+    status: localize("ChatGPT 已就绪", "ChatGPT ready"),
     sampleTokens: [
-      "> [CONNECT] POST https://api.openai.com/v1",
-      "> [GROUP] Channel Codex-不降质: 99.9% success · 75ms avg",
+      "> [CONNECT] POST https://bob-api.com/v1/responses",
+      localize("> [GROUP] Channel Codex-不降质: 99.9% success · 75ms avg", "> [GROUP] Codex · 99.9% success · 75ms avg"),
       "> [STREAM] High-fidelity token stream · 75ms",
       "✓ ChatGPT desktop ready"
     ]
   },
   claude: {
-    title: "Claude Code 配置托管",
-    desc: "维护 ~/.claude/settings.json 中的 API 地址、Key 与模型，并快速切换常用模型。",
+    title: localize("Claude Code 配置托管", "Claude Code setup"),
+    desc: localize("选择密钥与模型。", "Pick a key and model."),
     configPath: "~/.claude/settings.json",
-    apiUrl: "https://api.anthropic.com/v1",
+    apiUrl: "https://bob-api.com/v1",
     model: "claude-sonnet-5-5",
     chips: ["claude-sonnet-5-5", "claude-3-7-sonnet", "claude-3-5-haiku"],
     groupName: "Claude code Max",
     groupRate: "100%",
     groupLatency: "138ms",
-    status: "Claude 已接管",
+    status: localize("Claude 已接管", "Claude ready"),
     sampleTokens: [
-      "> [CONNECT] POST https://api.anthropic.com/v1",
+      "> [CONNECT] POST https://bob-api.com/v1/messages",
       "> [GROUP] Channel Claude code Max: 100% success · 138ms avg",
       "> [STREAM] Extended Thinking & Prompt Caching ready",
       "✓ Claude Code is ready"
     ]
   },
   cursor: {
-    title: "Cursor IDE 本地 Bridge 挂接",
-    desc: "集成 Connect-RPC 规范协议转译与一键修补挂接，精准拦截官方域名并支持多模态防护。",
+    title: localize("Cursor IDE 本地 Bridge 挂接", "Cursor bridge"),
+    desc: localize("通过本地 Bridge 接入。", "Connect via a local bridge."),
     configPath: "~/.ai-helper/cursor_config.json",
     apiUrl: "http://127.0.0.1:8969",
     model: "claude-sonnet-5-5",
@@ -56,7 +61,7 @@ const SIMULATOR_DATA = {
     groupName: "Claude code Max",
     groupRate: "99.9%",
     groupLatency: "42ms",
-    status: "Bridge 已挂接",
+    status: localize("Bridge 已挂接", "Bridge linked"),
     sampleTokens: [
       "> [CONNECT] Connect-RPC h2c handshake on :8969",
       "> [GROUP] Channel Claude code Max: 99.9% · 42ms avg",
@@ -65,34 +70,34 @@ const SIMULATOR_DATA = {
     ]
   },
   workbuddy: {
-    title: "WorkBuddy 多模型配置",
-    desc: "写入 ~/.workbuddy/models.json，并自动双向兼容 ~/.workbuddy-ai。",
+    title: localize("WorkBuddy 多模型配置", "WorkBuddy models"),
+    desc: localize("自动查找配置文件。", "Find settings automatically."),
     configPath: "~/.workbuddy/models.json",
-    apiUrl: "https://api.workbuddy.cn/v1",
+    apiUrl: "https://bob-api.com/v1",
     model: "glm-5.3",
     chips: ["glm-5.3", "claude-sonnet-5-5", "deepseek-coder", "gpt-4o"],
-    groupName: "国产Token计划",
-    groupRate: "99.4%",
-    groupLatency: "65ms",
-    status: "Workbuddy 已同步",
+    groupName: localize("国产Token计划", "China models"),
+    groupRate: "99.5%",
+    groupLatency: "62ms",
+    status: localize("WorkBuddy 已同步", "WorkBuddy synced"),
     sampleTokens: [
-      "> [CONNECT] Workbuddy gateway",
-      "> [GROUP] Multi-model route synced · 65ms avg",
+      "> [CONNECT] POST https://bob-api.com/v1/chat/completions",
+      "> [GROUP] Multi-model route synced · 62ms avg",
       "> [ENV] Runtime variables injected",
-      "✓ Workbuddy profile is ready"
+      "✓ WorkBuddy profile is ready"
     ]
   },
   acciowork: {
-    title: "Accio Work Bridge 接入",
-    desc: "通过本地 RLab Bridge 转译网关，让 Accio Work 使用自定义第三方模型。",
+    title: localize("Accio Work Bridge 接入", "Accio Work bridge"),
+    desc: localize("使用本地 Bridge。", "Use a local bridge."),
     configPath: "~/.ai-helper/accio_config.json",
     apiUrl: "http://127.0.0.1:8787",
     model: "glm-5.3",
-    chips: ["glm-5.3", "gpt-5.6-sol", "claude-sonnet-5-5", "自定义模型"],
-    groupName: "国产Token计划",
+    chips: ["glm-5.3", "gpt-5.6-sol", "claude-sonnet-5-5", localize("自定义模型", "Custom")],
+    groupName: localize("国产Token计划", "China models"),
     groupRate: "99.8%",
-    groupLatency: "120ms",
-    status: "Bridge 在线 :8787",
+    groupLatency: "115ms",
+    status: localize("Bridge 在线 :8787", "Online :8787"),
     sampleTokens: [
       "> [BRIDGE] Listening on 127.0.0.1:8787",
       "> [GROUP] Bridge upstream verified · 99.8% SLA",
@@ -101,34 +106,34 @@ const SIMULATOR_DATA = {
     ]
   },
   dsh: {
-    title: "DeepSeek Harness 按协议分流",
-    desc: "按模型协议写入 aihelper-claude / aihelper-codex / aihelper-cn 三条路由，自建路由、注释与官方账号路由原样保留。",
+    title: localize("DeepSeek Harness 按协议分流", "DeepSeek routes"),
+    desc: localize("按模型协议分流。", "Route by protocol."),
     configPath: "~/.dsh/profiles/desktop/cordis.patch.yml",
     apiUrl: "https://bob-api.com/",
     model: "deepseek-v4.1-flash",
     chips: ["deepseek-v4.1-flash", "glm-5.3", "claude-sonnet-5-5", "gpt-5.6-sol"],
-    groupName: "国产Token计划",
+    groupName: localize("国产Token计划", "China models"),
     groupRate: "99.9%",
     groupLatency: "58ms",
-    status: "3 条路由已就绪",
+    status: localize("3 条路由已就绪", "3 routes ready"),
     sampleTokens: [
-      "> [MODELS] 拉取 Key 下全部可对话模型",
+      localize("> [MODELS] 拉取 Key 下全部可对话模型", "> [MODELS] Fetch available chat models"),
       "> [ROUTE] aihelper-cn · aihelper-claude · aihelper-codex",
-      "> [MERGE] 自建路由 · 注释 · !!js 原样保留",
+      localize("> [MERGE] 自建路由 · 注释 · !!js 原样保留", "> [MERGE] Keep routes, comments and !!js"),
       "✓ DeepSeek Harness routes ready"
     ]
   },
   paths: {
-    title: "路径感知与进程安全热重启",
-    desc: "扫描进程树、释放文件句柄，并以最新配置重新拉起目标客户端。",
+    title: localize("路径感知与进程安全热重启", "Safe restart"),
+    desc: localize("检查客户端进程。", "Check running clients."),
     configPath: "~/.ai-helper/app_paths.json",
     apiUrl: "Local process controller",
     model: "taskkill /F /T",
-    chips: ["自动探测", "Store 解包", "句柄轮询", "进程树自愈"],
+    chips: [localize("自动探测", "Detect"), localize("Store 解包", "Store apps"), localize("句柄轮询", "Poll handles"), localize("进程树自愈", "Recovery")],
     groupName: "Local-Core-Controller",
     groupRate: "100%",
     groupLatency: "12ms",
-    status: "进程守护中",
+    status: localize("进程守护中", "Monitoring"),
     sampleTokens: [
       "> [PROCESS] Scanning target process tree",
       "> [CLEANUP] Child processes terminated",
@@ -140,15 +145,15 @@ const SIMULATOR_DATA = {
 
 const GROUP_MONITOR_DATA = {
   chatgpt: {
-    groupName: "Codex-不降质",
-    tag: "ChatGPT 桌面端专用",
+    groupName: localize("Codex-不降质", "Codex"),
+    tag: localize("ChatGPT 桌面端专用", "ChatGPT Desktop"),
     successRate: 99.9,
     latency: "75ms",
     latencyVal: 75,
     totalRequests: "18,420",
-    failed: "0 熔断",
-    statusText: "99.9% 运行极佳",
-    guide: "ChatGPT 官方桌面端深度依赖高保真流式输出与官方原版逻辑，自动对齐专属不降质分组，拒绝降级；ChatGPT 不能配置 Claude 模型。",
+    failed: localize("0 熔断", "0 trips"),
+    statusText: localize("99.9% 运行极佳", "99.9% uptime"),
+    guide: localize("ChatGPT 不支持 Claude 模型。", "ChatGPT does not support Claude models."),
     ribbonPoints: [
       { rate: 100, lat: 76 }, { rate: 100, lat: 75 }, { rate: 100, lat: 78 }, { rate: 99.8, lat: 82 },
       { rate: 100, lat: 74 }, { rate: 100, lat: 77 }, { rate: 100, lat: 79 }, { rate: 100, lat: 75 },
@@ -160,14 +165,14 @@ const GROUP_MONITOR_DATA = {
   },
   claude: {
     groupName: "Claude code Max",
-    tag: "Claude Code / Cursor 共用",
+    tag: localize("Claude Code / Cursor 共用", "Claude Code / Cursor"),
     successRate: 100.0,
     latency: "138ms",
     latencyVal: 138,
     totalRequests: "12,850",
-    failed: "0 熔断",
-    statusText: "100% 满额可用",
-    guide: "Claude Code CLI 深度依赖原生流式协议、Extended Thinking 深度思考链与 Prompt Caching，专属 Claude code Max 分组彻底规避 400/404 错误；Cursor 一键配置同样使用该分组。",
+    failed: localize("0 熔断", "0 trips"),
+    statusText: localize("100% 满额可用", "100% uptime"),
+    guide: localize("与 Cursor 共用密钥分组。", "Shares keys with Cursor."),
     ribbonPoints: [
       { rate: 100, lat: 140 }, { rate: 100, lat: 142 }, { rate: 100, lat: 139 }, { rate: 100, lat: 145 },
       { rate: 100, lat: 141 }, { rate: 100, lat: 144 }, { rate: 100, lat: 140 }, { rate: 100, lat: 142 },
@@ -179,14 +184,14 @@ const GROUP_MONITOR_DATA = {
   },
   cursor: {
     groupName: "Claude code Max",
-    tag: "Cursor 自定义模型",
+    tag: localize("Cursor 自定义模型", "Cursor models"),
     successRate: 99.9,
     latency: "42ms",
     latencyVal: 42,
     totalRequests: "32,450",
-    failed: "0 熔断",
-    statusText: "99.9% 极速流式",
-    guide: "Cursor 一键配置使用 Claude code Max 分组的 Key（与 Claude Code 共用），默认预设 claude-sonnet-5-5。",
+    failed: localize("0 熔断", "0 trips"),
+    statusText: localize("99.9% 极速流式", "99.9% uptime"),
+    guide: localize("通过本地 Bridge 连接。", "Connect via a local bridge."),
     ribbonPoints: [
       { rate: 100, lat: 41 }, { rate: 100, lat: 42 }, { rate: 100, lat: 40 }, { rate: 100, lat: 44 },
       { rate: 100, lat: 42 }, { rate: 100, lat: 43 }, { rate: 100, lat: 41 }, { rate: 100, lat: 42 },
@@ -197,16 +202,16 @@ const GROUP_MONITOR_DATA = {
     ]
   },
   workbuddy: {
-    groupName: "国产Token计划",
+    groupName: localize("国产Token计划", "China models"),
     tag: "WorkBuddy models.json",
     successRate: 99.5,
     latency: "62ms",
     latencyVal: 62,
     totalRequests: "24,190",
-    failed: "2 告警",
+    failed: localize("2 告警", "2 alerts"),
     health: 96,
-    statusText: "99.5% 优质可用",
-    guide: "WorkBuddy 一键配置使用国产Token计划分组的 Key，默认预设 glm-5.3，写入 ~/.workbuddy/models.json 后由 WorkBuddy 热重载即时生效。",
+    statusText: localize("99.5% 优质可用", "99.5% uptime"),
+    guide: localize("保存后自动加载新配置。", "New settings load on save."),
     ribbonPoints: [
       { rate: 100, lat: 58 }, { rate: 100, lat: 60 }, { rate: 99.2, lat: 68 }, { rate: 100, lat: 61 },
       { rate: 100, lat: 59 }, { rate: 100, lat: 62 }, { rate: 100, lat: 63 }, { rate: 100, lat: 60 },
@@ -217,15 +222,15 @@ const GROUP_MONITOR_DATA = {
     ]
   },
   acciowork: {
-    groupName: "国产Token计划",
-    tag: "Accio Work 多 Agent 工作流",
+    groupName: localize("国产Token计划", "China models"),
+    tag: localize("Accio Work 多 Agent 工作流", "Accio Work agents"),
     successRate: 99.8,
     latency: "115ms",
     latencyVal: 115,
     totalRequests: "9,640",
-    failed: "0 熔断",
-    statusText: "99.8% 高度稳定",
-    guide: "Accio Work 一键配置与 WorkBuddy、DeepSeek Harness 共用国产Token计划分组的 Key，默认预设 glm-5.3；账号下缺少该分组 Key 时会在登录后自动创建并继续写入。",
+    failed: localize("0 熔断", "0 trips"),
+    statusText: localize("99.8% 高度稳定", "99.8% uptime"),
+    guide: localize("与 WorkBuddy 共用密钥分组。", "Shares keys with WorkBuddy."),
     ribbonPoints: [
       { rate: 100, lat: 112 }, { rate: 100, lat: 114 }, { rate: 100, lat: 118 }, { rate: 100, lat: 115 },
       { rate: 100, lat: 113 }, { rate: 100, lat: 116 }, { rate: 99.8, lat: 122 }, { rate: 100, lat: 115 },
@@ -236,15 +241,15 @@ const GROUP_MONITOR_DATA = {
     ]
   },
   dsh: {
-    groupName: "国产Token计划",
-    tag: "DeepSeek Harness 协议分流",
+    groupName: localize("国产Token计划", "China models"),
+    tag: localize("DeepSeek Harness 协议分流", "DeepSeek routing"),
     successRate: 99.9,
     latency: "58ms",
     latencyVal: 58,
     totalRequests: "15,360",
-    failed: "0 熔断",
-    statusText: "99.9% 三路由在线",
-    guide: "DeepSeek Harness 一键配置使用国产Token计划分组的 Key，写入该 Key 下全部可对话模型，默认 deepseek-v4.1-flash；Claude、GPT 与国产模型按协议自动分流到三条 aihelper-* 路由。",
+    failed: localize("0 熔断", "0 trips"),
+    statusText: localize("99.9% 三路由在线", "99.9% uptime"),
+    guide: localize("按协议分流，可保留已有路由。", "Keep custom routes."),
     ribbonPoints: [
       { rate: 100, lat: 57 }, { rate: 100, lat: 58 }, { rate: 100, lat: 56 }, { rate: 100, lat: 60 },
       { rate: 100, lat: 58 }, { rate: 100, lat: 59 }, { rate: 99.8, lat: 64 }, { rate: 100, lat: 58 },
@@ -256,154 +261,49 @@ const GROUP_MONITOR_DATA = {
   }
 };
 
-const SCENES = [
-  {
-    id: "discovery",
-    tab: "chatgpt",
-    overline: "SCENE 01 · DISCOVERY",
-    workspaceTitle: "正在发现本机 AI 开发环境",
-    workspaceDesc: "自动扫描 PATH、注册表、NPM 全局脚本、Store 隔离包与 Spotlight，定位全部 6 款可用客户端。",
-    status: "扫描完成",
-    copyTitle: "自动发现，不再手动翻路径。",
-    copyBody: "启动即感知 Cursor、Claude Code、ChatGPT、Workbuddy、Accio Work 与 DeepSeek Harness 的安装位置和运行状态，并自动纠偏失效路径。",
-    bullets: ["PATH 与 NPM 全局脚本扫描", "Win32 注册表与 macOS Spotlight 深度探测", "Cursor Connect-RPC 与 Accio Bridge 自动挂接"],
-    terminal: [
-      "> scanning PATH, Registry, NPM & Spotlight...",
-      "✓ ChatGPT Desktop · Win32 / Store",
-      "✓ Claude Code · NPM global",
-      "✓ Cursor IDE · Connect-RPC Bridge",
-      "✓ Workbuddy · Native client",
-      "✓ Accio Work · RLab Bridge :8787",
-      "✓ DeepSeek Harness · Desktop profile"
-    ],
-    latency: "6 AGENTS MATRIX",
-    action: "环境扫描完成",
-    writeMode: "complete",
-    showDiscovery: true,
-    mobileRows: [["ChatGPT Desktop", "Win32 / Store"], ["Claude Code", "NPM · 已发现"], ["Cursor IDE", "Bridge · 已就绪"], ["Workbuddy", "Native · 已发现"], ["Accio Work", "Bridge · 已发现"], ["DeepSeek Harness", "Desktop · 已发现"]]
-  },
-  {
-    id: "configure",
-    tab: "claude",
-    overline: "SCENE 02 · CONFIGURE",
-    workspaceTitle: "统一配置网关、模型与本地路径",
-    workspaceDesc: "切换 Agent 即加载对应配置结构，常用模型通过快捷芯片一键选择。",
-    status: "配置已载入",
-    copyTitle: "不同 Agent，同一套操作逻辑。",
-    copyBody: "AI Helper 理解每个客户端的配置差异，将网关、模型和文件路径收敛到一致的操作界面。",
-    bullets: ["按 Agent 加载专属配置格式", "模型芯片快速切换", "配置文件原生直达"],
-    terminal: [
-      "> profile: claude-code",
-      "> config: ~/.claude/settings.json",
-      "> model: claude-3-7-sonnet",
-      "✓ Configuration loaded"
-    ],
-    latency: "PROFILE READY",
-    action: "保存当前配置",
-    writeMode: "idle",
-    showDiscovery: false,
-    mobileRows: [["配置文件", "~/.claude/settings.json"], ["API 网关", "api.anthropic.com"], ["默认模型", "claude-sonnet-5-5"]]
-  },
-  {
-    id: "stream",
-    tab: "workbuddy",
-    overline: "SCENE 03 · STREAM VERIFY",
-    workspaceTitle: "真实流式握手，立即确认连通状态",
-    workspaceDesc: "向指定网关发起流式探针，观察鉴权、首字延迟与响应分块。",
-    status: "正在验证",
-    copyTitle: "不是“保存成功”，而是“连接已验证”。",
-    copyBody: "在写入配置前完成一次真实流式握手，让错误网关、失效密钥和模型名称问题立刻暴露。",
-    bullets: ["TLS 与鉴权状态可见", "首字延迟实时反馈", "Token 分块逐行输出"],
-    terminal: [
-      "> [CONNECT] POST https://api.workbuddy.cn/v1",
-      "> [AUTH] Local token accepted",
-      "> [STREAM] First response chunk · 78ms",
-      "✓ 200 OK · Stream completed"
-    ],
-    latency: "TTFT 78MS",
-    action: "重新测试连通性",
-    writeMode: "active",
-    showDiscovery: false,
-    mobileRows: [["TLS 握手", "通过"], ["Token 鉴权", "通过"], ["首字延迟", "78ms"]]
-  },
-  {
-    id: "write",
-    tab: "chatgpt",
-    overline: "SCENE 04 · ATOMIC WRITE",
-    workspaceTitle: "校验完成，执行原子写入",
-    workspaceDesc: "先生成临时配置并校验，再替换目标文件，同时同步进程内环境变量。",
-    status: "安全落盘",
-    copyTitle: "写入有边界，配置更可靠。",
-    copyBody: "原子落盘避免半写入状态，进程内变量同步让当前应用与后续派生进程立刻读取最新配置。",
-    bullets: ["写入前结构与字段校验", "临时文件原子替换", "运行时环境变量同步"],
-    terminal: [
-      "> [VALIDATE] config.toml schema passed",
-      "> [WRITE] temporary file created",
-      "> [COMMIT] atomic replace complete",
-      "✓ Runtime environment synchronized"
-    ],
-    latency: "WRITE COMPLETE",
-    action: "配置写入完成",
-    writeMode: "complete",
-    showDiscovery: false,
-    mobileRows: [["结构校验", "PASS"], ["原子替换", "COMPLETE"], ["环境同步", "ACTIVE"]]
-  },
-  {
-    id: "restart",
-    tab: "paths",
-    overline: "SCENE 05 · SAFE RESTART",
-    workspaceTitle: "清理进程树，等待句柄释放并热重启",
-    workspaceDesc: "终止旧进程树，轮询锁定状态，再携最新配置重新拉起客户端。",
-    status: "重启完成",
-    copyTitle: "安全重启，不留下僵尸进程。",
-    copyBody: "有界等待文件句柄释放，杜绝端口冲突和多实例竞争，目标客户端以最新配置平滑恢复。",
-    bullets: ["子进程树完整清理", "文件句柄有界轮询", "携最新配置重新拉起"],
-    terminal: [
-      "> [PROCESS] Target tree located",
-      "> [CLEANUP] taskkill /F /T complete",
-      "> [HANDLE] Released in 120ms",
-      "✓ Client restarted with latest profile"
-    ],
-    latency: "PROCESS READY",
-    action: "客户端已重新拉起",
-    writeMode: "complete",
-    showDiscovery: false,
-    mobileRows: [["进程树", "已清理"], ["文件句柄", "120ms 释放"], ["目标客户端", "已重新拉起"]]
-  }
-];
-
 let activeReleasePageUrl = GITHUB_RELEASES_URL + "/tag/" + CURRENT_VERSION;
-let currentTab = "chatgpt";
-let currentSceneIndex = -1;
-let terminalRunToken = 0;
+let currentTab = "claude";
 let toastTimer = 0;
-let storyScrollTrigger = null;
+let narrativeScrollTrigger = null;
+let showcaseScrollTrigger = null;
+
+let heroEntrancePlayed = false;
 
 document.addEventListener("DOMContentLoaded", function () {
   safeInit(initReleaseInfo);
   safeInit(initNavigation);
-  safeInit(initMotionGrid);
-  safeInit(initHeroMotion);
+  safeInit(initProductUpdates);
+  safeInit(initSignalField);
+  safeInit(initClientPreview);
+  safeInit(initBrandIntro);
+  safeInit(initDualMarquee);
   safeInit(initCinematicStory);
+  safeInit(initScrollNarrative);
   safeInit(initSectionMotion);
+  safeInit(initMetricCounters);
+  safeInit(initAgentPulse);
   safeInit(initWorkflowMotion);
   safeInit(initSpotlightCards);
   safeInit(initMagneticTargets);
   safeInit(initFaq);
   safeInit(initUtilityActions);
+  safeInit(initConfigSnapshotDialog);
   safeInit(initGroupMonitorSection);
   safeInit(initDynamicDownloadButtons);
-  safeInit(initParallaxMotion);
   safeInit(initHorizontalScroll);
-  safeInit(initReactBitsComponents);
+  safeInit(initParallaxMotion);
+  safeInit(initPointerMotion);
   safeInit(initCrossPlatformFeatures);
+  if (window.ScrollTrigger) {
+    window.setTimeout(function () { window.ScrollTrigger.refresh(); }, 180);
+  }
 });
 
 function safeInit(initializer) {
   try {
     initializer();
   } catch (error) {
-    console.warn("[AI Helper] " + initializer.name + " 初始化失败", error);
+    console.warn("[AI Helper] " + initializer.name + localize(" 初始化失败", " failed to start"), error);
   }
 }
 
@@ -412,46 +312,228 @@ function initNavigation() {
   const toggle = document.getElementById("mobile-menu-toggle");
   const menu = document.getElementById("mobile-menu");
   const floating = document.getElementById("floating-download");
-  const story = document.getElementById("story");
-  const faq = document.getElementById("faq");
+  const bento = document.getElementById("bento");
+  const showcase = document.getElementById("showcase");
+  const downloads = document.getElementById("downloads");
   let ticking = false;
 
+  const desktopNav = document.querySelector(".desktop-nav");
+  const navPill = desktopNav ? desktopNav.querySelector(".nav-active-pill") : null;
   const navLinks = Array.from(document.querySelectorAll("[data-nav-section]"));
   const observedSections = navLinks.map(function (link) {
     return document.getElementById(link.getAttribute("data-nav-section"));
   }).filter(Boolean);
+  let lastActiveNavId = null;
 
-  function updateScrollSpy() {
-    const scrollY = window.scrollY;
-    const navHeight = nav ? nav.offsetHeight : 64;
-    const probe = scrollY + navHeight + 80;
-
-    let activeId = "";
-    for (let i = observedSections.length - 1; i >= 0; i--) {
-      const sec = observedSections[i];
-      if (sec && sec.offsetTop <= probe) {
-        activeId = sec.id;
-        break;
-      }
+  function moveNavPill(activeLink, immediate) {
+    if (!desktopNav || !navPill) return;
+    if (!activeLink || !desktopNav.offsetWidth) {
+      navPill.style.opacity = "0";
+      return;
     }
-
-    if (activeId) {
-      navLinks.forEach(function (link) {
-        link.classList.toggle("active", link.getAttribute("data-nav-section") === activeId);
-      });
+    desktopNav.classList.add("has-pill");
+    const navRect = desktopNav.getBoundingClientRect();
+    const linkRect = activeLink.getBoundingClientRect();
+    const x = linkRect.left - navRect.left;
+    const width = linkRect.width;
+    navPill.style.opacity = "1";
+    if (window.gsap && !REDUCED_MOTION.matches && !immediate) {
+      window.gsap.to(navPill, { x: x, width: width, duration: 0.52, ease: "power3.out", overwrite: "auto" });
+    } else {
+      navPill.style.transform = "translateX(" + x + "px)";
+      navPill.style.width = width + "px";
     }
   }
 
+  function updateScrollSpy(immediate) {
+    const probe = nav.offsetHeight + 80;
+    let activeId = "";
+    for (let i = observedSections.length - 1; i >= 0; i--) {
+      const section = observedSections[i];
+      if (section.getBoundingClientRect().top <= probe) {
+        activeId = section.id;
+        break;
+      }
+    }
+    let activeLink = null;
+    navLinks.forEach(link => {
+      const isActive = link.dataset.navSection === activeId;
+      link.classList.toggle("active", isActive);
+      if (isActive) activeLink = link;
+    });
+    if (activeId !== lastActiveNavId || immediate) {
+      lastActiveNavId = activeId;
+      moveNavPill(activeLink, immediate);
+    }
+  }
+
+  // Hover & keyboard dropdown mega menus
+  const dropdowns = Array.from(document.querySelectorAll(".nav-dropdown"));
+  dropdowns.forEach(function (dd) {
+    const trigger = dd.querySelector(".nav-dropdown-trigger");
+    let closeTimer = 0;
+
+    function setOpen(open) {
+      window.clearTimeout(closeTimer);
+      if (open) {
+        dropdowns.forEach(function (other) {
+          if (other !== dd) {
+            other.classList.remove("open");
+            const t = other.querySelector(".nav-dropdown-trigger");
+            if (t) t.setAttribute("aria-expanded", "false");
+          }
+        });
+      }
+      dd.classList.toggle("open", open);
+      if (trigger) trigger.setAttribute("aria-expanded", String(open));
+      if (open && window.gsap && !REDUCED_MOTION.matches) {
+        const items = dd.querySelectorAll(".nav-dd-link, .nav-dd-item");
+        if (items.length) {
+          window.gsap.fromTo(items,
+            { opacity: 0.15, y: 7 },
+            { opacity: 1, y: 0, duration: 0.28, stagger: 0.022, ease: "power2.out", clearProps: "opacity,transform" }
+          );
+        }
+      }
+    }
+
+    // Cursor-follow highlight pill inside mega-menu columns
+    dd.querySelectorAll(".nav-dd-col").forEach(function (col) {
+      const links = Array.from(col.querySelectorAll(".nav-dd-link"));
+      if (!links.length) return;
+      const hoverPill = document.createElement("span");
+      hoverPill.className = "nav-dd-hover-pill";
+      hoverPill.setAttribute("aria-hidden", "true");
+      col.prepend(hoverPill);
+      links.forEach(function (link) {
+        link.addEventListener("pointerenter", function () {
+          hoverPill.style.opacity = "1";
+          if (window.gsap && !REDUCED_MOTION.matches) {
+            window.gsap.to(hoverPill, { y: link.offsetTop, height: link.offsetHeight, duration: 0.22, ease: "power3.out", overwrite: "auto" });
+          } else {
+            hoverPill.style.transform = "translateY(" + link.offsetTop + "px)";
+            hoverPill.style.height = link.offsetHeight + "px";
+          }
+        });
+      });
+      col.addEventListener("pointerleave", function () {
+        hoverPill.style.opacity = "0";
+      });
+    });
+
+    dd.addEventListener("pointerenter", function (e) {
+      if (e.pointerType === "mouse") setOpen(true);
+    });
+    dd.addEventListener("pointerleave", function (e) {
+      if (e.pointerType === "mouse") {
+        closeTimer = window.setTimeout(function () { setOpen(false); }, 130);
+      }
+    });
+    if (trigger && trigger.tagName === "BUTTON") {
+      trigger.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(!dd.classList.contains("open"));
+      });
+    }
+    dd.addEventListener("focusin", function (e) {
+      if (e.target && e.target.matches && e.target.matches(":focus-visible")) setOpen(true);
+    });
+    dd.addEventListener("focusout", function (e) {
+      if (!dd.contains(e.relatedTarget)) setOpen(false);
+    });
+    document.addEventListener("click", function (e) {
+      if (dd.classList.contains("open") && !dd.contains(e.target)) setOpen(false);
+    });
+    dd.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        setOpen(false);
+        if (document.activeElement && dd.contains(document.activeElement)) {
+          document.activeElement.blur();
+        }
+      }
+    });
+    dd.querySelectorAll(".nav-dropdown-panel a").forEach(function (item) {
+      item.addEventListener("click", function () { setOpen(false); });
+    });
+  });
+
+  // Pure-GPU translateX offset for Bob Work floating pill nav (zero margin-left: auto teleport!)
+  const bwShell = nav.querySelector(".bw-shell");
+  function syncPillOffsets() {
+    if (!bwShell || !desktopNav || window.innerWidth <= 960) return;
+    const actualTopW = Math.min(window.innerWidth - 40, 1240);
+    const navW = desktopNav.offsetWidth;
+    if (!navW) return;
+    const topX = Math.max(-navW / 2, actualTopW / 2 - navW - 8);
+    desktopNav.style.setProperty("--bw-pill-x", topX.toFixed(1) + "px");
+    desktopNav.style.setProperty("--bw-pill-x-scrolled", (-navW / 2).toFixed(1) + "px");
+  }
+  syncPillOffsets();
+  window.addEventListener("resize", syncPillOffsets);
+
+  if (window.ResizeObserver && desktopNav) {
+    const ro = new ResizeObserver(function () {
+      syncPillOffsets();
+      updateScrollSpy(true);
+    });
+    ro.observe(desktopNav);
+    if (bwShell) ro.observe(bwShell);
+  } else if (bwShell) {
+    bwShell.addEventListener("transitionend", function (e) {
+      if (e.target === bwShell && e.propertyName === "max-width") {
+        updateScrollSpy(true);
+      }
+    });
+  }
+
+  const backToTop = document.getElementById("back-to-top");
+  const bttRingFill = document.getElementById("btt-ring-fill");
+  const bttCircumference = 2 * Math.PI * 20;
+  if (bttRingFill) {
+    bttRingFill.style.strokeDasharray = String(bttCircumference);
+    bttRingFill.style.strokeDashoffset = String(bttCircumference);
+  }
+  if (backToTop) {
+    backToTop.addEventListener("click", function () {
+      window.scrollTo({ top: 0, behavior: REDUCED_MOTION.matches ? "instant" : "smooth" });
+    });
+  }
+
+  let isScrolledState = window.scrollY > 44;
   function updateScrollState() {
     ticking = false;
     const scrollY = window.scrollY;
-    nav.classList.toggle("scrolled", scrollY > 24);
-    if (story && faq && floating) {
-      const showAfter = story.offsetTop + Math.min(story.offsetHeight * 0.5, window.innerHeight * 2);
-      const hideAfter = faq.offsetTop - window.innerHeight * 0.35;
-      floating.classList.toggle("visible", scrollY > showAfter && scrollY < hideAfter);
+    // Hysteresis prevents rapid flicker when scrolling near the top threshold
+    const nextScrolled = isScrolledState ? scrollY > 18 : scrollY > 40;
+    isScrolledState = nextScrolled;
+    nav.classList.toggle("scrolled", isScrolledState);
+
+    const range = document.documentElement.scrollHeight - window.innerHeight;
+    const progress = clamp(scrollY / Math.max(1, range), 0, 1);
+    nav.style.setProperty("--read", String(progress));
+
+    let floatingVisible = false;
+    if (bento && downloads && floating) {
+      const showAfter = bento.offsetTop;
+      const inShowcase = showcase ? (function () {
+        if (showcaseScrollTrigger && showcaseScrollTrigger.isActive) return true;
+        const target = showcase.closest(".pin-spacer") || showcase;
+        const rect = target.getBoundingClientRect();
+        return rect.top < window.innerHeight * 0.9 && rect.bottom > window.innerHeight * 0.1;
+      })() : false;
+      floatingVisible = !inShowcase && scrollY > showAfter && scrollY < downloads.offsetTop - window.innerHeight * 0.5;
+      floating.classList.toggle("visible", floatingVisible);
     }
-    updateScrollSpy();
+    document.body.classList.toggle("has-floating-cta", floatingVisible);
+
+    if (backToTop) {
+      backToTop.classList.toggle("visible", scrollY > 320);
+    }
+    if (bttRingFill) {
+      bttRingFill.style.strokeDashoffset = String(bttCircumference * (1 - progress));
+    }
+    updateScrollSpy(false);
   }
 
   window.addEventListener("scroll", function () {
@@ -460,7 +542,12 @@ function initNavigation() {
       window.requestAnimationFrame(updateScrollState);
     }
   }, { passive: true });
+  window.addEventListener("resize", function () {
+    updateScrollState();
+    updateScrollSpy(true);
+  });
   updateScrollState();
+  updateScrollSpy(true);
 
   // 1. 全局内部锚点平滑滚动 (避免任何原生跳跃与错位，排除平台选择交互胶囊)
   document.querySelectorAll('a[href^="#"]:not(.hero-pill-btn)').forEach(function (anchor) {
@@ -477,7 +564,7 @@ function initNavigation() {
           const st = window.ScrollTrigger.getAll().find(function (s) {
             return s.trigger === target || (s.vars && s.vars.id === sectionId);
           });
-          if (st && st.pin) {
+          if (st && (st.pin || st === narrativeScrollTrigger || st === showcaseScrollTrigger)) {
             targetTop = st.start;
           }
         }
@@ -486,7 +573,7 @@ function initNavigation() {
         }
         window.scrollTo({
           top: Math.max(0, targetTop),
-          behavior: "smooth"
+          behavior: REDUCED_MOTION.matches ? "instant" : "smooth"
         });
 
         // 立即高亮对应导航
@@ -504,26 +591,39 @@ function initNavigation() {
 
   // 2. 移动端抽屉菜单
   if (toggle && menu) {
+    function setMobileMenuOpen(open) {
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-label", open ? localize("关闭导航菜单", "Close menu") : localize("打开导航菜单", "Open menu"));
+      menu.classList.toggle("open", open);
+      nav.classList.toggle("menu-open", open);
+    }
+
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && menu.classList.contains("open")) {
+        setMobileMenuOpen(false);
+        toggle.focus();
+      }
+    });
     toggle.addEventListener("click", function () {
       const open = toggle.getAttribute("aria-expanded") === "true";
-      toggle.setAttribute("aria-expanded", String(!open));
-      toggle.setAttribute("aria-label", open ? "打开导航菜单" : "关闭导航菜单");
-      menu.classList.toggle("open", !open);
+      setMobileMenuOpen(!open);
     });
 
     menu.querySelectorAll("a").forEach(function (link) {
       link.addEventListener("click", function () {
-        toggle.setAttribute("aria-expanded", "false");
-        toggle.setAttribute("aria-label", "打开导航菜单");
-        menu.classList.remove("open");
+        setMobileMenuOpen(false);
       });
     });
 
     document.addEventListener("click", function (event) {
       if (!menu.contains(event.target) && !toggle.contains(event.target)) {
-        toggle.setAttribute("aria-expanded", "false");
-        toggle.setAttribute("aria-label", "打开导航菜单");
-        menu.classList.remove("open");
+        setMobileMenuOpen(false);
+      }
+    });
+
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 960 && menu.classList.contains("open")) {
+        setMobileMenuOpen(false);
       }
     });
   }
@@ -548,523 +648,1376 @@ function initNavigation() {
   }
 }
 
-function initMotionGrid() {
-  const canvas = document.getElementById("motion-grid");
-  if (!canvas || REDUCED_MOTION.matches || MOBILE_VIEW.matches || !FINE_POINTER.matches) return;
+// Continuous ambient flowing signal waves — smooth 60fps with zero stutter on client switch.
+// Automatically pauses when Hero leaves viewport, tab is hidden, or reduced motion is preferred.
+function initSignalField() {
+  const canvas = document.getElementById("signal-field");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const hero = document.getElementById("home") || canvas.parentElement;
 
-  const context = canvas.getContext("2d");
-  if (!context) return;
-
+  const state = {
+    ambient: 0,
+    drift: 0,
+    scroll: 0,
+    pulse: 0
+  };
   let width = 0;
   let height = 0;
-  let dpr = 1;
-  let frameId = 0;
-  let lastFrame = 0;
-  let running = true;
-  const pointer = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.4, active: false };
+  let rafId = 0;
+  let lastTime = 0;
+  let inViewport = true;
+  let gradient = null;
 
-  function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    width = window.innerWidth;
-    height = window.innerHeight;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  function buildGradient() {
+    if (!width) return;
+    const g = ctx.createLinearGradient(0, 0, width, 0);
+    g.addColorStop(0, "#1eb799");
+    g.addColorStop(0.46, "#10a8b0");
+    g.addColorStop(0.76, "#37d2b5");
+    g.addColorStop(1, "#2cb4bd");
+    gradient = g;
   }
 
-  function render(time) {
-    if (!running) return;
-    frameId = window.requestAnimationFrame(render);
-    if (time - lastFrame < 32) return;
-    lastFrame = time;
-    context.clearRect(0, 0, width, height);
+  function draw() {
+    if (!width || !height) return;
+    ctx.clearRect(0, 0, width, height);
+    const phase = state.ambient + state.scroll;
+    const amp = 1 + 0.1 * Math.sin(state.drift);
+    if (!gradient) buildGradient();
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = 0.9;
 
-    const spacing = 58;
-    const cols = Math.ceil(width / spacing) + 1;
-    const rows = Math.ceil(height / spacing) + 1;
-
-    for (let xIndex = 0; xIndex < cols; xIndex += 1) {
-      for (let yIndex = 0; yIndex < rows; yIndex += 1) {
-        const x = xIndex * spacing;
-        const y = yIndex * spacing;
-        const dx = x - pointer.x;
-        const dy = y - pointer.y;
-        const distance = Math.sqrt(dx * dx + dy * dy);
-        const influence = pointer.active ? Math.max(0, 1 - distance / 260) : 0;
-        const radius = 1 + influence * 2.2;
-        context.beginPath();
-        context.arc(x, y, radius, 0, Math.PI * 2);
-        context.fillStyle = "rgba(30, 116, 218, " + (0.12 + influence * 0.28).toFixed(3) + ")";
-        context.fill();
+    const count = width < 700 ? 18 : 30;
+    const stepX = width < 700 ? 8 : 7;
+    const invW = 1 / width;
+    for (let line = 0; line < count; line++) {
+      const t = line / count;
+      ctx.globalAlpha = (0.05 + 0.155 * t) * (1 + state.pulse * 0.25);
+      ctx.beginPath();
+      for (let x = 0; x <= width + stepX; x += stepX) {
+        const u = x * invW;
+        const wave = Math.sin(u * 6.5 + t * 2.9 + phase) * 0.11 * amp;
+        const ripple = Math.cos(11 * u - t * 1.8 + phase * 0.72 + state.drift * 0.45) * 0.047 * amp;
+        const y = (0.84 - u * 0.46 + wave + ripple + (t - 0.5) * 0.27) * height;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
+      ctx.stroke();
     }
   }
 
-  function start() {
-    if (running) return;
-    running = true;
-    frameId = window.requestAnimationFrame(render);
+  function resize() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.25);
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    buildGradient();
+    draw();
   }
 
-  function stop() {
-    running = false;
-    window.cancelAnimationFrame(frameId);
+  function tick(now) {
+    if (!lastTime) lastTime = now;
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    state.ambient += dt * 0.44;
+    state.drift += dt * 0.55;
+    draw();
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function stopLoop() {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    lastTime = 0;
+  }
+
+  function syncLoop() {
+    const shouldRun = inViewport && !document.hidden && !REDUCED_MOTION.matches;
+    if (shouldRun && !rafId) {
+      lastTime = 0;
+      rafId = window.requestAnimationFrame(tick);
+    } else if (!shouldRun && rafId) {
+      stopLoop();
+    }
   }
 
   resize();
-  frameId = window.requestAnimationFrame(render);
-  window.addEventListener("resize", resize, { passive: true });
-  window.addEventListener("pointermove", function (event) {
-    pointer.x = event.clientX;
-    pointer.y = event.clientY;
-    pointer.active = true;
-  }, { passive: true });
-  document.addEventListener("pointerleave", function () { pointer.active = false; });
-  document.addEventListener("visibilitychange", function () {
-    if (document.hidden) stop();
-    else start();
-  });
-}
-
-function initHeroMotion() {
-  if (!window.gsap || REDUCED_MOTION.matches) return;
-  const gsap = window.gsap;
-  const timeline = gsap.timeline({ defaults: { ease: "power4.out" } });
-
-  timeline
-    .from(".hero-brand-mark", { opacity: 0, y: 18, scale: 0.82, rotate: -6, duration: 0.72, delay: 0.08 })
-    .from(".hero-eyebrow", { opacity: 0, y: 16, duration: 0.58 }, "-=0.34")
-    .from(".hero-line > span", { yPercent: 115, rotateX: -12, filter: "blur(10px)", duration: 1.05, stagger: 0.12 }, "-=0.32")
-    .from(".hero-lead, .hero-updated", { opacity: 0, y: 22, filter: "blur(5px)", duration: 0.78 }, "-=0.5")
-    .from(".hero-actions", { opacity: 0, y: 18, duration: 0.62, clearProps: "transform" }, "-=0.42")
-    .from(".hero-platform-pills", { opacity: 0, y: 14, duration: 0.52, clearProps: "transform" }, "-=0.38")
-    .from(".hero-trust li", { opacity: 0, y: 12, duration: 0.45, stagger: 0.07, clearProps: "transform" }, "-=0.36")
-    .from(".runway-node", { opacity: 0, y: 24, scale: 0.96, duration: 0.72, stagger: 0.12 }, "-=0.16")
-    .from(".scroll-cue", { opacity: 0, duration: 0.5 }, "-=0.2");
-}
-
-function initCinematicStory() {
-  renderMobileStory();
-  bindSimulatorControls();
-  goToScene(0, "initial");
-
-  document.querySelectorAll("[data-scene-target]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      scrollToScene(Number(button.getAttribute("data-scene-target")));
-    });
-  });
-
-  const replayButton = document.getElementById("replay-story");
-  if (replayButton) replayButton.addEventListener("click", function () { scrollToScene(0); });
-
-  if (!window.gsap || !window.ScrollTrigger || REDUCED_MOTION.matches || MOBILE_VIEW.matches) return;
-  window.gsap.registerPlugin(window.ScrollTrigger);
-  storyScrollTrigger = window.ScrollTrigger.create({
-    trigger: "#story",
-    pin: true,
-    pinSpacing: true,
-    start: "top top",
-    end: "+=2400",
-    scrub: 0.45,
-    invalidateOnRefresh: true,
-    onUpdate: function (self) {
-      const sceneIndex = Math.min(SCENES.length - 1, Math.floor(self.progress * SCENES.length));
-      updateStoryProgress(self.progress);
-      goToScene(sceneIndex, "scroll");
+  window.addEventListener("resize", resize);
+  document.addEventListener("visibilitychange", syncLoop);
+  REDUCED_MOTION.addEventListener("change", function () {
+    if (REDUCED_MOTION.matches) {
+      stopLoop();
+      if (window.gsap) window.gsap.killTweensOf(state);
+      state.pulse = 0;
+      draw();
+    } else {
+      syncLoop();
     }
   });
-}
 
-function scrollToScene(index) {
-  const sceneIndex = clamp(index, 0, SCENES.length - 1);
-  if (REDUCED_MOTION.matches) {
-    goToScene(sceneIndex, "manual");
-    return;
-  }
-  if (MOBILE_VIEW.matches) {
-    const card = document.querySelector('[data-mobile-scene="' + sceneIndex + '"]');
-    if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
-    return;
+  if ("IntersectionObserver" in window && hero) {
+    new IntersectionObserver(function (entries) {
+      inViewport = entries.some(function (entry) { return entry.isIntersecting; });
+      syncLoop();
+    }, { threshold: 0.01 }).observe(hero);
   }
 
-  if (storyScrollTrigger) {
-    const p = (sceneIndex + 0.5) / SCENES.length;
-    const target = storyScrollTrigger.start + (storyScrollTrigger.end - storyScrollTrigger.start) * p;
-    window.scrollTo({ top: target, behavior: "smooth" });
-  } else {
-    const story = document.getElementById("story");
-    if (!story) return;
-    const start = story.offsetTop;
-    const scrollDistance = Math.max(0, story.offsetHeight - window.innerHeight);
-    const target = start + scrollDistance * (sceneIndex / (SCENES.length - 1));
-    window.scrollTo({ top: target, behavior: "smooth" });
-  }
-}
+  syncLoop();
 
-function updateStoryProgress(progress) {
-  const fill = document.getElementById("scene-progress-fill");
-  if (fill) fill.style.height = Math.round(clamp(progress, 0, 1) * 100) + "%";
-}
-
-function goToScene(index, source) {
-  const sceneIndex = clamp(index, 0, SCENES.length - 1);
-  if (sceneIndex === currentSceneIndex && source !== "initial") return;
-  currentSceneIndex = sceneIndex;
-  terminalRunToken += 1;
-
-  const scene = SCENES[sceneIndex];
-  const story = document.getElementById("story");
-  const productFrame = document.getElementById("product-frame");
-  if (story) story.setAttribute("data-active-scene", String(sceneIndex));
-  if (productFrame) {
-    productFrame.setAttribute("data-scene-state", scene.id);
-    productFrame.classList.toggle("show-discovery", scene.showDiscovery);
-  }
-
-  document.querySelectorAll(".scene-nav-item").forEach(function (button, buttonIndex) {
-    const active = buttonIndex === sceneIndex;
-    button.classList.toggle("active", active);
-    if (active) button.setAttribute("aria-current", "step");
-    else button.removeAttribute("aria-current");
-  });
-
-  const targets = [
-    document.getElementById("scene-copy-title"),
-    document.getElementById("scene-copy-body"),
-    document.getElementById("scene-bullets"),
-    document.getElementById("sim-title"),
-    document.getElementById("sim-desc")
-  ].filter(Boolean);
-
-  function applyScene() {
-    switchSimulatorTab(scene.tab, false);
-    setText("scene-copy-index", pad(sceneIndex + 1) + " / " + pad(SCENES.length));
-    setText("scene-copy-title", scene.copyTitle);
-    setText("scene-copy-body", scene.copyBody);
-    setText("scene-overline", scene.overline);
-    setText("sim-title", scene.workspaceTitle);
-    setText("sim-desc", scene.workspaceDesc);
-    setStatus(scene.status);
-    setText("sim-latency-badge", scene.latency);
-    setText("scene-bullets", "");
-    const bullets = document.getElementById("scene-bullets");
-    if (bullets) {
-      scene.bullets.forEach(function (bullet) {
-        const item = document.createElement("li");
-        item.textContent = bullet;
-        bullets.appendChild(item);
-      });
-    }
-
-    const action = document.getElementById("btn-sim-test");
-    if (action) {
-      action.lastChild.textContent = scene.action;
-    }
-
-    updateWriteState(scene.writeMode, scene.action);
-    const animateTerminal = scene.id === "stream" && !REDUCED_MOTION.matches;
-    renderTerminal(scene.terminal, animateTerminal);
-  }
-
-  if (window.gsap && !REDUCED_MOTION.matches && source !== "initial") {
-    window.gsap.killTweensOf(targets);
-    window.gsap.to(targets, {
-      opacity: 0,
-      y: 10,
-      filter: "blur(5px)",
-      duration: 0.16,
-      ease: "power2.in",
+  // Gentle opacity glow breath on client switch — zero velocity jerk!
+  function sweep() {
+    if (REDUCED_MOTION.matches || !window.gsap) return;
+    window.gsap.killTweensOf(state, "pulse");
+    window.gsap.to(state, {
+      pulse: 0.35,
+      duration: 0.45,
+      ease: "power2.out",
       onComplete: function () {
-        applyScene();
-        window.gsap.fromTo(targets,
-          { opacity: 0, y: 14, filter: "blur(7px)" },
-          { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.48, stagger: 0.025, ease: "power3.out", clearProps: "filter" }
-        );
+        window.gsap.to(state, {
+          pulse: 0,
+          duration: 1.1,
+          ease: "power2.inOut"
+        });
       }
     });
-    window.gsap.fromTo("#product-frame", { rotateY: sceneIndex % 2 ? -1.2 : 1.2, scale: 0.995 }, { rotateY: 0, scale: 1, duration: 0.7, ease: "power3.out" });
-  } else {
-    applyScene();
+  }
+  canvas.addEventListener("signal", sweep);
+
+  if (window.gsap && window.ScrollTrigger && !REDUCED_MOTION.matches) {
+    window.ScrollTrigger.create({
+      trigger: "#home",
+      start: "top top",
+      end: "bottom top",
+      scrub: 0.7,
+      onUpdate: function (self) {
+        if (REDUCED_MOTION.matches) return;
+        state.scroll = self.progress * 2.2;
+        if (!rafId) draw();
+      }
+    });
   }
 }
 
-function bindSimulatorControls() {
-  document.querySelectorAll(".agent-tab").forEach(function (button) {
-    button.addEventListener("click", function () {
-      switchSimulatorTab(button.getAttribute("data-tab"), true);
+function initClientPreview() {
+  const clients = Array.from(document.querySelectorAll("[data-client]"));
+  const wave = document.querySelector(".sample-signal");
+  const replay = document.getElementById("verify-preview");
+  const bars = Array.from({ length: 62 }, () => wave.appendChild(document.createElement("i")));
+  let verification;
+  let active = clients[0];
+
+  function preview(button) {
+    const key = button.dataset.client;
+    const data = SIMULATOR_DATA[key];
+    const latency = parseInt(data.groupLatency, 10);
+    if (verification) verification.kill();
+    active = button;
+    clients.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+    document.getElementById("preview-icon").setAttribute("href", "#client-" + key);
+    setText("preview-title", button.textContent.trim());
+    setText("preview-url", data.apiUrl);
+    setText("preview-model", data.model);
+    setText("preview-file", data.configPath);
+    bars.forEach((bar, i) => {
+      const value = Math.abs(Math.sin(i * 0.23 + latency) * Math.sin(i * 0.97 + latency / 12));
+      bar.style.height = (12 + 86 * value) + "%";
     });
-    button.addEventListener("keydown", function (event) {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      const tabs = Array.from(document.querySelectorAll(".agent-tab"));
-      const currentIndex = tabs.indexOf(button);
-      const offset = event.key === "ArrowRight" ? 1 : -1;
-      const next = tabs[(currentIndex + offset + tabs.length) % tabs.length];
-      next.focus();
-      next.click();
-    });
-  });
 
-  const testButton = document.getElementById("btn-sim-test");
-  if (testButton) testButton.addEventListener("click", runSimulatorTerminalTest);
-}
-
-function switchSimulatorTab(tabKey, manual) {
-  const data = SIMULATOR_DATA[tabKey];
-  if (!data) return;
-  currentTab = tabKey;
-
-  document.querySelectorAll(".agent-tab").forEach(function (button) {
-    const active = button.getAttribute("data-tab") === tabKey;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-selected", String(active));
-  });
-
-  const configInput = document.getElementById("sim-input-config");
-  const apiInput = document.getElementById("sim-input-api");
-  const modelInput = document.getElementById("sim-input-model");
-  if (configInput) configInput.value = data.configPath;
-  if (apiInput) apiInput.value = data.apiUrl;
-  if (modelInput) modelInput.value = data.model;
-  renderModelChips(data.chips);
-
-  const groupInfo = document.getElementById("sim-group-info");
-  if (groupInfo && data.groupName) {
-    groupInfo.textContent = data.groupName + " · " + data.groupRate + " (" + data.groupLatency + ")";
+    const status = document.getElementById("preview-state");
+    function finish() {
+      status.classList.remove("testing");
+      status.textContent = localize("连接成功", "Connected");
+      setText("preview-result", localize("流式验证通过", "Stream verified"));
+      setText("preview-time", latency + " ms");
+    }
+    if (!window.gsap || REDUCED_MOTION.matches) {
+      if (window.gsap) window.gsap.set(bars, { scaleY: 1 });
+      finish();
+      return;
+    }
+    status.classList.add("testing");
+    status.textContent = localize("验证中", "Testing");
+    setText("preview-result", localize("模拟流式响应", "Simulating stream"));
+    setText("preview-time", "…");
+    const gsap = window.gsap;
+    gsap.fromTo(".preview-client svg, .preview-body dd, #preview-file",
+      { y: 7, opacity: 0.42 }, { y: 0, opacity: 1, stagger: 0.034, duration: 0.28, overwrite: true });
+    gsap.fromTo(replay.querySelector("svg"), { rotation: 0 }, { rotation: 360, duration: 0.78, overwrite: true });
+    verification = gsap.timeline({ onComplete: finish })
+      .fromTo(bars, { scaleY: 0.08 }, { scaleY: 1, stagger: { amount: 0.42 }, ease: "power2.out", duration: 0.26 });
+    document.getElementById("signal-field").dispatchEvent(new Event("signal"));
   }
-
-  if (manual) {
-    setText("scene-overline", "MANUAL MODE · " + tabKey.toUpperCase());
-    setText("sim-title", data.title);
-    setText("sim-desc", data.desc);
-    setStatus(data.status);
-    setText("sim-latency-badge", "READY");
-    updateWriteState("idle", "等待任务");
-    renderTerminal(["// " + data.title, "// 点击“测试流式连通性”开始网络握手。"], false);
-  }
-}
-
-function renderModelChips(chips) {
-  const container = document.getElementById("sim-chips");
-  if (!container) return;
-  container.textContent = "";
-  chips.forEach(function (chip, index) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "model-chip" + (index === 0 ? " active" : "");
-    button.textContent = chip;
-    button.addEventListener("click", function () {
-      container.querySelectorAll(".model-chip").forEach(function (item) { item.classList.remove("active"); });
-      button.classList.add("active");
-      const modelInput = document.getElementById("sim-input-model");
-      if (modelInput) modelInput.value = chip;
-      showToast("模型已切换为 " + chip);
+  clients.forEach((button, index) => {
+    button.addEventListener("click", () => preview(button));
+    button.addEventListener("keydown", event => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const target = clients[(index + step + clients.length) % clients.length];
+      target.focus({ preventScroll: true });
+      preview(target);
     });
-    container.appendChild(button);
   });
+  replay.addEventListener("click", () => preview(active));
+  REDUCED_MOTION.addEventListener("change", () => preview(active));
+  preview(active);
 }
 
-function runSimulatorTerminalTest() {
-  const data = SIMULATOR_DATA[currentTab];
-  if (!data) return;
-  setStatus("正在验证");
-  setText("sim-latency-badge", "CONNECTING");
-  updateWriteState("active", "流式握手中");
-  renderTerminal(data.sampleTokens, true, function () {
-    setStatus("连接验证通过");
-    setText("sim-latency-badge", "TTFT 78MS");
-    updateWriteState("complete", "网络状态优良");
-    showToast("流式握手完成，首字延迟 78ms");
-  });
-}
-
-function renderTerminal(lines, animate, onComplete) {
-  const terminal = document.getElementById("sim-terminal-text");
-  if (!terminal) return;
-  const runToken = ++terminalRunToken;
-  terminal.textContent = "";
-
-  if (!animate) {
-    terminal.textContent = lines.join("\n");
-    if (onComplete) onComplete();
+/* ==========================================================================
+   Opening Brand Intro: GSAP Masked Split Slogan + Elastic SVG Curve Curtain
+   (Pattern adapted from Awwwards-style SVG curve curtain + masked split reveal)
+   ========================================================================== */
+function initBrandIntro() {
+  const intro = document.getElementById("brand-intro");
+  const root = document.documentElement;
+  if (!intro) {
+    playHeroEntrance();
     return;
   }
 
-  let lineIndex = 0;
-  function appendLine() {
-    if (runToken !== terminalRunToken) return;
-    if (lineIndex >= lines.length) {
-      if (onComplete) onComplete();
-      return;
-    }
-    terminal.textContent += (lineIndex ? "\n" : "") + lines[lineIndex];
-    lineIndex += 1;
-    window.setTimeout(appendLine, lineIndex === 1 ? 180 : 360);
+  function finishIntro() {
+    root.classList.remove("intro-active");
+    root.classList.add("intro-skip");
+    intro.style.display = "none";
+    intro.setAttribute("aria-hidden", "true");
+    if (window.ScrollTrigger) window.ScrollTrigger.refresh();
   }
-  appendLine();
-}
 
-function updateWriteState(mode, label) {
-  const state = document.getElementById("write-state");
-  if (!state) return;
-  state.classList.remove("active", "complete");
-  if (mode === "active") state.classList.add("active");
-  if (mode === "complete") state.classList.add("complete");
-  const labelElement = state.querySelector("strong");
-  if (labelElement) labelElement.textContent = label;
-}
+  // Skip immediately if reduced motion, hash navigation, or GSAP unavailable
+  if (root.classList.contains("intro-skip") || REDUCED_MOTION.matches || !window.gsap) {
+    finishIntro();
+    playHeroEntrance();
+    return;
+  }
 
-function setStatus(text) {
-  const badge = document.getElementById("sim-status-badge");
-  if (!badge) return;
-  const textNode = Array.from(badge.childNodes).find(function (node) { return node.nodeType === Node.TEXT_NODE; });
-  if (textNode) textNode.nodeValue = text;
-  else badge.appendChild(document.createTextNode(text));
-}
+  const gsap = window.gsap;
+  const curtainPath = document.getElementById("intro-curtain-path");
+  const progressFill = document.getElementById("intro-progress-fill");
+  const counterEl = document.getElementById("intro-counter");
+  const skipBtn = document.getElementById("intro-skip-btn");
+  const progressObj = { value: 0 };
+  let exiting = false;
 
-function renderMobileStory() {
-  const container = document.getElementById("mobile-story-list");
-  if (!container) return;
-  container.textContent = "";
+  const flatFull = "M 0,0 L 1000,0 L 1000,1000 Q 500,1000 0,1000 Z";
+  const curvedPull = "M 0,0 L 1000,0 L 1000,660 Q 500,1020 0,660 Z";
+  const collapsedTop = "M 0,0 L 1000,0 L 1000,0 Q 500,0 0,0 Z";
 
-  const intro = document.createElement("header");
-  intro.className = "mobile-story-intro";
-  intro.innerHTML = '<span class="section-kicker">PRODUCT FILM · 01—05</span><h2>一次滚动，看完整条配置链路。</h2><p>移动端使用轻量章节卡片，保持顺畅、清晰和可读。</p>';
-  container.appendChild(intro);
+  if (curtainPath) curtainPath.setAttribute("d", flatFull);
 
-  SCENES.forEach(function (scene, index) {
-    const card = document.createElement("article");
-    card.className = "mobile-scene-card";
-    card.setAttribute("data-mobile-scene", String(index));
+  // Set initial hidden states for masked reveal
+  gsap.set(".intro-logo-wrap", { scale: 0.72, opacity: 0 });
+  gsap.set(".intro-logo-ring", { scale: 0.65, opacity: 0 });
+  gsap.set(".intro-brand, .intro-punct", { yPercent: 112 });
+  gsap.set(".intro-char", { yPercent: 118, opacity: 0, rotateZ: 3 });
+  gsap.set(".intro-progress-wrap", { opacity: 0, y: 12 });
 
-    const top = document.createElement("div");
-    top.className = "mobile-scene-top";
-    top.innerHTML = "<span>" + pad(index + 1) + " / " + pad(SCENES.length) + "</span><span>" + scene.overline.split("·")[1].trim() + "</span>";
-
-    const title = document.createElement("h3");
-    title.textContent = scene.copyTitle;
-    const body = document.createElement("p");
-    body.textContent = scene.copyBody;
-    const ui = document.createElement("div");
-    ui.className = "mobile-scene-ui";
-    scene.mobileRows.forEach(function (row) {
-      const item = document.createElement("div");
-      item.className = "mobile-ui-row";
-      const label = document.createElement("span");
-      const value = document.createElement("strong");
-      label.textContent = row[0];
-      value.textContent = row[1];
-      item.appendChild(label);
-      item.appendChild(value);
-      ui.appendChild(item);
-    });
-
-    card.appendChild(top);
-    card.appendChild(title);
-    card.appendChild(body);
-    card.appendChild(ui);
-    container.appendChild(card);
+  const tl = gsap.timeline({
+    defaults: { ease: "power3.out" },
+    onComplete: finishIntro
   });
 
-  if ("IntersectionObserver" in window && !REDUCED_MOTION.matches) {
-    const observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("revealed");
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.18 });
-    container.querySelectorAll(".mobile-scene-card").forEach(function (card) { observer.observe(card); });
+  // 1. Logo mark & ring pop in
+  tl.to(".intro-logo-wrap", { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(1.6)" }, 0.04)
+    .to(".intro-logo-ring", { scale: 1, opacity: 1, duration: 0.55, ease: "power2.out" }, 0.08)
+    .fromTo(".intro-orb-a", { x: 40, opacity: 0.35 }, { x: 0, opacity: 0.78, duration: 1.4, ease: "power2.out" }, 0)
+    .fromTo(".intro-orb-b", { x: -40, opacity: 0.3 }, { x: 0, opacity: 0.72, duration: 1.4, ease: "power2.out" }, 0)
+
+    // 2. Masked reveal: "Bob AI，"
+    .to(".intro-brand, .intro-punct", {
+      yPercent: 0,
+      duration: 0.72,
+      stagger: 0.08,
+      ease: "power4.out"
+    }, 0.14)
+
+    // 3. Staggered split reveal: "只做靠谱的 AI"
+    .to(".intro-char", {
+      yPercent: 0,
+      opacity: 1,
+      rotateZ: 0,
+      duration: 0.64,
+      stagger: 0.055,
+      ease: "power4.out"
+    }, 0.34)
+
+    // 4. Progress bar & numeric counter 00 -> 100
+    .to(".intro-progress-wrap", { opacity: 1, y: 0, duration: 0.35 }, 0.18)
+    .to(progressFill, { scaleX: 1, duration: 1.15, ease: "power2.inOut" }, 0.18)
+    .to(progressObj, {
+      value: 100,
+      duration: 1.15,
+      ease: "power2.inOut",
+      onUpdate: function () {
+        if (counterEl) counterEl.textContent = String(Math.round(progressObj.value)).padStart(2, "0");
+      }
+    }, 0.18)
+
+    // 5. Brief hold so the tagline lands clearly
+    .addLabel("exit", "+=0.22")
+
+    // 6. Curtain exit: lift center content, morph SVG edge into elastic curve, pull up
+    .to(".intro-center, .intro-skip-btn", {
+      y: -44,
+      opacity: 0,
+      duration: 0.42,
+      ease: "power2.in"
+    }, "exit")
+    .to(".intro-ambient", { opacity: 0, duration: 0.45, ease: "power2.in" }, "exit")
+    .to(curtainPath, {
+      attr: { d: curvedPull },
+      duration: 0.42,
+      ease: "power2.in"
+    }, "exit")
+    .to(curtainPath, {
+      attr: { d: collapsedTop },
+      duration: 0.56,
+      ease: "power4.inOut"
+    }, "exit+=0.34")
+    .add(playHeroEntrance, "exit+=0.34");
+
+  function skipNow() {
+    if (exiting) return;
+    exiting = true;
+    tl.kill();
+    playHeroEntrance();
+    const exitTl = gsap.timeline({ onComplete: finishIntro });
+    exitTl.to(".intro-center, .intro-skip-btn, .intro-ambient", { opacity: 0, y: -24, duration: 0.22, ease: "power2.in" }, 0);
+    if (curtainPath) {
+      exitTl.to(curtainPath, { attr: { d: collapsedTop }, duration: 0.42, ease: "power3.inOut" }, 0.04);
+    }
   }
+
+  if (skipBtn) skipBtn.addEventListener("click", function (e) { e.stopPropagation(); skipNow(); });
+  intro.addEventListener("click", skipNow);
+  const onEsc = function (e) {
+    if (e.key === "Escape") {
+      document.removeEventListener("keydown", onEsc);
+      skipNow();
+    }
+  };
+  document.addEventListener("keydown", onEsc);
+  tl.eventCallback("onComplete", function () {
+    document.removeEventListener("keydown", onEsc);
+    finishIntro();
+  });
+}
+
+function playHeroEntrance() {
+  if (heroEntrancePlayed) return;
+  heroEntrancePlayed = true;
+  if (!window.gsap || REDUCED_MOTION.matches) return;
+  const gsap = window.gsap;
+  gsap.timeline({ defaults: { ease: "power3.out", duration: 0.68, clearProps: "transform,opacity,clipPath" } })
+    .from(".release-line", { y: 12, opacity: 0 }, 0)
+    .from(".hero-line > span", { yPercent: 104, stagger: 0.09 }, 0.04)
+    .from(".hero-lead, .hero-actions, .platform-options", { y: 16, opacity: 0, stagger: 0.06 }, 0.16)
+    .from(".config-preview", {
+      y: 24,
+      scale: 0.96,
+      opacity: 0,
+      clipPath: "inset(0 0 18% 0 round 22px)",
+      duration: 0.78,
+      ease: "power4.out"
+    }, 0.08)
+    .from(".preview-body", { y: 14, opacity: 0, duration: 0.5 }, 0.2)
+    .fromTo(".client-picker", { "--picker-line": 0 }, { "--picker-line": 1, duration: 0.7, ease: "power3.out" }, 0.24)
+    .from(".client-picker button", { y: 12, opacity: 0, stagger: 0.045, duration: 0.48 }, 0.28);
+  const signalCanvas = document.getElementById("signal-field");
+  if (signalCanvas) signalCanvas.dispatchEvent(new Event("signal"));
+}
+
+const PG_CLIENTS = {
+  claude: {
+    name: "Claude Code",
+    group: "Claude code Max",
+    fileWin: "%USERPROFILE%\\.claude\\settings.json",
+    fileMac: "~/.claude/settings.json",
+    filename: "settings.json",
+    lang: "JSON",
+    endpoint: "https://bob-api.com/v1",
+    rate: "100%",
+    latency: 138,
+    models: ["claude-sonnet-5-5", "claude-3-7-sonnet", "claude-3-5-haiku"],
+    lines: function (m) {
+      return [
+        { k: "keep", t: "{" },
+        { k: "keep", t: '  "theme": "dark",' },
+        { k: "keep", t: '  "permissions": { "allow": ["Bash"] },' },
+        { k: "keep", t: '  "env": {' },
+        { k: "add", t: '    "ANTHROPIC_BASE_URL": "https://bob-api.com",' },
+        { k: "add", t: '    "ANTHROPIC_AUTH_TOKEN": "sk-••••-••••-9f2a",' },
+        { k: "add", t: '    "ANTHROPIC_MODEL": "' + m + '"' },
+        { k: "keep", t: "  }" },
+        { k: "keep", t: "}" }
+      ];
+    },
+    stream: function (m) {
+      return [
+        "> POST https://bob-api.com/v1/messages",
+        "> [AUTH] Key group: Claude code Max",
+        "> [MODEL] " + m,
+        "> [STREAM] First token chunk received · 138ms",
+        "✓ 200 OK · Ready to write settings.json"
+      ];
+    }
+  },
+  cursor: {
+    name: "Cursor IDE",
+    group: "Claude code Max",
+    fileWin: "%USERPROFILE%\\.ai-helper\\cursor_config.json",
+    fileMac: "~/.ai-helper/cursor_config.json",
+    filename: "cursor_config.json",
+    lang: "JSON",
+    endpoint: "http://127.0.0.1:8969",
+    rate: "99.9%",
+    latency: 42,
+    models: ["claude-sonnet-5-5", "glm-5.3", "gpt-5.6-sol"],
+    lines: function (m) {
+      return [
+        { k: "keep", t: "{" },
+        { k: "keep", t: '  "bridge": { "host": "127.0.0.1", "port": 8969 },' },
+        { k: "keep", t: '  "protocol": "connect-rpc-h2c",' },
+        { k: "add", t: '  "upstream_url": "https://bob-api.com/v1",' },
+        { k: "add", t: '  "api_key": "sk-••••-••••-4c1b",' },
+        { k: "add", t: '  "default_model": "' + m + '",' },
+        { k: "keep", t: '  "keep_original_settings": true' },
+        { k: "keep", t: "}" }
+      ];
+    },
+    stream: function (m) {
+      return [
+        "> [BRIDGE] Connect-RPC h2c listening on :8969",
+        "> [GROUP] Claude code Max · 99.9% SLA",
+        "> [MODEL] " + m + " (image + stream)",
+        "> [STREAM] First token chunk received · 42ms",
+        "✓ 200 OK · Local Bridge healthy"
+      ];
+    }
+  },
+  chatgpt: {
+    name: "ChatGPT Desktop",
+    group: localize("Codex-不降质", "Codex"),
+    fileWin: "%USERPROFILE%\\.codex\\config.toml",
+    fileMac: "~/.codex/config.toml",
+    filename: "config.toml",
+    lang: "TOML",
+    endpoint: "https://bob-api.com/v1",
+    rate: "99.9%",
+    latency: 75,
+    models: ["gpt-5.6-sol", "gpt-4o", "o3-mini"],
+    lines: function (m) {
+      return [
+        { k: "comment", t: localize("# 原有编辑器设置保持不变", "# Existing settings stay intact") },
+        { k: "keep", t: 'approval_policy = "on-request"' },
+        { k: "add", t: 'model = "' + m + '"' },
+        { k: "add", t: 'model_provider = "bobapi"' },
+        { k: "keep", t: "" },
+        { k: "keep", t: "[model_providers.bobapi]" },
+        { k: "add", t: 'base_url = "https://bob-api.com/v1"' },
+        { k: "add", t: 'env_key = "OPENAI_API_KEY"' }
+      ];
+    },
+    stream: function (m) {
+      return [
+        "> POST https://bob-api.com/v1/responses",
+        "> [GROUP] Codex · 99.9% SLA",
+        "> [MODEL] " + m,
+        "> [STREAM] First token chunk received · 75ms",
+        "✓ 200 OK · Ready to update config.toml"
+      ];
+    }
+  },
+  workbuddy: {
+    name: "WorkBuddy",
+    group: localize("国产Token计划", "China models"),
+    fileWin: "%USERPROFILE%\\.workbuddy\\models.json",
+    fileMac: "~/.workbuddy/models.json",
+    filename: "models.json",
+    lang: "JSON",
+    endpoint: "https://bob-api.com/v1",
+    rate: "99.5%",
+    latency: 62,
+    models: ["glm-5.3", "deepseek-v4.1-flash", "claude-sonnet-5-5"],
+    lines: function (m) {
+      return [
+        { k: "keep", t: "{" },
+        { k: "keep", t: '  "workspace": "default",' },
+        { k: "add", t: '  "provider": "bob-api",' },
+        { k: "add", t: '  "baseUrl": "https://bob-api.com/v1",' },
+        { k: "add", t: '  "apiKey": "sk-••••-••••-7e8d",' },
+        { k: "add", t: '  "activeModel": "' + m + '",' },
+        { k: "keep", t: '  "contextWindow": 262144' },
+        { k: "keep", t: "}" }
+      ];
+    },
+    stream: function (m) {
+      return [
+        "> POST https://bob-api.com/v1/chat/completions",
+        "> [GROUP] China models · 99.5% SLA",
+        "> [MODEL] " + m + " · 256K context",
+        "> [STREAM] First token chunk received · 62ms",
+        "✓ 200 OK · Ready to sync models.json"
+      ];
+    }
+  },
+  acciowork: {
+    name: "Accio Work",
+    group: localize("国产Token计划", "China models"),
+    fileWin: "%USERPROFILE%\\.ai-helper\\accio_config.json",
+    fileMac: "~/.ai-helper/accio_config.json",
+    filename: "accio_config.json",
+    lang: "JSON",
+    endpoint: "http://127.0.0.1:8787",
+    rate: "99.8%",
+    latency: 115,
+    models: ["glm-5.3", "gpt-5.6-sol", "claude-sonnet-5-5"],
+    lines: function (m) {
+      return [
+        { k: "keep", t: "{" },
+        { k: "keep", t: '  "listen": "127.0.0.1:8787",' },
+        { k: "keep", t: '  "verify_origin": true,' },
+        { k: "add", t: '  "upstream": "https://bob-api.com/v1",' },
+        { k: "add", t: '  "token": "sk-••••-••••-2a0e",' },
+        { k: "add", t: '  "model": "' + m + '"' },
+        { k: "keep", t: "}" }
+      ];
+    },
+    stream: function (m) {
+      return [
+        "> [BRIDGE] Listening on 127.0.0.1:8787",
+        "> [SECURITY] Origin & token verified",
+        "> [MODEL] " + m,
+        "> [STREAM] First token chunk received · 115ms",
+        "✓ 200 OK · Accio Work Bridge ready"
+      ];
+    }
+  },
+  dsh: {
+    name: "DeepSeek Harness",
+    group: localize("国产Token计划", "China models"),
+    fileWin: "%USERPROFILE%\\.dsh\\profiles\\desktop\\cordis.patch.yml",
+    fileMac: "~/.dsh/profiles/desktop/cordis.patch.yml",
+    filename: "cordis.patch.yml",
+    lang: "YAML",
+    endpoint: "https://bob-api.com/",
+    rate: "99.9%",
+    latency: 58,
+    models: ["deepseek-v4.1-flash", "glm-5.3", "claude-sonnet-5-5"],
+    lines: function (m) {
+      return [
+        { k: "comment", t: localize("# 自建路由与注释原样保留", "# Custom routes and comments kept") },
+        { k: "keep", t: "routes:" },
+        { k: "add", t: "  aihelper-cn:" },
+        { k: "add", t: '    baseURL: "https://bob-api.com/v1"' },
+        { k: "add", t: '    defaultModel: "' + m + '"' },
+        { k: "add", t: "  aihelper-claude: { protocol: anthropic }" },
+        { k: "add", t: "  aihelper-codex: { protocol: responses }" },
+        { k: "keep", t: "  # official-deepseek: untouched" }
+      ];
+    },
+    stream: function (m) {
+      return [
+        "> [MODELS] Syncing available chat models",
+        "> [ROUTES] cn · claude · codex ready",
+        "> [DEFAULT] " + m,
+        "> [STREAM] First token chunk received · 58ms",
+        "✓ 200 OK · Safe YAML merge complete"
+      ];
+    }
+  }
+};
+
+function initCinematicStory() {
+  const section = document.getElementById("story");
+  if (!section || !section.classList.contains("pg-section")) return;
+
+  const tabsWrap = section.querySelector(".pg-tabs");
+  const tabPill = section.querySelector(".pg-tab-pill");
+  const clientTabs = Array.from(section.querySelectorAll(".pg-tab"));
+  const viewTabs = Array.from(section.querySelectorAll(".pg-vtab"));
+  const viewPanels = Array.from(section.querySelectorAll(".pg-view"));
+  const osButtons = Array.from(section.querySelectorAll(".pg-os-btn"));
+  const modelsWrap = document.getElementById("pg-models");
+  const codeOut = document.getElementById("pg-code-output");
+  const codeSweep = document.getElementById("pg-code-sweep");
+  const beamNode = document.getElementById("pg-beam-node");
+  const runBtn = document.getElementById("pg-run-btn");
+  const copyBtn = document.getElementById("pg-copy-btn");
+  const waveEl = document.getElementById("pg-stream-wave");
+
+  let activeClient = "claude";
+  let activeModel = PG_CLIENTS.claude.models[0];
+  let activeOs = detectUserOS() === "macos" ? "mac" : "win";
+  let activeView = "config";
+  let streamToken = 0;
+
+  // Build stream sparkline once
+  if (waveEl && !waveEl.childElementCount) {
+    for (let i = 0; i < 26; i++) {
+      const bar = document.createElement("i");
+      bar.style.height = Math.round(24 + Math.abs(Math.sin(i * 0.48) * Math.cos(i * 0.19)) * 74) + "%";
+      waveEl.appendChild(bar);
+    }
+  }
+
+  function moveTabPill(target, immediate) {
+    if (!tabsWrap || !tabPill || !target) return;
+    tabsWrap.classList.add("has-pill");
+    const x = target.offsetLeft;
+    const w = target.offsetWidth;
+    if (!w) return;
+    if (window.gsap) window.gsap.killTweensOf(tabPill);
+    const snap = immediate || REDUCED_MOTION.matches;
+    if (snap) {
+      tabPill.style.transition = "none";
+    } else {
+      tabPill.style.transition = "";
+    }
+    tabPill.style.transform = "translate3d(" + x + "px, 0, 0)";
+    tabPill.style.width = w + "px";
+    if (snap) {
+      void tabPill.offsetWidth;
+      tabPill.style.transition = "";
+    }
+  }
+
+  function pulseBeam() {
+    if (codeSweep) {
+      codeSweep.classList.remove("is-running");
+      void codeSweep.offsetWidth;
+      codeSweep.classList.add("is-running");
+    }
+    if (beamNode && window.gsap && !REDUCED_MOTION.matches) {
+      window.gsap.fromTo(beamNode, { scale: 0.85 }, { scale: 1, duration: 0.42, ease: "back.out(2.2)", overwrite: true });
+    }
+  }
+
+  function renderCode() {
+    const cfg = PG_CLIENTS[activeClient];
+    if (!cfg || !codeOut) return;
+    codeOut.textContent = "";
+    cfg.lines(activeModel).forEach(function (entry) {
+      const row = document.createElement("span");
+      row.className = "pg-line" + (entry.k === "add" ? " is-add" : entry.k === "comment" ? " is-comment" : "");
+      const mark = document.createElement("em");
+      mark.textContent = entry.k === "add" ? "+" : " ";
+      const code = document.createElement("span");
+      code.textContent = entry.t;
+      row.append(mark, code);
+      codeOut.appendChild(row);
+    });
+  }
+
+  function renderModels() {
+    const cfg = PG_CLIENTS[activeClient];
+    if (!cfg || !modelsWrap) return;
+    modelsWrap.textContent = "";
+    cfg.models.forEach(function (m) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pg-mchip" + (m === activeModel ? " active" : "");
+      btn.textContent = m;
+      btn.addEventListener("click", function () {
+        activeModel = m;
+        modelsWrap.querySelectorAll(".pg-mchip").forEach(function (el) { el.classList.toggle("active", el === btn); });
+        renderCode();
+        pulseBeam();
+        if (activeView === "stream") runStreamPreview(true);
+      });
+      modelsWrap.appendChild(btn);
+    });
+  }
+
+  function setView(viewName) {
+    activeView = viewName;
+    viewTabs.forEach(function (t) {
+      const active = t.getAttribute("data-pg-view") === viewName;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", String(active));
+    });
+    viewPanels.forEach(function (p) {
+      const active = p.getAttribute("data-pg-panel") === viewName;
+      p.classList.toggle("active", active);
+      if (active && window.gsap && !REDUCED_MOTION.matches) {
+        window.gsap.fromTo(p, { opacity: 0.25, y: 8 }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out", clearProps: "opacity,transform" });
+      }
+    });
+    if (viewName === "stream") runStreamPreview(true);
+  }
+
+  function runStreamPreview(animate) {
+    const cfg = PG_CLIENTS[activeClient];
+    const logEl = document.getElementById("pg-stream-log");
+    const ttftEl = document.getElementById("pg-stream-ttft");
+    const pillEl = document.getElementById("pg-status-pill");
+    if (!cfg || !logEl) return;
+
+    const token = ++streamToken;
+    const lines = cfg.stream(activeModel);
+    if (waveEl && window.gsap && animate && !REDUCED_MOTION.matches) {
+      window.gsap.fromTo(waveEl.children,
+        { scaleY: 0.15, opacity: 0.4 },
+        { scaleY: 1, opacity: 1, duration: 0.36, stagger: { amount: 0.45 }, ease: "back.out(1.6)", overwrite: true }
+      );
+    }
+
+    if (!animate || REDUCED_MOTION.matches) {
+      logEl.textContent = lines.join("\n");
+      if (ttftEl) ttftEl.textContent = cfg.latency + " ms";
+      if (pillEl) pillEl.innerHTML = "<i></i>200 OK · " + cfg.latency + "ms";
+      return;
+    }
+
+    logEl.textContent = "";
+    if (ttftEl) ttftEl.textContent = "…";
+    if (pillEl) pillEl.innerHTML = "<i></i>" + localize("握手中…", "Testing…");
+    let i = 0;
+    function tick() {
+      if (token !== streamToken) return;
+      if (i >= lines.length) {
+        if (ttftEl) ttftEl.textContent = cfg.latency + " ms";
+        if (pillEl) pillEl.innerHTML = "<i></i>200 OK · " + cfg.latency + "ms";
+        return;
+      }
+      logEl.textContent += (i ? "\n" : "") + lines[i];
+      i += 1;
+      window.setTimeout(tick, i === 1 ? 120 : 220);
+    }
+    tick();
+  }
+
+  function applyClient(key, immediate) {
+    const cfg = PG_CLIENTS[key];
+    if (!cfg) return;
+    activeClient = key;
+    activeModel = cfg.models[0];
+    currentTab = key;
+
+    const activeTabEl = clientTabs.find(function (t) { return t.getAttribute("data-pg-client") === key; });
+    clientTabs.forEach(function (t) {
+      const active = t === activeTabEl;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", String(active));
+    });
+    moveTabPill(activeTabEl, immediate);
+
+    const iconUse = document.getElementById("pg-client-icon");
+    if (iconUse) iconUse.setAttribute("href", "#client-" + key);
+    setText("pg-client-name", cfg.name);
+    setText("pg-group-badge", localize("专属分组 · ", "Key group · ") + cfg.group);
+    setText("pg-file-path", activeOs === "mac" ? cfg.fileMac : cfg.fileWin);
+    setText("pg-endpoint", cfg.endpoint);
+    setText("pg-code-filename", cfg.filename);
+    setText("pg-code-lang", cfg.lang);
+    setText("pg-sla-note", (english ? "Sample uptime " : "示例可用率 ") + cfg.rate + " · " + cfg.latency + "ms");
+    const pillEl = document.getElementById("pg-status-pill");
+    if (pillEl) pillEl.innerHTML = "<i></i>200 OK · " + cfg.latency + "ms";
+
+    renderModels();
+    renderCode();
+    if (!immediate) {
+      pulseBeam();
+      if (activeView === "stream") runStreamPreview(true);
+    }
+  }
+
+  clientTabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      const key = t.getAttribute("data-pg-client");
+      if (key) applyClient(key, false);
+    });
+  });
+
+  viewTabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      const v = t.getAttribute("data-pg-view");
+      if (v) setView(v);
+    });
+  });
+
+  osButtons.forEach(function (btn) {
+    const isActive = btn.getAttribute("data-pg-os") === activeOs;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+    btn.addEventListener("click", function () {
+      activeOs = btn.getAttribute("data-pg-os") || "win";
+      osButtons.forEach(function (b) {
+        const a = b === btn;
+        b.classList.toggle("active", a);
+        b.setAttribute("aria-pressed", String(a));
+      });
+      const cfg = PG_CLIENTS[activeClient];
+      setText("pg-file-path", activeOs === "mac" ? cfg.fileMac : cfg.fileWin);
+      pulseBeam();
+    });
+  });
+
+  if (runBtn) {
+    runBtn.addEventListener("click", function () {
+      pulseBeam();
+      setView("stream");
+      showToast(localize("正在模拟流式握手测试…", "Running simulated stream test…"));
+    });
+  }
+
+  if (copyBtn) {
+    copyBtn.addEventListener("click", function () {
+      const cfg = PG_CLIENTS[activeClient];
+      const text = cfg.lines(activeModel).map(function (l) { return l.t; }).join("\n");
+      copyToClipboard(text, localize("示例配置已复制", "Sample config copied"));
+    });
+  }
+
+  window.addEventListener("resize", function () {
+    const current = clientTabs.find(function (t) { return t.getAttribute("data-pg-client") === activeClient; });
+    moveTabPill(current, true);
+  });
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () {
+      const current = clientTabs.find(function (t) { return t.getAttribute("data-pg-client") === activeClient; });
+      moveTabPill(current, true);
+    });
+  }
+
+  if (window.ResizeObserver && tabsWrap) {
+    new ResizeObserver(function () {
+      const current = clientTabs.find(function (t) { return t.getAttribute("data-pg-client") === activeClient; });
+      moveTabPill(current, true);
+    }).observe(tabsWrap);
+  }
+
+  applyClient("claude", true);
+  window.requestAnimationFrame(function () {
+    const current = clientTabs.find(function (t) { return t.getAttribute("data-pg-client") === activeClient; });
+    moveTabPill(current, true);
+  });
+  runStreamPreview(false);
+}
+
+/* ==========================================================================
+   Dual-Track Reverse Marquee with Scroll-Velocity Acceleration
+   (Inspired by Anime.js timeScale velocity coupling)
+   ========================================================================== */
+function initDualMarquee() {
+  const band = document.querySelector(".marquee-band.marquee-dual");
+  if (!band || !window.gsap || REDUCED_MOTION.matches) return;
+
+  const gsap = window.gsap;
+  const rows = Array.from(band.querySelectorAll(".marquee-row"));
+  if (!rows.length) return;
+
+  band.classList.add("is-gsap");
+  const tweens = rows.map(function (row, idx) {
+    const track = row.querySelector(".marquee-track");
+    if (!track) return null;
+    const isRight = row.getAttribute("data-marquee-dir") === "right";
+    return gsap.fromTo(
+      track,
+      { xPercent: isRight ? -50 : 0 },
+      {
+        xPercent: isRight ? 0 : -50,
+        duration: idx === 0 ? 32 : 38,
+        ease: "none",
+        repeat: -1
+      }
+    );
+  }).filter(Boolean);
+
+  band.addEventListener("pointerenter", function () {
+    tweens.forEach(function (tw) { gsap.to(tw, { timeScale: 0.15, duration: 0.35, overwrite: true }); });
+  });
+  band.addEventListener("pointerleave", function () {
+    tweens.forEach(function (tw) { gsap.to(tw, { timeScale: 1, duration: 0.45, overwrite: true }); });
+  });
+
+  if (window.ScrollTrigger) {
+    let settleTimer = 0;
+    window.ScrollTrigger.create({
+      start: 0,
+      end: "max",
+      onUpdate: function (self) {
+        const velocity = Math.min(Math.abs(self.getVelocity()), 2600);
+        const boost = 1 + (velocity / 900);
+        tweens.forEach(function (tw) {
+          gsap.to(tw, { timeScale: boost, duration: 0.18, overwrite: "auto" });
+        });
+        window.clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(function () {
+          tweens.forEach(function (tw) {
+            gsap.to(tw, { timeScale: 1, duration: 0.65, ease: "power2.out", overwrite: "auto" });
+          });
+        }, 120);
+      }
+    });
+  }
+}
+
+/* ==========================================================================
+   4-Act Scroll Storytelling (#narrative) — Pinned on Desktop, Click on Mobile
+   ========================================================================== */
+function initScrollNarrative() {
+  const section = document.getElementById("narrative");
+  if (!section) return;
+
+  const steps = Array.from(section.querySelectorAll(".sn-step"));
+  const panels = Array.from(section.querySelectorAll(".sn-panel"));
+  const railFill = document.getElementById("sn-rail-fill");
+  const winFill = document.getElementById("sn-win-progress-fill");
+  const winTitle = document.getElementById("sn-win-title");
+  const winBadge = document.getElementById("sn-win-badge");
+  const waveBars = document.getElementById("sn-wave-bars");
+
+  const meta = [
+    { title: "STEP 01 · ENVIRONMENT SCAN", badge: "SCANNING" },
+    { title: "STEP 02 · KEY GROUP ROUTING", badge: "AUTO VAULT" },
+    { title: "STEP 03 · STREAM VERIFICATION", badge: "200 OK" },
+    { title: "STEP 04 · ATOMIC WRITE", badge: "SAFE SYNC" }
+  ];
+
+  if (waveBars && !waveBars.childElementCount) {
+    for (let i = 0; i < 24; i++) {
+      const bar = document.createElement("i");
+      bar.style.height = Math.round(22 + Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.22)) * 76) + "%";
+      waveBars.appendChild(bar);
+    }
+  }
+
+  let activeIdx = -1;
+
+  function showAct(index, animate) {
+    const clamped = clamp(index, 0, steps.length - 1);
+    if (clamped === activeIdx) return;
+    activeIdx = clamped;
+
+    steps.forEach(function (step, i) {
+      step.classList.toggle("active", i === clamped);
+    });
+    panels.forEach(function (panel, i) {
+      panel.classList.toggle("active", i === clamped);
+    });
+    if (winTitle) winTitle.textContent = meta[clamped].title;
+    if (winBadge) winBadge.textContent = meta[clamped].badge;
+
+    if (!animate || !window.gsap || REDUCED_MOTION.matches) return;
+    const gsap = window.gsap;
+    const activePanel = panels[clamped];
+    if (activePanel) {
+      gsap.fromTo(activePanel,
+        { opacity: 0.25, y: 12, clipPath: "inset(0 0 12% 0 round 12px)" },
+        { opacity: 1, y: 0, clipPath: "inset(0 0 0% 0 round 12px)", duration: 0.44, ease: "power3.out", clearProps: "opacity,transform,clipPath" }
+      );
+    }
+
+    if (clamped === 0) {
+      gsap.fromTo(activePanel.querySelectorAll(".sn-scan-chip"),
+        { opacity: 0, y: 10 },
+        { opacity: 1, y: 0, duration: 0.34, stagger: { amount: 0.24, grid: [3, 2], from: "center" }, ease: "power2.out", clearProps: "opacity,transform" }
+      );
+    } else if (clamped === 1) {
+      activePanel.querySelectorAll(".sn-draw-path").forEach(function (path, i) {
+        const len = path.getTotalLength ? path.getTotalLength() : 200;
+        gsap.fromTo(path,
+          { strokeDasharray: len, strokeDashoffset: len },
+          { strokeDashoffset: 0, duration: 0.65, delay: i * 0.08, ease: "power2.out" }
+        );
+      });
+    } else if (clamped === 2) {
+      if (waveBars) {
+        gsap.fromTo(waveBars.children,
+          { scaleY: 0.12 },
+          { scaleY: 1, duration: 0.36, stagger: { amount: 0.42 }, ease: "back.out(1.5)" }
+        );
+      }
+      const mark = activePanel.querySelector(".sn-check-mark");
+      if (mark && mark.getTotalLength) {
+        const len = mark.getTotalLength();
+        gsap.fromTo(mark,
+          { strokeDasharray: len, strokeDashoffset: len },
+          { strokeDashoffset: 0, duration: 0.55, delay: 0.12, ease: "power2.out" }
+        );
+      }
+    } else if (clamped === 3) {
+      gsap.fromTo(activePanel.querySelectorAll(".sn-atomic-row"),
+        { opacity: 0, x: -12 },
+        { opacity: 1, x: 0, duration: 0.38, stagger: 0.09, ease: "power3.out", clearProps: "opacity,transform" }
+      );
+    }
+  }
+
+  function updateProgressBars(p) {
+    const scale = clamp(0.08 + p * 0.92, 0.08, 1);
+    if (railFill) railFill.style.transform = "scaleY(" + scale + ")";
+    if (winFill) winFill.style.transform = "scaleX(" + scale + ")";
+  }
+
+  steps.forEach(function (btn, idx) {
+    btn.addEventListener("click", function () {
+      if (narrativeScrollTrigger) {
+        const target = narrativeScrollTrigger.start + (narrativeScrollTrigger.end - narrativeScrollTrigger.start) * ((idx + 0.15) / steps.length);
+        window.scrollTo({ top: target, behavior: REDUCED_MOTION.matches ? "instant" : "smooth" });
+      } else {
+        showAct(idx, true);
+        updateProgressBars((idx + 1) / steps.length);
+      }
+    });
+  });
+
+  showAct(0, false);
+  updateProgressBars(0.2);
+
+  if (!window.gsap || !window.ScrollTrigger) return;
+  window.gsap.registerPlugin(window.ScrollTrigger);
+  const mm = window.gsap.matchMedia();
+  mm.add("(min-width: 960px) and (prefers-reduced-motion: no-preference)", function () {
+    narrativeScrollTrigger = window.ScrollTrigger.create({
+      id: "narrative",
+      trigger: section,
+      start: "top top+=58",
+      end: "+=150%",
+      pin: true,
+      anticipatePin: 1,
+      scrub: 0.35,
+      onUpdate: function (self) {
+        updateProgressBars(self.progress);
+        const idx = Math.min(steps.length - 1, Math.floor(self.progress * steps.length));
+        showAct(idx, true);
+      }
+    });
+    return function () {
+      if (narrativeScrollTrigger) {
+        narrativeScrollTrigger.kill();
+        narrativeScrollTrigger = null;
+      }
+    };
+  });
 }
 
 function initSectionMotion() {
-  if (!window.gsap || !window.ScrollTrigger || REDUCED_MOTION.matches) return;
-  window.gsap.registerPlugin(window.ScrollTrigger);
+  if (!window.gsap || !window.ScrollTrigger) return;
   const gsap = window.gsap;
+  gsap.registerPlugin(window.ScrollTrigger);
+  gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+    const sectionSelector = ".pg-tabs-wrap, .pg-shell, .pg-guarantees > div, .header-left, .capability-card, .route-switch, .setup-route, .faq-item, .download-platform-nav, .download-primary, .download-compact, .security-strip, .updates-toolbar, .footer-grid";
+    const revealed = new WeakSet();
 
-  gsap.utils.toArray(".section-heading").forEach(function (heading) {
-    gsap.from(heading.children, {
-      scrollTrigger: { trigger: heading, start: "top 82%", once: true },
-      opacity: 0,
-      y: 26,
-      filter: "blur(6px)",
-      duration: 0.75,
-      stagger: 0.09,
-      ease: "power3.out",
-      clearProps: "filter"
+    function revealItem(items, immediate) {
+      const pending = Array.from(items).filter(el => el && !revealed.has(el));
+      if (!pending.length) return;
+      pending.forEach(el => revealed.add(el));
+      if (immediate) {
+        gsap.set(pending, { clearProps: "opacity,transform" });
+        return;
+      }
+      gsap.fromTo(pending,
+        { opacity: 0.35, y: 18 },
+        { opacity: 1, y: 0, duration: 0.44, ease: "power3.out", stagger: 0.035, clearProps: "opacity,transform", overwrite: true }
+      );
+    }
+
+    window.ScrollTrigger.batch(sectionSelector, {
+      start: "top 98%",
+      once: true,
+      interval: 0.03,
+      batchMax: 8,
+      onEnter: items => revealItem(items, false),
+      onEnterBack: items => revealItem(items, true)
     });
-  });
 
-  gsap.from(".capability-card", {
-    scrollTrigger: { trigger: ".capability-grid", start: "top 78%", once: true },
-    opacity: 0,
-    y: 38,
-    scale: 0.985,
-    duration: 0.78,
-    stagger: 0.09,
-    ease: "power3.out"
-  });
-
-  gsap.from(".download-primary, .download-compact, .security-strip", {
-    scrollTrigger: { trigger: ".download-layout", start: "top 80%", once: true },
-    opacity: 0,
-    y: 28,
-    duration: 0.78,
-    stagger: 0.08,
-    ease: "power3.out",
-    clearProps: "all"
-  });
-
-  const metric = document.querySelector(".metric-value[data-count]");
-  if (metric) {
-    const target = Number(metric.getAttribute("data-count")) || 35;
-    const suffix = metric.getAttribute("data-suffix") || "";
-    const counter = { value: 0 };
-    gsap.to(counter, {
-      value: target,
-      duration: 1.5,
-      ease: "power2.out",
-      scrollTrigger: { trigger: metric, start: "top 86%", once: true },
-      onUpdate: function () {
-        metric.textContent = "< " + Math.round(counter.value) + suffix;
+    // Subtle upward entrance for section headings (never hide at opacity:0 or full clipPath)
+    gsap.utils.toArray(".section-heading").forEach(heading => {
+      const title = heading.querySelector("h2");
+      const meta = heading.querySelectorAll(".section-kicker, p");
+      const tl = gsap.timeline({
+        scrollTrigger: { trigger: heading, start: "top 96%", once: true }
+      });
+      if (meta.length) {
+        tl.fromTo(meta,
+          { opacity: 0.45, y: 10 },
+          { opacity: 1, y: 0, duration: 0.36, stagger: 0.03, ease: "power2.out", clearProps: "opacity,transform", immediateRender: false },
+          0
+        );
+      }
+      if (title) {
+        tl.fromTo(title,
+          { opacity: 0.45, y: 16 },
+          { opacity: 1, y: 0, duration: 0.44, ease: "power3.out", clearProps: "opacity,transform", immediateRender: false },
+          0.02
+        );
       }
     });
+
+    // Safety sweep: ensure elements in or above view always finish at full opacity
+    function sweepVisible() {
+      const threshold = window.innerHeight * 1.1;
+      document.querySelectorAll(sectionSelector + ", .section-heading, .section-heading h2, .section-heading .section-kicker, .section-heading p").forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < threshold && rect.bottom > -6000) {
+          if (parseFloat(getComputedStyle(el).opacity) < 0.99) {
+            gsap.set(el, { opacity: 1, y: 0, clipPath: "none", clearProps: "opacity,transform,clipPath" });
+            revealed.add(el);
+          }
+        }
+      });
+    }
+    if (window.IntersectionObserver) {
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting && !revealed.has(entry.target)) {
+            revealItem([entry.target], false);
+          }
+        });
+      }, { rootMargin: "40px 0px" });
+      document.querySelectorAll(sectionSelector).forEach(el => io.observe(el));
+    }
+    let sweepTimer = 0;
+    window.addEventListener("scroll", () => {
+      window.clearTimeout(sweepTimer);
+      sweepTimer = window.setTimeout(sweepVisible, 160);
+    }, { passive: true });
+    window.addEventListener("hashchange", () => window.setTimeout(sweepVisible, 240));
+    window.ScrollTrigger.addEventListener("refresh", sweepVisible);
+    // Anime.js-inspired 2D center-out stagger for the 6 client cards (transform only — no double opacity flash)
+    gsap.from(".agent-orbit > div", {
+      scrollTrigger: { trigger: ".agent-orbit", start: "top 90%", once: true },
+      scale: 0.9,
+      y: 14,
+      duration: 0.48,
+      stagger: { amount: 0.34, grid: [2, 3], from: "center" },
+      ease: "back.out(1.4)",
+      clearProps: "transform"
+    });
+    gsap.to(".preview-stage", {
+      scrollTrigger: { trigger: "#home", start: "top top", end: "bottom top", scrub: 0.5 },
+      yPercent: -6, ease: "none"
+    });
+  });
+}
+
+/* Scroll-triggered numeric count-ups & memory gauge fill */
+function initMetricCounters() {
+  if (!window.gsap || !window.ScrollTrigger || REDUCED_MOTION.matches) return;
+  const gsap = window.gsap;
+
+  document.querySelectorAll("[data-count-range]").forEach(function (el) {
+    const parts = (el.getAttribute("data-count-range") || "").split(",").map(Number);
+    const suffix = el.getAttribute("data-count-suffix") || "";
+    if (parts.length !== 2 || parts.some(isNaN)) return;
+    const obj = { a: 0, b: 0 };
+    window.ScrollTrigger.create({
+      trigger: el,
+      start: "top 90%",
+      once: true,
+      onEnter: function () {
+        gsap.to(obj, {
+          a: parts[0],
+          b: parts[1],
+          duration: 0.9,
+          ease: "power2.out",
+          onUpdate: function () {
+            el.textContent = Math.round(obj.a) + "–" + Math.round(obj.b) + suffix;
+          }
+        });
+        const fill = el.parentElement && el.parentElement.querySelector(".metric-gauge-fill");
+        if (fill) {
+          gsap.fromTo(fill, { scaleX: 0 }, { scaleX: 1, duration: 1.0, ease: "power3.out" });
+        }
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-count-num]").forEach(function (el) {
+    const target = parseFloat(el.getAttribute("data-count-num"));
+    const prefix = el.getAttribute("data-count-prefix") || "";
+    const decimals = parseInt(el.getAttribute("data-count-decimals") || "0", 10);
+    if (isNaN(target)) return;
+    const obj = { val: 0 };
+    window.ScrollTrigger.create({
+      trigger: el,
+      start: "top 92%",
+      once: true,
+      onEnter: function () {
+        gsap.to(obj, {
+          val: target,
+          duration: 1.05,
+          ease: "power2.out",
+          onUpdate: function () {
+            el.textContent = prefix + obj.val.toFixed(decimals);
+          }
+        });
+      }
+    });
+  });
+}
+
+/* Subtle ambient heartbeat cycle across the 6 client cards in Bento */
+function initAgentPulse() {
+  const cards = Array.from(document.querySelectorAll(".agent-orbit > div"));
+  if (!cards.length || REDUCED_MOTION.matches) return;
+  let idx = 0;
+  let paused = false;
+  const container = document.querySelector(".agent-orbit");
+  if (container) {
+    container.addEventListener("pointerenter", function () {
+      paused = true;
+      cards.forEach(function (c) { c.classList.remove("is-pulse"); });
+    });
+    container.addEventListener("pointerleave", function () { paused = false; });
   }
+  window.setInterval(function () {
+    if (paused || document.hidden) return;
+    cards.forEach(function (c, i) { c.classList.toggle("is-pulse", i === idx); });
+    idx = (idx + 1) % cards.length;
+  }, 1900);
+}
+
+/* Mask-expanding Config Snapshot <dialog> */
+function initConfigSnapshotDialog() {
+  const dialog = document.getElementById("config-snapshot-dialog");
+  const trigger = document.getElementById("native-open-demo");
+  if (!dialog || !trigger) return;
+
+  trigger.addEventListener("click", function () {
+    dialog.showModal();
+    if (window.gsap && !REDUCED_MOTION.matches) {
+      window.gsap.fromTo(dialog,
+        { opacity: 0.4, clipPath: "inset(14% 14% 14% 14% round 26px)", scale: 0.96 },
+        { opacity: 1, clipPath: "inset(0% 0% 0% 0% round 22px)", scale: 1, duration: 0.42, ease: "power3.out", clearProps: "opacity,clipPath,transform" }
+      );
+    }
+  });
+
+  dialog.addEventListener("click", function (event) {
+    if (event.target === dialog) dialog.close();
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && dialog.open) {
+      event.preventDefault();
+      dialog.close();
+    }
+  });
 }
 
 function initWorkflowMotion() {
-  const steps = Array.from(document.querySelectorAll(".workflow-step"));
-  const fill = document.getElementById("workflow-line-fill");
-  if (!steps.length || !fill) return;
+  const routeSwitch = document.querySelector(".route-switch");
+  const buttons = Array.from(document.querySelectorAll(".route-switch button"));
+  let pill = null;
 
-  if (!window.gsap || !window.ScrollTrigger || REDUCED_MOTION.matches) {
-    steps.forEach(function (step) { step.classList.add("active"); });
-    if (MOBILE_VIEW.matches) fill.style.height = "100%";
-    else fill.style.width = "100%";
-    return;
+  if (routeSwitch && buttons.length) {
+    pill = document.createElement("span");
+    pill.className = "route-switch-pill";
+    pill.setAttribute("aria-hidden", "true");
+    routeSwitch.prepend(pill);
+    routeSwitch.classList.add("has-pill");
   }
 
-  window.gsap.registerPlugin(window.ScrollTrigger);
-  window.ScrollTrigger.create({
-    trigger: ".workflow-path",
-    start: "top 72%",
-    end: "bottom 58%",
-    scrub: 0.45,
-    onUpdate: function (self) {
-      const percent = Math.round(self.progress * 100) + "%";
-      if (MOBILE_VIEW.matches) {
-        fill.style.height = percent;
-        fill.style.width = "100%";
-      } else {
-        fill.style.width = percent;
-        fill.style.height = "100%";
-      }
-      steps.forEach(function (step, index) {
-        step.classList.toggle("active", self.progress >= index / steps.length);
-      });
+  function moveRoutePill(target, immediate) {
+    if (!routeSwitch || !pill || !target) return;
+    const swRect = routeSwitch.getBoundingClientRect();
+    const btnRect = target.getBoundingClientRect();
+    const x = btnRect.left - swRect.left;
+    const width = btnRect.width;
+    if (window.gsap && !REDUCED_MOTION.matches && !immediate) {
+      window.gsap.to(pill, { x: x, width: width, duration: 0.34, ease: "power3.out", overwrite: "auto" });
+    } else {
+      pill.style.transform = "translateX(" + x + "px)";
+      pill.style.width = width + "px";
     }
+  }
+
+  function playPipeline(panel) {
+    if (!panel) return;
+    const nodes = Array.from(panel.querySelectorAll(".wf-node"));
+    const lineDraw = panel.querySelector(".wf-line-draw");
+    const pulseDot = panel.querySelector(".wf-pulse-dot");
+
+    nodes.forEach(function (n) { n.classList.remove("is-lit"); });
+
+    if (!window.gsap || REDUCED_MOTION.matches) {
+      nodes.forEach(function (n) { n.classList.add("is-lit"); });
+      return;
+    }
+
+    const gsap = window.gsap;
+    if (lineDraw) {
+      const len = lineDraw.getTotalLength ? lineDraw.getTotalLength() : 750;
+      gsap.fromTo(lineDraw,
+        { strokeDasharray: len, strokeDashoffset: len },
+        { strokeDashoffset: 0, duration: 0.85, ease: "power2.out", overwrite: true }
+      );
+    }
+    if (pulseDot) {
+      gsap.killTweensOf(pulseDot);
+      gsap.fromTo(pulseDot,
+        { attr: { cx: 125 }, opacity: 1 },
+        { attr: { cx: 875 }, duration: 2.4, repeat: -1, ease: "power1.inOut", repeatDelay: 0.35 }
+      );
+    }
+    nodes.forEach(function (node, i) {
+      window.setTimeout(function () { node.classList.add("is-lit"); }, 120 + i * 160);
+    });
+    gsap.fromTo(nodes,
+      { y: 14 },
+      { y: 0, duration: 0.46, stagger: 0.1, ease: "power3.out", clearProps: "transform", overwrite: true }
+    );
+  }
+
+  const initialBtn = buttons.find(b => b.getAttribute("aria-pressed") === "true") || buttons[0];
+  if (initialBtn) {
+    window.requestAnimationFrame(() => moveRoutePill(initialBtn, true));
+    window.addEventListener("resize", () => {
+      const current = buttons.find(b => b.getAttribute("aria-pressed") === "true") || buttons[0];
+      moveRoutePill(current, true);
+    });
+  }
+
+  buttons.forEach(button => {
+    button.addEventListener("click", () => {
+      moveRoutePill(button, false);
+      buttons.forEach(option => {
+        const selected = option === button;
+        option.setAttribute("aria-pressed", String(selected));
+        const panel = document.getElementById(option.getAttribute("aria-controls"));
+        if (!panel) return;
+        panel.hidden = !selected;
+        if (selected) {
+          playPipeline(panel);
+          if (window.gsap && !REDUCED_MOTION.matches) {
+            window.gsap.fromTo(panel,
+              { opacity: 0.35, clipPath: "inset(0 12% 0 0)" },
+              { opacity: 1, clipPath: "inset(0 0% 0 0)", duration: 0.44, ease: "power3.out", clearProps: "opacity,clipPath" }
+            );
+            const note = panel.querySelector("p");
+            if (note) {
+              window.gsap.fromTo(note, { y: 10, opacity: 0 }, { y: 0, opacity: 1, duration: 0.38, delay: 0.12, overwrite: true });
+            }
+          }
+        }
+      });
+    });
   });
+
+  if (!("IntersectionObserver" in window)) return;
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.target.classList.contains("wf-pipeline")) {
+        if (entry.isIntersecting) {
+          playPipeline(entry.target.closest(".setup-route"));
+          observer.unobserve(entry.target);
+        }
+      } else {
+        entry.target.classList.toggle("in-view", entry.isIntersecting);
+      }
+    });
+  }, { threshold: 0.25 });
+  document.querySelectorAll(".path-diagram, .branch-diagram, .wf-pipeline").forEach(el => observer.observe(el));
 }
 
 function initSpotlightCards() {
@@ -1093,6 +2046,139 @@ function initMagneticTargets() {
   });
 }
 
+const releaseHighlights = {
+  "v1.0.94": ["Announcement center", "Filter unread or important notices, set reminders and read cached updates offline."],
+  "v1.0.93": ["Account keys and macOS Keychain", "Account keys stay on BobAPI. Confirm manual keys separately for TaijiAI."],
+  "v1.0.92": ["DR key groups", "Clearer group selection and a refreshed app icon."],
+  "v1.0.91": ["Token switching", "Recover more reliably when changing key groups."],
+  "v1.0.90": ["Model selection", "Check ChatGPT model compatibility and use Claude in Cursor."],
+  "v1.0.89": ["Getting started", "A new home screen for beginners and a skill catalog."],
+  "v1.0.88": ["WorkBuddy context", "The context window expands from 32K to 256K."],
+  "v1.0.87": ["DeepSeek Harness", "Route models across three protocols with a single key."],
+  "v1.0.86": ["Telemetry transport", "Telemetry connections now use HTTPS throughout."],
+  "v1.0.85": ["Display fixes", "Improved rendering on high-resolution screens."]
+};
+
+function initProductUpdates() {
+  const section = document.getElementById("updates");
+  if (!section) return;
+  const status = section.querySelector("#updates-status");
+  const search = section.querySelector("#updates-search");
+  const list = section.querySelector("#updates-list");
+  const more = section.querySelector("#updates-more");
+  const template = section.querySelector("#update-template");
+  const reader = section.querySelector("dialog");
+  const article = reader.querySelector("article");
+
+  function openNote(note) {
+    reader.querySelector("h3").textContent = "AI Helper " + note.tag;
+    // HTML 由构建脚本生成，Markdown 源文件内的原始 HTML 已转义。
+    if (english) {
+      const title = document.createElement("h4");
+      title.textContent = note.title;
+      const summary = document.createElement("p");
+      summary.textContent = note.summary;
+      const original = document.createElement("details");
+      const label = document.createElement("summary");
+      label.textContent = "Full release notes (Chinese)";
+      const content = document.createElement("div");
+      content.lang = "zh-CN";
+      content.innerHTML = note.html;
+      original.append(label, content);
+      article.replaceChildren(title, summary, original);
+    } else {
+      article.innerHTML = note.html;
+    }
+    reader.showModal();
+    article.scrollTop = 0;
+  }
+
+  reader.addEventListener("click", event => {
+    if (event.target === reader) reader.close();
+  });
+
+  function showNotes(notes) {
+    if (!notes?.length) {
+      status.textContent = localize("暂时无法加载更新记录", "Release notes unavailable");
+      return;
+    }
+    section.querySelector("#updates-fallback").hidden = true;
+    if (english) {
+      notes = notes.map(note => {
+        const [title, summary] = releaseHighlights[note.tag] ||
+          ["Release " + note.tag, "Full release notes available in Chinese."];
+        return { ...note, title, summary };
+      });
+    }
+    search.disabled = false;
+    const index = notes.map(note =>
+      [note.tag, note.date, note.title, note.summary, note.html.replace(/<[^>]+>/g, "")].join(" ").toLowerCase()
+    );
+    let results;
+    function appendPage() {
+      const start = list.childElementCount;
+      const added = [];
+      for (const note of results.slice(start, start + 5)) {
+        const row = template.content.firstElementChild.cloneNode(true);
+        row.querySelector(".update-meta strong").textContent = note.tag;
+        row.querySelector("time").textContent = note.date;
+        if (note === notes[0]) {
+          const badge = document.createElement("span");
+          badge.textContent = localize("最新", "Latest");
+          row.querySelector(".update-meta").append(badge);
+        }
+        row.querySelector(".update-copy strong").textContent = note.title;
+        row.querySelector(".update-copy span").textContent = note.summary;
+        row.addEventListener("click", () => openNote(note));
+        list.append(row);
+        added.push(row);
+      }
+      if (added.length && window.gsap && !REDUCED_MOTION.matches) {
+        window.gsap.fromTo(added,
+          { opacity: 0, y: 14 },
+          { opacity: 1, y: 0, duration: 0.42, stagger: 0.045, ease: "power3.out", clearProps: "opacity,transform" }
+        );
+      }
+      more.hidden = list.childElementCount >= results.length;
+      if (start) list.children[start].focus({ preventScroll: true });
+      // 全局刷新会打断从顶部导航发起的平滑滚动。仅重算下方问答的入场位置。
+      window.ScrollTrigger?.getAll().forEach(trigger => {
+        if (trigger.trigger?.closest("#faq")) trigger.refresh();
+      });
+    }
+
+    function filterNotes() {
+      const query = search.value.trim().toLowerCase();
+      const versionOnly = /^v?\d+(\.\d+){0,2}$/.test(query);
+      results = notes.filter((note, i) => versionOnly
+        ? note.tag.startsWith("v" + query.replace(/^v/, ""))
+        : index[i].includes(query));
+      status.textContent = results.length ? (english ? results.length + (results.length === 1 ? " release" : " releases") : "共 " + results.length + " 个版本") : localize("未找到匹配的版本，试试其他关键词", "No releases found. Try another keyword.");
+      list.replaceChildren();
+      appendPage();
+    }
+    search.addEventListener("input", filterNotes);
+    more.addEventListener("click", appendPage);
+    filterNotes();
+  }
+
+  function load() {
+    const script = document.createElement("script");
+    script.src = section.dataset.source;
+    script.onload = () => showNotes(window.releaseNotes);
+    script.onerror = () => showNotes([]);
+    document.head.append(script);
+  }
+  if (!window.IntersectionObserver || location.hash === "#updates") return load();
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      observer.disconnect();
+      load();
+    }
+  }, { rootMargin: "800px" });
+  observer.observe(section);
+}
+
 function initFaq() {
   document.querySelectorAll(".faq-trigger").forEach(function (trigger) {
     trigger.addEventListener("click", function () {
@@ -1106,6 +2192,10 @@ function initFaq() {
       if (!open) {
         item.classList.add("open");
         trigger.setAttribute("aria-expanded", "true");
+        if (window.gsap && !REDUCED_MOTION.matches) {
+          window.gsap.fromTo(item.querySelector(".faq-panel p"), { y: -6, opacity: 0.3 },
+            { y: 0, opacity: 1, duration: 0.25, overwrite: true });
+        }
       }
     });
   });
@@ -1114,19 +2204,19 @@ function initFaq() {
 function initUtilityActions() {
   const cloneButton = document.getElementById("copy-clone-command");
   if (cloneButton) cloneButton.addEventListener("click", function () {
-    copyToClipboard("git clone https://github.com/TF49/AI-Helper.git", "Git 克隆命令已复制");
+    copyToClipboard("git clone https://github.com/TF49/AI-Helper.git", localize("Git 克隆命令已复制", "Git command copied"));
   });
 
   document.querySelectorAll("#btn-copy-checksum, .btn-copy-checksum-mac").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      copyToClipboard(activeReleasePageUrl, "官方发布页链接已复制");
+      copyToClipboard(activeReleasePageUrl, localize("官方发布页链接已复制", "Release link copied"));
     });
   });
 
-  ["open-config-demo", "native-open-demo"].forEach(function (id) {
+  ["open-config-demo"].forEach(function (id) {
     const button = document.getElementById(id);
     if (button) button.addEventListener("click", function () {
-      showToast("演示：已通过默认编辑器打开配置文件");
+      showToast(localize("演示：已通过默认编辑器打开配置文件", "Demo · Opened config in default editor"));
     });
   });
 }
@@ -1180,12 +2270,12 @@ function updateHeroPlatformUI(platform, updateDownloadTable) {
     downloadUrl = (latestReleaseData && latestReleaseData.macArm64Url)
       ? latestReleaseData.macArm64Url
       : (GITHUB_RELEASES_URL + "/download/" + tag + "/AI-Helper-" + tag + "-macOS-aarch64.dmg");
-    btnLabel = "立即下载 macOS 安装包 (" + tag + ")";
+    btnLabel = localize("下载 macOS ARM 版", "Get for Mac (ARM)");
   } else {
     downloadUrl = (latestReleaseData && latestReleaseData.setupUrl)
       ? latestReleaseData.setupUrl
       : (GITHUB_RELEASES_URL + "/download/" + tag + "/AI-Helper-" + tag + "-Windows-x64-Setup.exe");
-    btnLabel = "立即下载 Windows 安装包 (" + tag + ")";
+    btnLabel = localize("下载 Windows 版", "Get for Windows");
   }
 
   if (heroBtn) {
@@ -1200,7 +2290,7 @@ function updateHeroPlatformUI(platform, updateDownloadTable) {
   document.querySelectorAll(".hero-pill-btn").forEach(function (pill) {
     const isTarget = pill.getAttribute("data-target-tab") === platform;
     pill.classList.toggle("active", isTarget);
-    pill.setAttribute("aria-selected", String(isTarget));
+    pill.setAttribute("aria-pressed", String(isTarget));
   });
 
   // 更新校验和展示文件名
@@ -1260,13 +2350,16 @@ async function initReleaseInfo() {
 
   if (window.location.protocol === "file:") return;
 
-  // 依次尝试同源镜像站、本地静态文件、远程镜像与动态配置
-  const versionEndpoints = [
-    "/downloads/version.json",
-    "./version.json",
-    "./download-config.json",
-    "https://helper.bob-api.com/downloads/version.json"
-  ];
+  // 依次尝试同源镜像站、本地静态文件、远程镜像与动态配置（本地预览跳过 /downloads/* 避免控制台 404）
+  const isLocalHost = /^(localhost|127\.0\.0\.1|\[\:\:1\])$/i.test(window.location.hostname);
+  const versionEndpoints = isLocalHost
+    ? ["/version.json", "/download-config.json"]
+    : [
+      "/downloads/version.json",
+      "/version.json",
+      "/download-config.json",
+      "https://helper.bob-api.com/downloads/version.json"
+    ];
 
   for (const endpoint of versionEndpoints) {
     try {
@@ -1348,10 +2441,13 @@ async function fetchDownloadUrlFromBackend(channel) {
   }
 
   // 2. 备用读取配置文件接口（download-config.json）
-  const configEndpoints = [
-    "/downloads/download-config.json",
-    "./download-config.json"
-  ];
+  const isLocalHost = /^(localhost|127\.0\.0\.1|\[\:\:1\])$/i.test(window.location.hostname);
+  const configEndpoints = isLocalHost
+    ? ["/download-config.json"]
+    : [
+      "/downloads/download-config.json",
+      "/download-config.json"
+    ];
 
   for (const endpoint of configEndpoints) {
     try {
@@ -1373,10 +2469,12 @@ async function fetchDownloadUrlFromBackend(channel) {
   }
 
   // 4. 兜底读取 version.json 配置文件
-  const versionEndpoints = [
-    "/downloads/version.json",
-    "./version.json"
-  ];
+  const versionEndpoints = isLocalHost
+    ? ["/version.json"]
+    : [
+      "/downloads/version.json",
+      "/version.json"
+    ];
 
   for (const endpoint of versionEndpoints) {
     try {
@@ -1410,18 +2508,18 @@ function initDynamicDownloadButtons() {
     btnOss.dataset.loading = "true";
     const textSpan = document.getElementById("btn-dl-oss-text") || btnOss;
     const originalText = textSpan.textContent;
-    textSpan.textContent = "正在获取下载地址...";
+    textSpan.textContent = localize("正在获取下载地址...", "Getting link…");
     btnOss.style.opacity = "0.75";
     btnOss.style.pointerEvents = "none";
-    showToast("正在连接后端接口获取 OSS 高速下载通道...");
+    showToast(localize("正在连接后端接口获取 OSS 高速下载通道...", "Connecting to mirror…"));
 
     try {
       const downloadUrl = await fetchDownloadUrlFromBackend("oss");
       if (!downloadUrl) {
-        throw new Error("后端接口或配置未返回有效的下载地址");
+        throw new Error(localize("后端接口或配置未返回有效的下载地址", "Invalid download link"));
       }
 
-      showToast("已成功获取 OSS 下载地址，正在拉起下载...");
+      showToast(localize("已成功获取 OSS 下载地址，正在拉起下载...", "Starting download…"));
 
       // 前端拉起文件下载
       const trigger = document.createElement("a");
@@ -1433,8 +2531,8 @@ function initDynamicDownloadButtons() {
       trigger.click();
       document.body.removeChild(trigger);
     } catch (err) {
-      console.error("[Download] 获取下载链接异常:", err);
-      showToast("获取下载链接失败，请稍后重试或使用备用通道");
+      console.error(localize("[Download] 获取下载链接异常:", "[Download] Link unavailable"), err);
+      showToast(localize("获取下载链接失败，请稍后重试或使用备用通道", "Try again or use a mirror."));
     } finally {
       btnOss.dataset.loading = "false";
       textSpan.textContent = originalText;
@@ -1461,7 +2559,7 @@ async function fetchWithTimeout(url, options, timeout) {
 function copyToClipboard(text, message) {
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(text).then(function () {
-      showToast(message || "已复制");
+      showToast(message || localize("已复制", "Copied"));
     }).catch(function () {
       fallbackCopy(text, message);
     });
@@ -1480,9 +2578,9 @@ function fallbackCopy(text, message) {
   textarea.select();
   try {
     document.execCommand("copy");
-    showToast(message || "已复制");
+    showToast(message || localize("已复制", "Copied"));
   } catch (_) {
-    showToast("复制失败，请手动复制");
+    showToast(localize("复制失败，请手动复制", "Copy failed. Select the text to copy it."));
   }
   document.body.removeChild(textarea);
 }
@@ -1559,9 +2657,67 @@ function initGroupMonitorSection() {
   const card = document.getElementById("card-group-monitor");
   if (!card) return;
 
+  const tabsList = card.querySelector(".group-tabs-list");
+  const tabPill = card.querySelector(".group-tab-pill");
   const tabs = Array.from(document.querySelectorAll(".group-tab-btn"));
   const modeButtons = Array.from(document.querySelectorAll(".view-mode-toggle .mode-btn"));
   const refreshButton = document.getElementById("btn-group-refresh");
+  const tooltip = document.getElementById("monitor-tooltip");
+
+  function moveGroupTabPill(target, immediate) {
+    if (!tabsList || !tabPill || !target) return;
+    tabsList.classList.add("has-pill");
+    const x = target.offsetLeft;
+    const y = target.offsetTop;
+    const width = target.offsetWidth;
+    const height = target.offsetHeight;
+    if (!width || !height) return;
+    tabPill.style.opacity = "1";
+    if (window.gsap && !REDUCED_MOTION.matches && !immediate) {
+      window.gsap.killTweensOf(tabPill);
+      window.gsap.to(tabPill, { x: x, y: y, width: width, height: height, duration: 0.24, ease: "power3.out", overwrite: true });
+    } else {
+      if (window.gsap) window.gsap.killTweensOf(tabPill);
+      tabPill.style.transform = "translate3d(" + x + "px, " + y + "px, 0)";
+      tabPill.style.width = width + "px";
+      tabPill.style.height = height + "px";
+    }
+  }
+
+  function showMonitorTooltip(target, text) {
+    if (!tooltip || !target) return;
+    const container = tooltip.parentElement;
+    if (!container) return;
+    const cRect = container.getBoundingClientRect();
+    const tRect = target.getBoundingClientRect();
+    tooltip.textContent = text;
+    tooltip.style.left = clamp(tRect.left - cRect.left + tRect.width / 2, 70, Math.max(70, cRect.width - 70)) + "px";
+    tooltip.style.top = (tRect.top - cRect.top - 8) + "px";
+    tooltip.classList.add("show");
+    tooltip.setAttribute("aria-hidden", "false");
+  }
+
+  function hideMonitorTooltip() {
+    if (!tooltip) return;
+    tooltip.classList.remove("show");
+    tooltip.setAttribute("aria-hidden", "true");
+  }
+
+  function attachBarInteractions(track, labels) {
+    const items = Array.from(track.children);
+    items.forEach(function (el, idx) {
+      el.addEventListener("pointerenter", function () {
+        showMonitorTooltip(el, labels[idx]);
+        if (items[idx - 1]) items[idx - 1].classList.add("is-neighbor");
+        if (items[idx + 1]) items[idx + 1].classList.add("is-neighbor");
+      });
+      el.addEventListener("pointerleave", function () {
+        if (items[idx - 1]) items[idx - 1].classList.remove("is-neighbor");
+        if (items[idx + 1]) items[idx + 1].classList.remove("is-neighbor");
+        hideMonitorTooltip();
+      });
+    });
+  }
 
   let activeKey = "chatgpt";
   let activeMode = "ribbon";
@@ -1581,7 +2737,7 @@ function initGroupMonitorSection() {
     if (statusPill) runDecryptedText(statusPill, data.statusText);
 
     const guideDesc = document.getElementById("widget-guide-desc");
-    if (guideDesc) runDecryptedText(guideDesc, data.guide);
+    if (guideDesc) guideDesc.textContent = data.guide;
 
     // 3. GSAP 数值平滑滚轮动画
     if (window.gsap && !REDUCED_MOTION.matches) {
@@ -1618,14 +2774,30 @@ function initGroupMonitorSection() {
           }
         });
       }
+
+      // 累计有效请求数值滚轮
+      const reqEl = document.getElementById("hud-metric-requests");
+      if (reqEl) {
+        const curReq = parseInt(String(reqEl.textContent).replace(/,/g, ""), 10) || 0;
+        const targetReq = parseInt(String(data.totalRequests).replace(/,/g, ""), 10) || 0;
+        const reqObj = { val: curReq };
+        gsap.to(reqObj, {
+          val: targetReq,
+          duration: 0.78,
+          ease: "power2.out",
+          onUpdate: function () {
+            reqEl.textContent = Math.round(reqObj.val).toLocaleString("en-US");
+          }
+        });
+      }
     } else {
       setText("hud-metric-rate", data.successRate.toFixed(1) + "%");
       setText("hud-metric-latency", data.latency);
+      setText("hud-metric-requests", data.totalRequests);
     }
 
-    setText("hud-metric-requests", data.totalRequests);
     setText("hud-metric-failed", data.failed);
-    setText("hud-metric-health", "健康指数 " + (data.health || 100));
+    setText("hud-metric-health", localize("健康指数 ", "Health ") + (data.health || 100));
     const failedEl = document.getElementById("hud-metric-failed");
     if (failedEl) {
       const hasWarning = data.failed.indexOf("0 ") !== 0;
@@ -1644,12 +2816,16 @@ function initGroupMonitorSection() {
     if (!track) return;
     track.textContent = "";
 
+    const labels = [];
     points.forEach(function (pt, idx) {
       const seg = document.createElement("div");
       seg.className = "ribbon-segment" + (pt.rate < 95 ? " rate-jitter" : pt.rate < 100 ? " rate-99" : "");
-      seg.title = "时间桶 #" + (idx + 1) + " (5分钟) · 可用率: " + pt.rate + "% · 平均时延: " + pt.lat + "ms";
+      const label = "#" + (idx + 1) + " · " + pt.rate + "% · " + pt.lat + "ms";
+      seg.setAttribute("aria-label", label);
+      labels.push(label);
       track.appendChild(seg);
     });
+    attachBarInteractions(track, labels);
 
     if (animate && window.gsap && !REDUCED_MOTION.matches) {
       window.gsap.fromTo(
@@ -1715,14 +2891,18 @@ function initGroupMonitorSection() {
     if (!track) return;
     track.textContent = "";
 
+    const labels = [];
     points.forEach(function (pt, idx) {
       const bar = document.createElement("div");
       bar.className = "bar-column";
       const hPercent = Math.min(95, Math.max(28, Math.round((pt.lat / 150) * 85 + 10)));
       bar.style.height = hPercent + "%";
-      bar.title = "时间桶 #" + (idx + 1) + " · 时延: " + pt.lat + "ms";
+      const label = "#" + (idx + 1) + " · " + pt.lat + "ms · " + pt.rate + "%";
+      bar.setAttribute("aria-label", label);
+      labels.push(label);
       track.appendChild(bar);
     });
+    attachBarInteractions(track, labels);
 
     if (animate && window.gsap && !REDUCED_MOTION.matches) {
       window.gsap.fromTo(
@@ -1748,6 +2928,7 @@ function initGroupMonitorSection() {
       t.setAttribute("aria-selected", isActive ? "true" : "false");
       t.setAttribute("tabindex", isActive ? "0" : "-1");
     });
+    moveGroupTabPill(button, false);
     if (panel && button.id) panel.setAttribute("aria-labelledby", button.id);
 
     renderGroupData(key, true);
@@ -1793,7 +2974,10 @@ function initGroupMonitorSection() {
         if (v.name === mode) {
           v.el.classList.add("active");
           if (window.gsap && !REDUCED_MOTION.matches) {
-            window.gsap.fromTo(v.el, { opacity: 0, y: 4 }, { opacity: 1, y: 0, duration: 0.32, ease: "power2.out" });
+            window.gsap.fromTo(v.el,
+              { opacity: 0.2, clipPath: "inset(0 100% 0 0)" },
+              { opacity: 1, clipPath: "inset(0 0% 0 0)", duration: 0.52, ease: "power3.out", clearProps: "opacity,clipPath" }
+            );
           }
         } else {
           v.el.classList.remove("active");
@@ -1813,12 +2997,25 @@ function initGroupMonitorSection() {
         });
       }
       renderGroupData(activeKey, true);
-      showToast("已刷新通道分组稳定性遥测数据");
+      showToast(localize("已刷新通道分组稳定性遥测数据", "Sample data refreshed"));
     });
   }
 
   // 初次渲染
   renderGroupData("chatgpt", false);
+  const initialActiveTab = tabs.find(function (t) { return t.classList.contains("active"); }) || tabs[0];
+  window.requestAnimationFrame(function () { moveGroupTabPill(initialActiveTab, true); });
+  if (window.ResizeObserver && tabsList) {
+    new ResizeObserver(function () {
+      const cur = tabs.find(function (t) { return t.classList.contains("active"); }) || tabs[0];
+      moveGroupTabPill(cur, true);
+    }).observe(tabsList);
+  } else {
+    window.addEventListener("resize", function () {
+      const cur = tabs.find(function (t) { return t.classList.contains("active"); }) || tabs[0];
+      moveGroupTabPill(cur, true);
+    });
+  }
 
   // GSAP ScrollTrigger 滚动进入视野动效
   if (window.gsap && window.ScrollTrigger && !REDUCED_MOTION.matches) {
@@ -1837,400 +3034,294 @@ function initGroupMonitorSection() {
    1. 首页视差滚动引擎 (Parallax Motion Engine)
    ========================================================================== */
 function initParallaxMotion() {
-  if (!window.gsap || !window.ScrollTrigger || REDUCED_MOTION.matches) return;
-  const gsap = window.gsap;
-  gsap.registerPlugin(window.ScrollTrigger);
-
-  // 1.1 背景光斑与网格多层视差流动
-  gsap.to(".ambient-orb-cyan", {
-    y: 200,
-    ease: "none",
-    scrollTrigger: {
-      trigger: "#home",
-      start: "top top",
-      end: "bottom top",
-      scrub: 1
-    }
-  });
-
-  gsap.to(".ambient-orb-violet", {
-    y: -240,
-    ease: "none",
-    scrollTrigger: {
-      trigger: "#home",
-      start: "top top",
-      end: "bottom top",
-      scrub: 1
-    }
-  });
-
-  gsap.to(".ambient-grid", {
-    y: 100,
-    ease: "none",
-    scrollTrigger: {
-      trigger: "#home",
-      start: "top top",
-      end: "bottom top",
-      scrub: 1
-    }
-  });
-
-  // 1.2 首页 3D 浮动徽章滚动视差 (不同层级差速运动)
-  const parallaxBadges = document.querySelectorAll(".parallax-badge");
-  parallaxBadges.forEach(function (badge) {
-    const speed = parseFloat(badge.getAttribute("data-parallax-speed")) || 0.35;
-    gsap.to(badge, {
-      y: -150 * speed,
-      rotate: speed > 0 ? 3.5 : -3.5,
-      ease: "none",
-      scrollTrigger: {
-        trigger: "#home",
-        start: "top top",
-        end: "bottom top",
-        scrub: 0.8
-      }
-    });
-  });
-
-  // 1.3 鼠标指针空间 3D 视差微动 (Fine Pointer)
-  if (FINE_POINTER.matches) {
-    const heroSection = document.getElementById("home");
-    const brandMark = document.querySelector(".hero-brand-mark");
-    if (heroSection) {
-      heroSection.addEventListener("pointermove", function (e) {
-        const rect = heroSection.getBoundingClientRect();
-        const xNorm = (e.clientX - rect.left) / rect.width - 0.5;
-        const yNorm = (e.clientY - rect.top) / rect.height - 0.5;
-
-        if (brandMark) {
-          gsap.to(brandMark, {
-            x: xNorm * 18,
-            y: yNorm * 14,
-            duration: 0.55,
-            ease: "power2.out"
-          });
-        }
-
-        parallaxBadges.forEach(function (badge) {
-          const depth = parseFloat(badge.getAttribute("data-depth")) || 26;
-          gsap.to(badge, {
-            x: xNorm * depth,
-            y: yNorm * depth,
-            duration: 0.6,
-            ease: "power2.out"
-          });
-        });
+  if (!window.gsap || !window.ScrollTrigger) return;
+  window.gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+    const layers = [".ambient-orb-cyan", ".ambient-orb-violet", ".ambient-grid"];
+    layers.forEach((layer, index) => {
+      window.gsap.to(layer, {
+        y: [160, -140, 80][index], ease: "none",
+        scrollTrigger: { trigger: "#home", start: "top top", end: "bottom top", scrub: 0.75 }
       });
-
-      heroSection.addEventListener("pointerleave", function () {
-        if (brandMark) {
-          gsap.to(brandMark, {
-            x: 0,
-            y: 0,
-            duration: 1.1,
-            ease: "elastic.out(1, 0.45)"
-          });
-        }
-        parallaxBadges.forEach(function (badge) {
-          gsap.to(badge, {
-            x: 0,
-            y: 0,
-            duration: 0.95,
-            ease: "elastic.out(1, 0.45)"
-          });
-        });
-      });
-    }
-  }
-}
-
-/* ==========================================================================
-   1.4 3D 全息品牌徽标交互 (对齐客户端 HolographicBrandLogo.tsx)
-   ========================================================================== */
-function initHolographicBrandLogo() {
-  const logo = document.getElementById("hero-holo-logo");
-  if (!logo) return;
-  const fxLayer = logo.querySelector(".holo-fx-layer");
-  const isReduced = REDUCED_MOTION.matches;
-  let surgeTimer = null;
-
-  const setTilt = (nx, ny) => {
-    const rx = Math.max(-16, Math.min(16, ny * -32));
-    const ry = Math.max(-20, Math.min(20, nx * 40));
-    const lx = Math.max(20, Math.min(80, 50 + nx * 60));
-    const ly = Math.max(20, Math.min(80, 50 + ny * 60));
-    logo.style.setProperty("--holo-rx", `${rx.toFixed(2)}deg`);
-    logo.style.setProperty("--holo-ry", `${ry.toFixed(2)}deg`);
-    logo.style.setProperty("--light-x", `${lx.toFixed(1)}%`);
-    logo.style.setProperty("--light-y", `${ly.toFixed(1)}%`);
-  };
-
-  if (FINE_POINTER.matches && !isReduced) {
-    logo.addEventListener("pointerenter", () => logo.classList.add("is-hovered"));
-    logo.addEventListener("pointermove", (e) => {
-      const rect = logo.getBoundingClientRect();
-      const nx = (e.clientX - rect.left) / rect.width - 0.5;
-      const ny = (e.clientY - rect.top) / rect.height - 0.5;
-      setTilt(nx, ny);
     });
-    logo.addEventListener("pointerleave", () => {
-      logo.classList.remove("is-hovered", "is-pressed");
-      setTilt(0, 0);
-    });
-    logo.addEventListener("pointerdown", () => logo.classList.add("is-pressed"));
-    window.addEventListener("pointerup", () => logo.classList.remove("is-pressed"));
-  }
 
-  // 点击激发全息冲击波 + 8 颗品牌色量子粒子
-  const particleColors = [
-    "#34C4FF",
-    "#63DDFF",
-    "#1D63F0",
-    "#5A92FF",
-    "#8DB4FF",
-    "#A78BFA",
-    "#D9F7FF",
-    "#FFFFFF"
-  ];
-
-  logo.addEventListener("click", () => {
-    if (isReduced) return;
-    logo.classList.remove("is-surge");
-    // 强制重排以重新触发闪光与冲击动画
-    void logo.offsetWidth;
-    logo.classList.add("is-surge");
-    if (surgeTimer) window.clearTimeout(surgeTimer);
-    surgeTimer = window.setTimeout(() => logo.classList.remove("is-surge"), 460);
-
-    if (!fxLayer) return;
-    const wave = document.createElement("span");
-    wave.className = "holo-shockwave";
-    fxLayer.appendChild(wave);
-    window.setTimeout(() => wave.remove(), 800);
-
-    const frag = document.createDocumentFragment();
-    const created = [];
-    for (let i = 0; i < 8; i++) {
-      const angle = (i * 45 + (Math.random() * 20 - 10)) * (Math.PI / 180);
-      const distance = 42 + Math.random() * 34;
-      const size = 3 + Math.random() * 2.5;
-      const color = particleColors[i % particleColors.length];
-      const dot = document.createElement("span");
-      dot.className = "holo-particle";
-      dot.style.setProperty("--tx", `${(Math.cos(angle) * distance).toFixed(1)}px`);
-      dot.style.setProperty("--ty", `${(Math.sin(angle) * distance).toFixed(1)}px`);
-      dot.style.width = `${size.toFixed(1)}px`;
-      dot.style.height = `${size.toFixed(1)}px`;
-      dot.style.backgroundColor = color;
-      dot.style.boxShadow = `0 0 8px ${color}`;
-      frag.appendChild(dot);
-      created.push(dot);
+    // Subtle mid-page depth parallax for bento cards & showcase header
+    // Mid-page depth parallax for Playground, Bento, Showcase & Downloads
+    const pgLeft = document.querySelector(".pg-pane-left");
+    const pgRight = document.querySelector(".pg-pane-right");
+    if (pgLeft && pgRight) {
+      window.gsap.fromTo(pgRight,
+        { y: 20 },
+        { y: -14, ease: "none", scrollTrigger: { trigger: "#story", start: "top bottom", end: "bottom top", scrub: 0.7 } }
+      );
+      window.gsap.fromTo(pgLeft,
+        { y: 8 },
+        { y: -8, ease: "none", scrollTrigger: { trigger: "#story", start: "top bottom", end: "bottom top", scrub: 0.7 } }
+      );
     }
-    fxLayer.appendChild(frag);
-    window.setTimeout(() => created.forEach((el) => el.remove()), 720);
+
+    const bentoMetric = document.querySelector(".metric-card");
+    if (bentoMetric) {
+      window.gsap.fromTo(bentoMetric,
+        { y: 20 },
+        { y: -18, ease: "none", scrollTrigger: { trigger: "#bento", start: "top bottom", end: "bottom top", scrub: 0.7 } }
+      );
+    }
+
+    const dlPrimary = document.querySelector("#view-win-downloads .download-primary");
+    const dlSecondary = document.querySelector("#view-win-downloads .download-secondary-column");
+    if (dlPrimary && dlSecondary) {
+      window.gsap.fromTo(dlSecondary,
+        { y: 18 },
+        { y: -12, ease: "none", scrollTrigger: { trigger: "#downloads", start: "top bottom", end: "bottom top", scrub: 0.75 } }
+      );
+    }
+
+    const showcaseKicker = document.querySelector("#showcase .section-kicker");
+    if (showcaseKicker) {
+      window.gsap.fromTo(showcaseKicker,
+        { x: -14 },
+        { x: 20, ease: "none", scrollTrigger: { trigger: "#showcase", start: "top bottom", end: "bottom top", scrub: 0.6 } }
+      );
+    }
   });
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initHolographicBrandLogo);
-} else {
-  initHolographicBrandLogo();
-}
-
-/* ==========================================================================
-   2. 横向滚动全景画卷 (Horizontal Architecture Panoramic Gallery Engine)
-   ========================================================================== */
 function initHorizontalScroll() {
-  if (!window.gsap || !window.ScrollTrigger || REDUCED_MOTION.matches) return;
-  const section = document.querySelector(".horizontal-showcase");
+  const section = document.getElementById("showcase");
   const viewport = document.querySelector(".horizontal-viewport");
   const track = document.getElementById("horizontal-track");
-  const progressFill = document.getElementById("horizontal-progress-fill");
-  const counterText = document.getElementById("showcase-card-counter");
-  const btnPrev = document.getElementById("btn-showcase-prev");
-  const btnNext = document.getElementById("btn-showcase-next");
-  if (!section || !viewport || !track) return;
+  const cards = Array.from(document.querySelectorAll(".panoramic-card"));
+  const prev = document.getElementById("btn-showcase-prev");
+  const next = document.getElementById("btn-showcase-next");
+  const fill = document.getElementById("horizontal-progress-fill");
+  const rail = document.getElementById("h-scrub-rail");
+  const thumb = document.getElementById("h-scrub-thumb");
+  const dotsWrap = document.getElementById("h-dots");
+  if (!section || !viewport || !track || !cards.length || !prev || !next) return;
 
-  const cards = Array.from(track.querySelectorAll(".panoramic-card"));
-  const totalCards = cards.length;
-  const gsap = window.gsap;
-  gsap.registerPlugin(window.ScrollTrigger);
+  // Build pagination dots once
+  const dots = [];
+  if (dotsWrap && !dotsWrap.childElementCount) {
+    cards.forEach(function (_, idx) {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "h-dot" + (idx === 0 ? " active" : "");
+      dot.setAttribute("role", "tab");
+      dot.setAttribute("aria-selected", String(idx === 0));
+      dot.setAttribute("aria-label", (english ? "Diagram " : "第 ") + (idx + 1) + (english ? "" : " 张图解"));
+      dot.addEventListener("click", function () { goToProgress(cards.length > 1 ? idx / (cards.length - 1) : 0); });
+      dotsWrap.appendChild(dot);
+      dots.push(dot);
+    });
+  }
 
-  window.ScrollTrigger.matchMedia({
-    // 桌面宽屏：GSAP Pin 锁定并横向视差漫游
-    "(min-width: 961px)": function () {
-      const getScrollDistance = function () {
-        return Math.max(0, track.scrollWidth - window.innerWidth);
-      };
+  function metrics() {
+    const totalScroll = Math.max(0, track.scrollWidth - viewport.clientWidth);
+    const step = cards[1] ? cards[1].offsetLeft - cards[0].offsetLeft : Math.max(1, viewport.clientWidth);
+    const visible = Math.max(1, Math.round(viewport.clientWidth / step));
+    return { totalScroll, step, visible };
+  }
 
-      const horizontalTween = gsap.to(track, {
-        x: function () {
-          return -getScrollDistance();
-        },
+  let currentProgress = 0;
+
+  function renderUI(progress) {
+    currentProgress = clamp(progress, 0, 1);
+    const { visible } = metrics();
+    const maxIndex = Math.max(0, cards.length - visible);
+    const index = Math.round(currentProgress * maxIndex);
+    const atStart = currentProgress <= 0.01;
+    const atEnd = currentProgress >= 0.99;
+
+    prev.disabled = atStart;
+    next.disabled = atEnd;
+    viewport.classList.toggle("at-start", atStart);
+    viewport.classList.toggle("at-end", atEnd);
+
+    const end = Math.min(index + visible, cards.length);
+    const range = visible > 1 ? pad(index + 1) + "–" + pad(end) : pad(end);
+    setText("showcase-card-counter", range + " / " + pad(cards.length));
+    if (fill) fill.style.width = Math.round((end / cards.length) * 100) + "%";
+
+    // Subtle focus depth: softly dim cards outside the primary visible window
+    cards.forEach(function (card, i) {
+      const inFocus = i >= index && i < end;
+      card.classList.toggle("is-dimmed", !inFocus);
+    });
+
+    if (thumb && rail) {
+      const thumbRatio = Math.max(0.22, visible / cards.length);
+      const travel = (1 - thumbRatio) * 100;
+      thumb.style.width = (thumbRatio * 100).toFixed(2) + "%";
+      thumb.style.left = (travel * currentProgress).toFixed(2) + "%";
+      rail.setAttribute("aria-valuenow", String(Math.round(currentProgress * 100)));
+    }
+
+    dots.forEach(function (dot, i) {
+      const active = i === Math.min(cards.length - 1, Math.round(currentProgress * (cards.length - 1)));
+      dot.classList.toggle("active", active);
+      dot.setAttribute("aria-selected", String(active));
+    });
+  }
+
+  function goToProgress(p) {
+    const target = clamp(p, 0, 1);
+    if (showcaseScrollTrigger) {
+      const y = showcaseScrollTrigger.start + (showcaseScrollTrigger.end - showcaseScrollTrigger.start) * target;
+      window.scrollTo({ top: y, behavior: REDUCED_MOTION.matches ? "instant" : "smooth" });
+    } else {
+      const { totalScroll } = metrics();
+      viewport.scrollTo({ left: totalScroll * target, behavior: REDUCED_MOTION.matches ? "instant" : "smooth" });
+    }
+  }
+
+  function move(direction) {
+    const { visible } = metrics();
+    const maxSteps = Math.max(1, cards.length - visible);
+    goToProgress(currentProgress + direction / maxSteps);
+  }
+
+  // Custom draggable scrub rail
+  if (rail) {
+    let scrubbing = false;
+    function scrubFromClientX(clientX) {
+      const rect = rail.getBoundingClientRect();
+      goToProgress((clientX - rect.left) / Math.max(1, rect.width));
+    }
+    rail.addEventListener("pointerdown", function (e) {
+      scrubbing = true;
+      rail.setPointerCapture && rail.setPointerCapture(e.pointerId);
+      scrubFromClientX(e.clientX);
+    });
+    rail.addEventListener("pointermove", function (e) {
+      if (scrubbing) scrubFromClientX(e.clientX);
+    });
+    rail.addEventListener("pointerup", function () { scrubbing = false; });
+    rail.addEventListener("pointercancel", function () { scrubbing = false; });
+    rail.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight") { e.preventDefault(); move(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1); }
+    });
+  }
+
+  // Keyboard arrow navigation on focused region
+  viewport.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowRight") { event.preventDefault(); move(1); }
+    else if (event.key === "ArrowLeft") { event.preventDefault(); move(-1); }
+  });
+
+  // Desktop touch/mouse drag fallback when NOT pinned
+  let isDown = false;
+  let moved = false;
+  let startX = 0;
+  let startScrollLeft = 0;
+
+  viewport.addEventListener("pointerdown", function (event) {
+    if (showcaseScrollTrigger || event.pointerType !== "mouse" || event.button !== 0) return;
+    isDown = true;
+    moved = false;
+    startX = event.clientX;
+    startScrollLeft = viewport.scrollLeft;
+    viewport.classList.add("is-dragging");
+  });
+
+  window.addEventListener("pointermove", function (event) {
+    if (!isDown) return;
+    const dx = event.clientX - startX;
+    if (Math.abs(dx) > 4) moved = true;
+    viewport.scrollLeft = startScrollLeft - dx * 1.15;
+  });
+
+  window.addEventListener("pointerup", function () {
+    if (!isDown) return;
+    isDown = false;
+    viewport.classList.remove("is-dragging");
+  });
+
+  viewport.addEventListener("click", function (event) {
+    if (moved) {
+      event.preventDefault();
+      moved = false;
+    }
+  }, true);
+
+  prev.addEventListener("click", () => move(-1));
+  next.addEventListener("click", () => move(1));
+  viewport.addEventListener("scroll", function () {
+    if (showcaseScrollTrigger) return;
+    const { totalScroll } = metrics();
+    renderUI(totalScroll > 0 ? viewport.scrollLeft / totalScroll : 0);
+  }, { passive: true });
+  window.addEventListener("resize", function () { renderUI(currentProgress); });
+
+  renderUI(0);
+
+  // Desktop ScrollTrigger Pinned Horizontal Pan
+  if (window.gsap && window.ScrollTrigger) {
+    window.gsap.registerPlugin(window.ScrollTrigger);
+    window.gsap.matchMedia().add("(min-width: 960px) and (prefers-reduced-motion: no-preference)", function () {
+      const getDistance = function () { return Math.max(0, track.scrollWidth - viewport.clientWidth); };
+      if (getDistance() <= 10) return;
+
+      section.classList.add("is-pinned");
+      viewport.scrollLeft = 0;
+      const tween = window.gsap.to(track, {
+        x: function () { return -getDistance(); },
         ease: "none",
         scrollTrigger: {
+          id: "showcase",
           trigger: section,
+          start: "top top+=58",
+          end: function () { return "+=" + Math.round(getDistance() * 0.92); },
           pin: true,
-          pinSpacing: true,
-          scrub: 0.6,
-          start: "top top",
-          end: function () {
-            return "+=" + Math.round(getScrollDistance() + 450);
-          },
+          scrub: 0.45,
+          anticipatePin: 1,
           invalidateOnRefresh: true,
+          onRefreshInit: function () {
+            section.style.width = "";
+            section.style.maxWidth = "";
+          },
           onUpdate: function (self) {
-            if (progressFill) {
-              const pct = Math.min(100, Math.max(12, Math.round(self.progress * 100)));
-              progressFill.style.width = pct + "%";
-            }
-            if (counterText && totalCards > 0) {
-              const idx = Math.min(totalCards - 1, Math.floor(self.progress * totalCards));
-              counterText.textContent = (idx + 1).toString().padStart(2, "0") + " / " + totalCards.toString().padStart(2, "0");
-            }
+            renderUI(self.progress);
           }
         }
       });
+      showcaseScrollTrigger = tween.scrollTrigger;
 
-      // 按钮联动：点击直接平滑滚动到相应进度的卡片
-      if (btnPrev) {
-        btnPrev.onclick = function () {
-          const st = horizontalTween.scrollTrigger;
-          if (st) {
-            const step = 1 / (totalCards - 1);
-            const targetP = Math.max(0, st.progress - step);
-            window.scrollTo({
-              top: st.start + (st.end - st.start) * targetP,
-              behavior: "smooth"
-            });
-          }
-        };
-      }
-
-      if (btnNext) {
-        btnNext.onclick = function () {
-          const st = horizontalTween.scrollTrigger;
-          if (st) {
-            const step = 1 / (totalCards - 1);
-            const targetP = Math.min(1, st.progress + step);
-            window.scrollTo({
-              top: st.start + (st.end - st.start) * targetP,
-              behavior: "smooth"
-            });
-          }
-        };
-      }
-    },
-
-    // 移动端：保持丝滑原生触控横滑，联动进度条
-    "(max-width: 960px)": function () {
-      track.style.transform = "none";
-      viewport.style.overflowX = "auto";
-
-      function updateMobileProgress() {
-        const maxScroll = Math.max(1, viewport.scrollWidth - viewport.clientWidth);
-        const scrollLeft = viewport.scrollLeft;
-        const ratio = Math.min(1, Math.max(0, scrollLeft / maxScroll));
-
-        if (progressFill) {
-          progressFill.style.width = Math.min(100, Math.max(12, Math.round(ratio * 100))) + "%";
-        }
-        if (counterText && totalCards > 0) {
-          const idx = Math.min(totalCards - 1, Math.floor(ratio * totalCards));
-          counterText.textContent = (idx + 1).toString().padStart(2, "0") + " / " + totalCards.toString().padStart(2, "0");
-        }
-      }
-
-      viewport.addEventListener("scroll", updateMobileProgress, { passive: true });
-      updateMobileProgress();
-
-      if (btnPrev) {
-        btnPrev.onclick = function () {
-          viewport.scrollBy({ left: -(cards[0]?.offsetWidth || 340), behavior: "smooth" });
-        };
-      }
-      if (btnNext) {
-        btnNext.onclick = function () {
-          viewport.scrollBy({ left: (cards[0]?.offsetWidth || 340), behavior: "smooth" });
-        };
-      }
-    }
-  });
+      return function () {
+        section.classList.remove("is-pinned");
+        tween.kill();
+        showcaseScrollTrigger = null;
+        section.style.width = "";
+        section.style.maxWidth = "";
+        window.gsap.set(track, { clearProps: "transform" });
+        renderUI(0);
+      };
+    });
+  }
 }
 
-/* ==========================================================================
-   3. React-Bits 动画组件集 (BlurText, TiltedCard, DecryptedText Hover)
-   ========================================================================== */
-function initReactBitsComponents() {
-  // 3.1 React-Bits: BlurText 文本模糊飞入动画
-  if (window.gsap && window.ScrollTrigger && !REDUCED_MOTION.matches) {
-    const gsap = window.gsap;
-    document.querySelectorAll(".react-bits-blur-text").forEach(function (heading) {
-      gsap.from(heading, {
-        scrollTrigger: {
-          trigger: heading,
-          start: "top 88%",
-          once: true
-        },
-        opacity: 0,
-        y: 20,
-        filter: "blur(12px)",
-        duration: 0.75,
-        ease: "power2.out",
-        clearProps: "filter,transform"
-      });
+function initPointerMotion() {
+  if (!window.gsap) return;
+  const gsap = window.gsap;
+  gsap.matchMedia().add("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)", () => {
+    const abort = new AbortController();
+    const options = { signal: abort.signal };
+    document.querySelectorAll(".panoramic-card, .config-preview").forEach(card => {
+      const x = gsap.quickTo(card, "rotationX", { duration: 0.38, ease: "power2.out" });
+      const y = gsap.quickTo(card, "rotationY", { duration: 0.38, ease: "power2.out" });
+      gsap.set(card, { transformPerspective: 1100 });
+      card.addEventListener("pointermove", event => {
+        const rect = card.getBoundingClientRect();
+        const u = (event.clientX - rect.left) / rect.width;
+        const v = (event.clientY - rect.top) / rect.height;
+        x((0.5 - v) * 5);
+        y((u - 0.5) * 5);
+        card.style.setProperty("--glint-x", u * 100 + "%");
+        card.style.setProperty("--glint-y", v * 100 + "%");
+      }, options);
+      card.addEventListener("pointerleave", () => { x(0); y(0); }, options);
     });
-  }
-
-  // 3.2 React-Bits: TiltedCard 3D 空间倾斜与光泽响应 (带 rAF 高性能平滑微动)
-  if (FINE_POINTER.matches && !REDUCED_MOTION.matches && window.gsap) {
-    const tiltedCards = document.querySelectorAll(".panoramic-card, .capability-card-macos");
-    tiltedCards.forEach(function (card) {
-      let rafId = 0;
-      card.addEventListener("pointermove", function (e) {
-        if (rafId) return;
-        rafId = requestAnimationFrame(function () {
-          rafId = 0;
-          const rect = card.getBoundingClientRect();
-          const x = e.clientX - rect.left - rect.width / 2;
-          const y = e.clientY - rect.top - rect.height / 2;
-
-          const rotateX = (-y / (rect.height / 2)) * 3.5;
-          const rotateY = (x / (rect.width / 2)) * 3.5;
-
-          window.gsap.to(card, {
-            rotateX: rotateX,
-            rotateY: rotateY,
-            transformPerspective: 1000,
-            scale: 1.01,
-            duration: 0.35,
-            ease: "power2.out",
-            overwrite: "auto"
-          });
-        });
-      });
-
-      card.addEventListener("pointerleave", function () {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-        window.gsap.to(card, {
-          rotateX: 0,
-          rotateY: 0,
-          scale: 1,
-          duration: 0.6,
-          ease: "power2.out",
-          overwrite: "auto"
-        });
-      });
-    });
-  }
-
-  // 3.3 鼠标悬浮触发 DecryptedText 字符解密动效
-  document.querySelectorAll(".decrypted-text").forEach(function (el) {
-    el.addEventListener("mouseenter", function () {
-      runDecryptedText(el);
-    });
+    return () => abort.abort();
   });
 }
 
@@ -2261,7 +3352,10 @@ function initCrossPlatformFeatures() {
         if (key === targetKey) {
           panel.classList.add("active");
           if (window.gsap && !REDUCED_MOTION.matches) {
-            window.gsap.fromTo(panel, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" });
+            window.gsap.fromTo(panel,
+              { opacity: 0.25, y: 12, clipPath: "inset(0 0 8% 0 round 18px)" },
+              { opacity: 1, y: 0, clipPath: "inset(0 0 0% 0 round 18px)", duration: 0.42, ease: "power3.out", clearProps: "opacity,transform,clipPath" }
+            );
           }
         } else {
           panel.classList.remove("active");
@@ -2301,67 +3395,15 @@ function initCrossPlatformFeatures() {
   const userOS = detectUserOS();
   updateHeroPlatformUI(userOS, true);
 
-  // 4.2 演示模拟器视界模式切换 (macOS 红绿灯 / Windows 双模)
-  function setStripDescriptions(descs) {
-    descs.forEach(function (text, index) {
-      const el = document.getElementById("strip-item-" + (index + 1) + "-desc");
-      if (el) el.textContent = text;
-    });
-  }
-
-  const simOsButtons = document.querySelectorAll(".win-os-btn");
-  const productFrame = document.getElementById("product-frame");
-  const windowControls = document.getElementById("window-controls");
-  const windowTitle = document.getElementById("window-title-text");
-
-  simOsButtons.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      const osMode = btn.getAttribute("data-sim-os");
-      simOsButtons.forEach(function (b) { b.classList.toggle("active", b === btn); });
-
-      if (osMode === "macos") {
-        if (productFrame) productFrame.classList.add("macos-mode");
-        if (windowControls) windowControls.style.display = "none";
-        if (windowTitle) windowTitle.textContent = "AI Helper · macOS Sonoma (Apple Silicon)";
-
-        setStripDescriptions([
-          "~/.codex/config.toml (Native)",
-          "/usr/local/bin/claude (Homebrew)",
-          "Bridge :8969 (Spotlight)",
-          "~/.workbuddy/models.json",
-          "Bridge :8787 (AppleScript Terminal)",
-          "/Applications · ~/.dsh"
-        ]);
-
-        showToast("已切换至 macOS 原生红绿灯 Overlay 视界");
-      } else {
-        if (productFrame) productFrame.classList.remove("macos-mode");
-        if (windowControls) windowControls.style.display = "";
-        if (windowTitle) windowTitle.textContent = "AI Helper Studio";
-
-        setStripDescriptions([
-          "Win32 & Store · 已发现",
-          "NPM · 已发现",
-          "Connect-RPC · 已就绪",
-          "Native · 已发现",
-          "RLab Bridge · 已挂接",
-          "Desktop · 已发现"
-        ]);
-
-        showToast("已切换至 Windows 视界");
-      }
-    });
-  });
-
-  // 4.3 macOS 终端解除隔离命令一键复制
+  // macOS 终端解除隔离命令一键复制
   const btnCopyMacCmd = document.getElementById("btn-copy-mac-cmd");
   if (btnCopyMacCmd) {
     btnCopyMacCmd.addEventListener("click", function () {
-      copyToClipboard("xattr -cr /Applications/AI\\ Helper.app", "macOS 终端解锁命令已复制到剪贴板");
+      copyToClipboard("xattr -cr /Applications/AI\\ Helper.app", localize("macOS 终端解锁命令已复制到剪贴板", "Terminal command copied"));
     });
   }
 
-  // 4.4 仅在发布配置中提供 Apple Silicon OSS 地址时显示镜像按钮
+  // 4.2 仅在发布配置中提供 Apple Silicon OSS 地址时显示镜像按钮
   const btnMacOss = document.getElementById("btn-dl-mac-arm64-oss");
   if (btnMacOss) {
     btnMacOss.addEventListener("click", function (e) {
@@ -2375,9 +3417,9 @@ function initCrossPlatformFeatures() {
         document.body.appendChild(trigger);
         trigger.click();
         document.body.removeChild(trigger);
-        showToast("已成功拉起 macOS Apple Silicon DMG 下载");
+        showToast(localize("已成功拉起 macOS Apple Silicon DMG 下载", "Downloading Apple Silicon DMG"));
       } catch (err) {
-        showToast("拉起下载失败，请使用备用镜像");
+        showToast(localize("拉起下载失败，请使用备用镜像", "Try a mirror to download the app."));
       }
     });
   }
@@ -2426,7 +3468,7 @@ const announceSectionChange = (sectionName) => {
   announcement.setAttribute('role', 'status');
   announcement.setAttribute('aria-live', 'polite');
   announcement.className = 'sr-only';
-  announcement.textContent = `已进入${sectionName}部分`;
+  announcement.textContent = english ? sectionName : `已进入${sectionName}部分`;
   document.body.appendChild(announcement);
   setTimeout(() => announcement.remove(), 1000);
 };

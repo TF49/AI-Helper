@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { buildReleaseNotes } from './build-release-notes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,6 +52,18 @@ const macArm64Github = `https://github.com/${repoName}/releases/download/${tag}/
 console.log(`[sync-website] 正在全量同步官网版本信息 -> ${targetVersion} (${tag})`);
 
 const websiteDir = path.join(repoRoot, 'website');
+const versionJsonPath = path.join(websiteDir, 'version.json');
+// 同一版本重复同步时保留原发布日期。
+let releaseDate = today;
+try {
+  const existing = JSON.parse(fs.readFileSync(versionJsonPath, 'utf8'));
+  if (existing.version === targetVersion && /^\d{4}-\d{2}-\d{2}$/.test(existing.releaseDate || '')) {
+    releaseDate = existing.releaseDate;
+  }
+} catch {
+  // 文件不存在或损坏时按新版本处理
+}
+const notesHash = buildReleaseNotes(tag, releaseDate);
 
 /**
  * 页面「内容」的最后修改日期，用于 sitemap lastmod、JSON-LD dateModified 与页面上的「最后更新」。
@@ -155,7 +168,9 @@ function syncSecondaryPage(text, date) {
       .replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`)
       .replace(/"softwareVersion":\s*"[^"]*"/g, `"softwareVersion": "${targetVersion}"`)
       // 与首页 style.css 相同：同版本内保留 ?v=<版本>-<后缀>（用于强制刷新 7 天缓存），发新版时回到纯版本号
-      .replace(/assets\/docs\.css\?v=([^"'\s>]+)/g, (_, v) => `assets/docs.css?v=${sameVersionAsset(v)}`)
+      .replace(/assets\/(docs\.css|guides\.js|style\.css|script\.js)\?v=([^"'\s>]+)/g,
+        (_, file, v) => 'assets/' + file + '?v=' + sameVersionAsset(v))
+      .replace(/assets\/release-notes\.js\?v=[a-f0-9]+/g, 'assets/release-notes.js?v=' + notesHash)
       // llms.txt 中的纯文本版本行
       .replace(/^- Current version: v[0-9.]+ \(last updated: [0-9-]+\)$/m, `- Current version: ${tag} (last updated: ${today})`),
     date
@@ -227,6 +242,7 @@ if (fs.existsSync(indexHtmlPath)) {
   // 强制刷新缓存：版本号一致时保留后缀，发新版时统一回到纯版本号。
   const assetVersion = (current) =>
     current.startsWith(`${targetVersion}-`) ? current : targetVersion;
+  html = html.replace(/assets\/release-notes\.js\?v=[a-f0-9]+/g, `assets/release-notes.js?v=${notesHash}`);
   html = html.replace(/assets\/style\.css\?v=([^"'\s>]+)/g, (_, v) => `assets/style.css?v=${assetVersion(v)}`);
   html = html.replace(/assets\/script\.js\?v=([^"'\s>]+)/g, (_, v) => `assets/script.js?v=${assetVersion(v)}`);
 
@@ -298,17 +314,6 @@ if (fs.existsSync(diagHtmlPath)) {
 // ─────────────────────────────────────────────────────────────────────────────
 // 3. 同步 website/version.json
 // ─────────────────────────────────────────────────────────────────────────────
-const versionJsonPath = path.join(repoRoot, 'website', 'version.json');
-// 同一版本重复同步（例如 pre-commit hook 在每次提交时运行）不改发布日期，只有换新版本时才取今天
-let releaseDate = today;
-try {
-  const existing = JSON.parse(fs.readFileSync(versionJsonPath, 'utf8'));
-  if (existing.version === targetVersion && /^\d{4}-\d{2}-\d{2}$/.test(existing.releaseDate || '')) {
-    releaseDate = existing.releaseDate;
-  }
-} catch {
-  // 文件不存在或损坏时按新版本处理
-}
 const versionData = {
   version: targetVersion,
   tag: tag,

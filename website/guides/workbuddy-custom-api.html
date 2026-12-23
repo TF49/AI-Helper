@@ -19,7 +19,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,7 +32,7 @@
         "description": "在 ~/.workbuddy/models.json 中为 WorkBuddy 添加多个自定义模型（id、url、apiKey 等字段），或使用 AI Helper 写入并保留已有模型。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-23",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "WorkBuddy" }],
@@ -80,6 +80,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -87,22 +88,23 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / WorkBuddy 配置自定义 API</p>
-    <article>
-      <h1>WorkBuddy 如何配置自定义 API 与多个模型</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · 作者 <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>WorkBuddy · 管理多模型配置</h1>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>WorkBuddy 的自定义模型保存在 <code>~/.workbuddy/models.json</code>，文件是一个 JSON 数组，每个元素就是一个模型（<code>id</code>、<code>url</code>、<code>apiKey</code> 等字段）。往数组里追加记录即可同时使用多个模型。AI Helper 可以写入这些字段，并保留你已有的其他模型。</p>
+        <p>模型保存在 ~/.workbuddy/models.json。每条记录对应一个模型，推荐模型排在最前。</p>
+        <ul class="guide-flow" aria-label="快速跳转"><li><a href="#part-1">找到文件</a></li><li><a href="#part-3">添加模型</a></li><li><a href="#part-4">调整排序</a></li></ul>
       </div>
 
-      <h2>配置文件在哪里</h2>
+      <h2 id="part-1">配置文件在哪里</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -119,7 +121,7 @@
       </div>
       <p>没有设置上述环境变量时，AI Helper 会同时读取默认路径和兼容路径，按模型 <code>id</code> 合并成一个列表，保存时把同一份列表写回两个文件。</p>
 
-      <h2>models.json 的格式与字段</h2>
+      <h2 id="part-2">models.json 的格式与字段</h2>
       <p>文件顶层是一个 JSON 数组。AI Helper 也能读取 <code>{"models": [ ... ]}</code> 形式的包装对象，此时只替换 <code>models</code> 数组，包装对象中的其他顶层字段保持不变。每个模型记录常用的字段如下：</p>
       <div class="table-wrap">
         <table style="min-width: 640px">
@@ -142,7 +144,7 @@
         </table>
       </div>
 
-      <h2>方法一：手动编辑 models.json</h2>
+      <h2 id="part-3">方法一：手动编辑 models.json</h2>
       <p>下面的示例配置了两个模型，每个模型可以使用不同的 API Key（例如不同分组的 Key）：</p>
       <pre><code>[
   {
@@ -181,7 +183,7 @@
         <li>如果同时存在 <code>~/.workbuddy-ai/models.json</code>，建议两处保持一致，或者直接用 AI Helper 同步。</li>
       </ul>
 
-      <h2>多个模型如何排序</h2>
+      <h2 id="part-4">多个模型如何排序</h2>
       <p>AI Helper 把列表中第一个 <code>vendor</code> 为 <code>Custom</code> 的模型当作默认模型，面板概览中显示的「当前操作模型」就是它。建议把最常用的模型放在数组第一位，其余模型依次排在后面。</p>
       <ul>
         <li><strong>普通保存：</strong>如果模型 <code>id</code> 已存在，就在原位置更新；如果是新模型，就追加到数组末尾，不改变已有顺序。</li>
@@ -189,7 +191,7 @@
         <li><strong>移除模型：</strong>在 WorkBuddy 面板的「已配置模型列表」中点击某个模型的移除按钮，只删除这一条。</li>
       </ul>
 
-      <h2>方法二：用 AI Helper 配置</h2>
+      <h2 id="part-5">方法二：用 AI Helper 配置</h2>
       <ol>
         <li>启动 AI Helper，进入 <strong>WorkBuddy</strong> 面板。AI Helper 会读取已有的 models.json，并在「已配置模型列表」中显示所有模型。</li>
         <li><strong>接入节点：</strong>选择「BobAPI 官方节点」（<code>https://bob-api.com/</code>，推荐首选）或「TaijiAI 加速节点」（<code>https://taijiai.online/</code>，备用专线）。</li>
@@ -200,11 +202,11 @@
       </ol>
       <p>写入时，AI Helper 会先把原文件备份为同目录下的 <code>models.json.bak</code>。默认路径和兼容路径两个文件作为一次整体写入：任一文件写入失败，会把两个文件都恢复到写入前的状态（写入过程的记录临时保存在 <code>~/.ai-helper/workbuddy-transaction.json</code>）。</p>
 
-      <h2>一键配置（国产Token计划 分组）</h2>
+      <h2 id="part-6">一键配置（国产Token计划 分组）</h2>
       <p>登录 Bob API 账号后，可以在工作台对 WorkBuddy 执行「一键配置」。AI Helper 会使用「国产Token计划」分组（Bob API 账号下国产模型专用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 API Key，账号下没有该分组的 Key 时会自动创建。推荐模型 <code>glm-5.3</code> 会被写入并移动到列表第一位，参数为：开启工具调用、图片输入和思考模式，<code>maxInputTokens</code> 为 <code>262144</code>，<code>reasoning.canDisableThinking</code> 为 <code>false</code>。你已有的其他模型都会保留。</p>
       <div class="note">一键配置只是方便登录 Bob API 账号的用户。不登录也可以在 WorkBuddy 面板选择节点，手动填入 API Key 和模型。AI Helper 是 MIT 开源的本地桌面工具，Key 只写入本机的 models.json，只会发送到所选的节点。</div>
 
-      <h2>如何恢复原来的配置</h2>
+      <h2 id="part-7">如何恢复原来的配置</h2>
       <p>AI Helper 首次修改 WorkBuddy 配置前，会把原始的 models.json（以及兼容路径下的文件）保存为快照，记录在 <code>~/.ai-helper/reset_state.json</code>。在 <strong>设置 → 客户端配置 → 恢复所有客户端原生配置</strong> 中点击「清除配置」，确认框会先列出每个文件的处理方式：</p>
       <ul>
         <li>如果文件在 AI Helper 最后一次写入后没有被改动，整个文件恢复为首次接管前的快照。</li>
@@ -222,7 +224,7 @@
       <h3>url 要不要带 /v1？</h3>
       <p>需要。手动编辑 models.json 时，<code>url</code> 一般写到 <code>/v1</code>（例如 <code>https://bob-api.com/v1</code>），并保持 <code>useCustomProtocol</code> 为 <code>false</code>。用 AI Helper 保存时，它会写入所选节点的地址并自动补齐结尾的 <code>/v1</code>；只有在面板中开启 <code>useCustomProtocol</code> 时，才按节点地址原样写入 <code>url</code>、不补 <code>/v1</code>。</p>
 
-      <h2>参考</h2>
+      <h2 id="part-9">参考</h2>
       <ul>
         <li><a href="https://www.workbuddy.cn">WorkBuddy 官网</a></li>
         <li><a href="/guides/ai-coding-config-paths.html">AI 编程客户端配置文件路径与环境变量大全</a></li>
