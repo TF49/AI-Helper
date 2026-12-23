@@ -23,7 +23,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -34,7 +34,7 @@
         "name": "Bob AI Helper guides",
         "url": "https://helper.bob-api.com/en/guides/",
         "inLanguage": "en",
-        "dateModified": "2026-12-22",
+        "dateModified": "2026-12-23",
         "isPartOf": { "@id": "https://helper.bob-api.com/#website" },
         "about": { "@id": "https://helper.bob-api.com/#software" },
         "hasPart": [
@@ -55,6 +55,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -62,42 +63,58 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/en/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="Main navigation">
-        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="lang-link" href="/guides/" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
-    <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / Guides</p>
-    <h1>Bob AI Helper guides</h1>
-    <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · Last updated <time class="last-updated" datetime="2026-12-22">2026-12-22</time></p>
-    <p>Bob AI Helper (shown in the app as AI Helper) is a free, MIT-licensed desktop app for Windows and macOS that sets the API endpoint, API key and model for Cursor, Claude Code, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness. Each guide below answers one specific question, and most also show how to do the same thing by hand.</p>
-
+  <main class="doc-main library">
+    <header class="library-intro">
+      <span>BOB AI HELPER</span>
+      <h1>Guides</h1>
+      <label class="guide-search" hidden>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" aria-label="Search clients, errors or files" placeholder="Search clients, errors or files">
+      </label>
+    </header>
+    <div class="guide-filters" hidden>
+      <button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="setup" aria-pressed="false">Setup</button><button type="button" data-filter="help" aria-pressed="false">Troubleshooting</button>
+      <span role="status"></span>
+    </div>
     <ul class="guide-list">
-      <li>
-        <a href="/en/guides/cursor-custom-model.html">How to use glm-5.3 and other third-party models in Cursor</a>
-        <p>Why changing the OpenAI base URL isn't enough, and how the local bridge (<code>127.0.0.1:8969</code>) connects Cursor to glm-5.3 and other models available on BobAPI.</p>
+      <li data-category="setup" data-keywords="glm-5.3 Bridge 8969 Connect-RPC">
+        <a href="/en/guides/cursor-custom-model.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-cursor"/></svg>
+          <span><strong>Cursor</strong><small>Connect third-party models</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/en/guides/claude-code-custom-api.html">How to change the API endpoint and model in Claude Code</a>
-        <p>Set <code>ANTHROPIC_BASE_URL</code>, <code>ANTHROPIC_AUTH_TOKEN</code> and <code>ANTHROPIC_MODEL</code> in <code>~/.claude/settings.json</code>.</p>
+      <li data-category="setup" data-keywords="ANTHROPIC_BASE_URL settings.json token">
+        <a href="/en/guides/claude-code-custom-api.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-claude"/></svg>
+          <span><strong>Claude Code</strong><small>Change the API and model</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/en/guides/codex-cli-custom-api.html">How to use a custom API endpoint with the ChatGPT desktop app</a>
-        <p>Declare a custom <code>model_providers</code> entry in <code>~/.codex/config.toml</code>; the key goes in an environment variable on Windows and macOS.</p>
+      <li data-category="setup" data-keywords="Codex config.toml provider">
+        <a href="/en/guides/codex-cli-custom-api.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-chatgpt"/></svg>
+          <span><strong>ChatGPT Desktop</strong><small>Use a custom endpoint</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/en/guides/deepseek-harness-custom-api.html">How to connect DeepSeek Harness to Claude, GPT and Chinese models</a>
-        <p>One BobAPI key, split by protocol across the <code>aihelper-claude</code>, <code>aihelper-codex</code> and <code>aihelper-cn</code> routes — your own routes and official DeepSeek account stay untouched.</p>
+      <li data-category="setup" data-keywords="DSH Claude GPT cordis.patch.yml">
+        <a href="/en/guides/deepseek-harness-custom-api.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-dsh"/></svg>
+          <span><strong>DeepSeek Harness</strong><small>Route models by protocol</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/en/guides/macos-app-damaged.html">macOS says AI Helper “is damaged and can't be opened” — how to fix it</a>
-        <p>Clear the Gatekeeper quarantine flag with <code>xattr -cr</code>, or Control-click the app and choose Open.</p>
+      <li data-category="help" data-keywords="Gatekeeper Apple Silicon Intel xattr">
+        <a href="/en/guides/macos-app-damaged.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#icon-apple"/></svg>
+          <span><strong>macOS</strong><small>Resolve the “damaged app” warning</small></span>
+        </a>
       </li>
     </ul>
-
-    <p>Didn't find your answer? See the <a href="/en/#faq">FAQ on the overview page</a> or ask on <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a>. These guides are also available <a href="/guides/" hreflang="zh-CN" lang="zh-CN">in Chinese (中文教程)</a>.</p>
-    <p>Source code and issues: <a href="https://github.com/TF49/AI-Helper">GitHub (MIT)</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a></p>
+    <p class="empty" hidden>No matching guides. <button type="button">Clear filters</button></p>
+    <p class="support-links">Need help? <a href="/en/#faq">FAQ</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues ↗</a></p>
   </main>
 
   <footer class="doc-footer">

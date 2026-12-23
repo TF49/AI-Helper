@@ -19,7 +19,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,7 +32,7 @@
         "description": "排查 ChatGPT 桌面端的 ~/.codex/config.toml 修改不生效：model_provider 与 model_providers、base_url、wire_api、Key 的存放位置、profile 覆盖、TOML 语法错误、Claude 模型限制，以及 AI Helper 写入的字段。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-12-22",
+        "dateModified": "2026-12-23",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "about": [{ "@type": "SoftwareApplication", "name": "ChatGPT Desktop" }, { "@type": "SoftwareApplication", "name": "Bob AI Helper" }]
@@ -83,6 +83,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -90,22 +91,23 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / ChatGPT 桌面端 config.toml 不生效排查</p>
-    <article>
-      <h1>ChatGPT 桌面端修改 config.toml 不生效怎么排查</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-22">2026-12-22</time> · 作者 <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>ChatGPT Desktop · 排查 config.toml 不生效</h1>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>ChatGPT 桌面端只在启动时读取 <code>~/.codex/config.toml</code>。改了不生效时依次检查：文件是否就是当前用户目录下的那一份（Windows 为 <code>%USERPROFILE%\.codex\config.toml</code>）；顶层 <code>model_provider</code> 是否指向你在 <code>[model_providers.xxx]</code> 中定义的 provider；<code>base_url</code> 是否以 <code>/v1</code> 结尾；<code>env_key</code> 是否指向 <code>CUSTOM_OPENAI_API_KEY</code>；是否有 profile 覆盖了顶层设置；模型是否为 GPT 系列；TOML 语法是否正确。最后彻底退出 ChatGPT 桌面端再重新打开。</p>
+        <p>客户端只在启动时读取配置。确认文件位置、服务商和密钥后，完全退出并重启。</p>
+        <ul class="guide-flow" aria-label="快速跳转"><li><a href="#part-2">确认文件</a></li><li><a href="#part-3">核对服务商</a></li><li><a href="#part-5">检查密钥</a></li></ul>
       </div>
 
-      <h2>症状、原因与处理速查</h2>
+      <h2 id="part-1">症状、原因与处理速查</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -125,14 +127,14 @@
         </table>
       </div>
 
-      <h2>一、确认改的是 ChatGPT 实际读取的文件</h2>
+      <h2 id="part-2">一、确认改的是 ChatGPT 实际读取的文件</h2>
       <ul>
         <li>macOS：<code>~/.codex/config.toml</code>。</li>
         <li>Windows：<code>C:\Users\你的用户名\.codex\config.toml</code>（即 <code>%USERPROFILE%\.codex\config.toml</code>）。注意文件扩展名必须是 <code>.toml</code>，资源管理器隐藏扩展名时容易存成 <code>config.toml.txt</code>。</li>
         <li>AI Helper 始终写入当前用户目录下的 <code>~/.codex/config.toml</code>。如果你在其他目录下改了一份同名文件，ChatGPT 桌面端不会读取它。</li>
       </ul>
 
-      <h2>二、model_provider 与 model_providers 不要混淆</h2>
+      <h2 id="part-3">二、model_provider 与 model_providers 不要混淆</h2>
       <p>这是最常见的“不生效”原因。两者作用不同：</p>
       <ul>
         <li><code>[model_providers.custom]</code>（复数，表）：定义一个名为 <code>custom</code> 的 provider 的连接参数，如 <code>base_url</code>、<code>env_key</code>。</li>
@@ -148,11 +150,11 @@ base_url = "https://bob-api.com/v1"
 env_key = "CUSTOM_OPENAI_API_KEY"
 wire_api = "responses"</code></pre>
 
-      <h2>三、base_url 与 wire_api</h2>
+      <h2 id="part-4">三、base_url 与 wire_api</h2>
       <p>客户端会直接在 <code>base_url</code> 后面拼接接口路径，因此 <code>base_url</code> 需要以 <code>/v1</code> 结尾，手动编辑时容易漏掉。AI Helper 保存时会写入所选节点的地址并自动补上 <code>/v1</code>，例如选择 BobAPI 官方节点时写入 <code>https://bob-api.com/v1</code>。</p>
       <p><code>wire_api</code> 指定以哪种协议请求该 provider。切换到 BobAPI 时，AI Helper 会在 <code>custom</code> 中设置 <code>wire_api = "responses"</code>，并移除旧版本写入的无效字段 <code>api = "openai-responses"</code>。它的连通性测试向 <code>/v1/responses</code> 发送请求，测试通过说明所选节点和模型可以通过 OpenAI Responses API 调用。测试返回 404 时，请从读取到的模型列表中重新选择模型，或切换到另一个节点重试。</p>
 
-      <h2>四、Key 放在哪里：Windows 与 macOS 不同</h2>
+      <h2 id="part-5">四、Key 放在哪里：Windows 与 macOS 不同</h2>
       <ul>
         <li><strong>Windows：</strong>provider 中写 <code>env_key = "CUSTOM_OPENAI_API_KEY"</code>，Key 放在同名的用户环境变量中。AI Helper 会把 Key 写入当前用户的环境变量并通知系统刷新。已经在运行的 ChatGPT 不会获得新值，请彻底退出 ChatGPT（包括托盘中的进程）后重新打开。</li>
         <li><strong>macOS</strong> 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。</li>
@@ -162,7 +164,7 @@ wire_api = "responses"</code></pre>
 if ([Environment]::GetEnvironmentVariable("CUSTOM_OPENAI_API_KEY", "User")) { "已设置" } else { "未设置" }</code></pre>
       <div class="note">切换到 BobAPI 时会替换旧变量名。请勿把密钥或包含旧密钥的备份文件发给他人。</div>
 
-      <h2>五、TOML 语法错误</h2>
+      <h2 id="part-6">五、TOML 语法错误</h2>
       <ul>
         <li><strong>中文引号：</strong>用中文输入法输入的 <code>“ ”</code> 不是合法的 TOML 引号，字符串必须使用英文 <code>"</code> 或 <code>'</code>。</li>
         <li><strong>重复的表：</strong>同一个 <code>[model_providers.custom]</code> 写了两次会导致解析失败，请合并为一处。</li>
@@ -172,11 +174,11 @@ if ([Environment]::GetEnvironmentVariable("CUSTOM_OPENAI_API_KEY", "User")) { "�
       <p>可以用 Python 3.11 及以上版本快速检查语法，出错时会指出行号：</p>
       <pre><code>python -c "import tomllib, pathlib; tomllib.loads((pathlib.Path.home()/'.codex'/'config.toml').read_text(encoding='utf-8')); print('OK')"</code></pre>
 
-      <h2>六、旧版 profile 影响了节点选择</h2>
+      <h2 id="part-7">六、旧版 profile 影响了节点选择</h2>
       <p>旧版 profile 可以覆盖顶层模型和节点，部分新版 Codex 不再接受顶层 profile 选择器。使用 BobAPI 一键配置时，AI Helper 会迁移审批和沙箱设置，移除旧选择器，写入新的模型和节点。</p>
       <p>AI Helper 保留原有的 <code>[profiles]</code> 表。若你在启动命令中显式指定了额外的配置文件或模型，请同时检查启动参数。</p>
 
-      <h2>七、AI Helper 写入了什么</h2>
+      <h2 id="part-8">七、AI Helper 写入了什么</h2>
       <p>工作台的 ChatGPT 一键配置会先测试 BobAPI 节点，测试通过后才写入本地配置。保存后，AI Helper 会重新读取文件并核对节点、模型、协议和密钥。</p>
       <div class="table-wrap">
         <table>
@@ -196,7 +198,7 @@ if ([Environment]::GetEnvironmentVariable("CUSTOM_OPENAI_API_KEY", "User")) { "�
       </div>
       <p>同目录下的 <code>config.toml.bak</code> 只保留最近一次覆盖前的版本。首次修改前 AI Helper 还会单独保存快照，可在设置页通过「恢复所有客户端原生配置」还原。切换到 BobAPI 时，AI Helper 会清理旧模型目录设置和 <code>custom</code> 中的旧请求头、查询参数、用量查询地址和认证方式。</p>
 
-      <h2>常见问题</h2>
+      <h2 id="part-9">常见问题</h2>
       <h3>model_provider 和 model_providers 有什么区别？</h3>
       <p><code>model_providers</code>（复数）是一组表，用来定义各个 provider 的 <code>base_url</code>、<code>env_key</code> 等连接参数，例如 <code>[model_providers.custom]</code>；<code>model_provider</code>（单数）是顶层的一个字符串，用来选择当前使用哪个 provider，例如 <code>model_provider = "custom"</code>。只定义了 <code>[model_providers.custom]</code> 而没有把 <code>model_provider</code> 指向它，ChatGPT 桌面端仍会使用默认 provider。</p>
       <h3>base_url 要不要带 /v1？</h3>
@@ -210,7 +212,7 @@ if ([Environment]::GetEnvironmentVariable("CUSTOM_OPENAI_API_KEY", "User")) { "�
       <h3>AI Helper 会覆盖我的 config.toml 吗？</h3>
       <p>AI Helper 会保留无关设置，在修改前备份已有文件。切换到 BobAPI 时会清理旧路由参数、协议冲突和重复的密钥引用。文件缺失或为空时会自动初始化，TOML 语法错误时会停止写入并保留原文件。</p>
 
-      <h2>参考：OpenAI 官方文档</h2>
+      <h2 id="part-10">参考：OpenAI 官方文档</h2>
       <ul>
         <li><a href="https://developers.openai.com/codex/config-advanced">高级配置：自定义 model_providers 与 profiles（config.toml 格式说明）</a></li>
       </ul>

@@ -21,7 +21,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -34,7 +34,7 @@
         "description": "清除 macOS Gatekeeper 隔离标记，使 AI Helper 可以正常打开。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-22",
+        "dateModified": "2026-12-23",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "step": [
@@ -79,6 +79,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -86,30 +87,30 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/macos-app-damaged.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / macOS 提示已损坏</p>
-    <article>
-      <h1>macOS 打开 AI Helper 提示“已损坏，无法打开”怎么办</h1>
-      <p class="doc-meta">适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 <time class="last-updated" datetime="2026-12-22">2026-12-22</time> · 作者 <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>macOS · 处理“已损坏”提示</h1>
+      <p class="doc-meta">适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>安装包本身没有损坏。AI Helper 是 MIT 开源软件，没有经过 Apple 公证，macOS Gatekeeper 会给从网上下载的文件加上隔离标记并阻止打开。打开「终端」执行下面这条命令清除标记，再双击打开即可：</p>
-        <pre><code>xattr -cr /Applications/AI\ Helper.app</code></pre>
-      </div>
+        <p>先确认下载来源、校验值和芯片版本。若无法确认来源，请勿解除隔离。</p>
+        <ul class="guide-flow" aria-label="快速跳转"><li><a href="#part-4">核对版本</a></li><li><a href="#part-1">查看提示</a></li><li><a href="#part-3">打开方式</a></li></ul>
+        <pre><code>xattr -cr /Applications/AI\ Helper.app</code></pre></div>
 
-      <h2>你可能看到的提示</h2>
+      <h2 id="part-1">你可能看到的提示</h2>
       <ul>
         <li>“AI Helper”已损坏，无法打开。你应该将它移到废纸篓。</li>
         <li>无法打开“AI Helper”，因为无法验证开发者。</li>
         <li>Apple 无法检查其是否包含恶意软件。</li>
       </ul>
 
-      <h2>方法一：用终端清除隔离标记（推荐）</h2>
+      <h2 id="part-2">方法一：用终端清除隔离标记（推荐）</h2>
       <ol>
         <li>打开下载的 DMG，把 <strong>AI Helper</strong> 拖入「应用程序」文件夹。</li>
         <li>打开「终端」（在启动台或 Spotlight 中搜索“终端”）。</li>
@@ -118,15 +119,15 @@
       </ol>
       <p><code>xattr -cr</code> 会递归删除应用包上的扩展属性，其中包括 <code>com.apple.quarantine</code> 隔离标记，不会修改应用本身的代码。</p>
 
-      <h2>方法二：右键打开</h2>
+      <h2 id="part-3">方法二：右键打开</h2>
       <p>在「访达」中找到 AI Helper，按住 Control 键点击（或右键点击），选择「打开」，在弹出的对话框中再次点击「打开」。如果系统没有提供「打开」按钮，请到「系统设置 → 隐私与安全性」页面底部，点击「仍要打开」。</p>
 
-      <h2>下载的是正确的版本吗？</h2>
+      <h2 id="part-4">下载的是正确的版本吗？</h2>
       <p>Apple Silicon 芯片（M1 至 M5 系列）的 Mac 请下载 <code>aarch64</code> 版 DMG；Intel 处理器的 Mac 请下载 <code>x64</code> 版 DMG。可以在「关于本机」中查看芯片类型。</p>
 
       <div class="note">请只从 <a href="/#downloads">AI Helper 官网</a> 或 <a href="https://github.com/TF49/AI-Helper/releases">GitHub Releases</a> 下载安装包，不要对来源不明的应用执行上面的命令。官网提供每个安装包的 SHA-256 校验值。</div>
 
-      <h2>常见问题</h2>
+      <h2 id="part-5">常见问题</h2>
       <h3>为什么 macOS 会提示 AI Helper“已损坏”？</h3>
       <p>安装包本身没有损坏。AI Helper 是 MIT 开源软件，没有经过 Apple 公证，macOS Gatekeeper 会给从网上下载的应用加上隔离标记并阻止打开。清除隔离标记后即可正常使用。</p>
       <h3>执行 xattr -cr 命令安全吗？</h3>
@@ -136,7 +137,7 @@
       <h3>Apple Silicon 和 Intel Mac 分别下载哪个 DMG？</h3>
       <p>Apple Silicon 芯片（M1 至 M5 系列）的 Mac 请下载 <code>aarch64</code> 版 DMG，Intel 处理器的 Mac 请下载 <code>x64</code> 版 DMG，可以在「关于本机」中查看芯片类型。AI Helper 需要 macOS 11 或更高版本。</p>
 
-      <h2>参考：Apple 官方说明</h2>
+      <h2 id="part-6">参考：Apple 官方说明</h2>
       <ul>
         <li><a href="https://support.apple.com/zh-cn/102445">在 Mac 上安全地打开 App（Gatekeeper）</a></li>
       </ul>

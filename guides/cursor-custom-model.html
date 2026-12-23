@@ -21,7 +21,7 @@
   <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94">
+  <link rel="stylesheet" href="/assets/docs.css?v=1.0.94-daylight">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -34,7 +34,7 @@
         "description": "使用 AI Helper 的本地 Bridge，让 Cursor 通过 OpenAI 兼容接口使用第三方模型。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-23",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "Cursor" }],
@@ -82,6 +82,7 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=1.0.94-daylight"></script>
 </head>
 
 <body>
@@ -89,29 +90,30 @@
     <div class="doc-nav-inner">
       <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/cursor-custom-model.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / Cursor 配置第三方模型</p>
-    <article>
-      <h1>如何给 Cursor 配置 glm-5.3 等第三方模型</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-21">2026-12-21</time> · 作者 <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>Cursor · 接入第三方模型</h1>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>只改 OpenAI Base URL 不够，因为 Cursor 使用 Connect-RPC / HTTP2 通信。MIT 开源的 AI Helper 在本机运行 Bridge（默认 <code>127.0.0.1:8969</code>），把 Cursor 请求转换后转发到你在面板中选择的 BobAPI 节点，填入 API Key 和模型后即可使用 BobAPI 上的 glm-5.3 等模型。</p>
+        <p>Cursor 的 Agent 请求需要本地 Bridge 转换协议，默认端口为 8969。</p>
+        <ul class="guide-flow" aria-label="快速跳转"><li><a href="#part-1">准备客户端</a></li><li><a href="#part-2">设置模型</a></li><li><a href="#part-4">检查连接</a></li></ul>
       </div>
 
-      <h2>准备工作</h2>
+      <h2 id="part-1">准备工作</h2>
       <ul>
         <li>已安装 Cursor，并至少启动过一次。</li>
         <li>Bob API 账号的 API Key（也可以在 AI Helper 中登录账号后一键配置）。</li>
         <li>已安装 AI Helper（<a href="/#downloads">下载地址</a>，Windows 10/11 或 macOS 11+）。</li>
       </ul>
 
-      <h2>配置步骤</h2>
+      <h2 id="part-2">配置步骤</h2>
       <ol>
         <li><strong>打开 Cursor 面板。</strong>启动 AI Helper，首页会自动检测 Cursor 的安装路径；进入 Cursor 配置面板。</li>
         <li><strong>选择节点并填写 API Key。</strong>接入节点可选「BobAPI 官方节点」（<code>https://bob-api.com/</code>，推荐首选）或「TaijiAI 加速节点」（<code>https://taijiai.online/</code>，备用专线），然后输入 API Key。手动填写的 Key 首次用于某个节点时，需点击「确认用于此节点」；从 Bob API 账号选择的 Key 和一键配置只能用于 BobAPI 官方节点。</li>
@@ -121,7 +123,7 @@
         <li><strong>重启 Cursor。</strong>点击「重启 Cursor」，然后在 Cursor 的模型选择器中选择刚才配置的模型。</li>
       </ol>
 
-      <h2>只改 Base URL 与使用 AI Helper Bridge 的区别</h2>
+      <h2 id="part-3">只改 Base URL 与使用 AI Helper Bridge 的区别</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -137,7 +139,7 @@
 
       <div class="note">如果你使用 Bob API 账号登录 AI Helper 并执行「一键配置」，Cursor 会自动使用「Claude code Max」分组（Bob API 账号下 Claude Code 与 Cursor 共用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 API Key，推荐模型为 <code>claude-sonnet-5-5</code>；账号下没有该分组的 Key 时会自动创建。手动配置时仍可选择 <code>glm-5.3</code> 等其他模型。</div>
 
-      <h2>Bridge 支持哪些能力</h2>
+      <h2 id="part-4">Bridge 支持哪些能力</h2>
       <ul>
         <li>Cursor 请求与 OpenAI 兼容请求之间的双向转换，支持流式响应。</li>
         <li>文本、思考内容（reasoning）和图片输入。</li>
@@ -146,13 +148,13 @@
       </ul>
       <p>关闭 AI Helper 主窗口后，它会留在系统托盘中，Bridge 继续运行；从托盘彻底退出后 Bridge 才会停止，此时 Cursor 中的第三方模型将不可用。</p>
 
-      <h2>安全措施</h2>
+      <h2 id="part-5">安全措施</h2>
       <p>Bridge 只监听本机回环地址。每条连接的第一个请求会根据对端端口找到发起连接的进程，只接受与 AI Helper 属于同一系统用户的进程，无法确认时一律拒绝；同时校验 Host、Origin 和 Content-Type。</p>
 
-      <h2>如何还原为 Cursor 官方连接</h2>
+      <h2 id="part-6">如何还原为 Cursor 官方连接</h2>
       <p>在 Cursor 面板中点击「恢复官方连接」，或在 AI Helper 设置页使用一键恢复：Bridge 会停止，Cursor 客户端补丁会被还原。</p>
 
-      <h2>常见问题</h2>
+      <h2 id="part-7">常见问题</h2>
       <h3>端口 8969 被占用怎么办？</h3>
       <p>在 Cursor 面板的「Bridge 网关端口」中改成其他空闲端口并保存，然后点击「重启 Cursor」。如果 Cursor 已接入 AI Helper，重启前会按新端口重新修补客户端。</p>
       <h3>Cursor 升级后第三方模型失效了？</h3>
@@ -162,7 +164,7 @@
       <h3>Cursor Agent 修改文件时提示“该工作区尚未授权”怎么办？</h3>
       <p>Bridge 只允许 Cursor Agent 在已授权的工作区内写入或删除文件。打开 AI Helper 的 Cursor 面板，在「待授权请求」中点击「允许」后重试即可；授权记录保存在 <code>~/.ai-helper/agent_workspaces.json</code>，可在「已授权工作区」中撤销。</p>
 
-      <h2>参考：Cursor 官方文档</h2>
+      <h2 id="part-8">参考：Cursor 官方文档</h2>
       <ul>
         <li><a href="https://cursor.com/help/models-and-usage/api-keys">Bring your own API key（Cursor 官方的自带 Key 方式）</a></li>
       </ul>

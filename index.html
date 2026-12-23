@@ -7,7 +7,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="theme-color" content="#f8faff">
+  <meta name="theme-color" content="#f6fcfb">
   <title>Bob AI Helper：一键配置 Cursor、Claude Code、ChatGPT 的 API 与模型 | 开源桌面工具 (Windows &amp; macOS)</title>
   <meta name="description"
     content="Bob AI Helper（简称 AI Helper）是一款 MIT 开源、本地运行的桌面工具，在 Windows 和 macOS 上一键为 Cursor、Claude Code、ChatGPT 桌面端、WorkBuddy、Accio Work 与 DeepSeek Harness 配置 BobAPI 节点、API Key 和模型。只改 API 相关字段并保留原有设置，保存前做流式连通性测试，Cursor 通过本地 Bridge 接入 glm-5.3 等第三方模型。">
@@ -44,241 +44,331 @@
 
   <!-- Structured Data -->
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "@id": "https://helper.bob-api.com/#organization",
-        "name": "Bob AI Helper",
-        "url": "https://helper.bob-api.com/",
-        "logo": "https://helper.bob-api.com/assets/logo.png",
-        "sameAs": [
-          "https://github.com/TF49/AI-Helper"
-        ]
-      },
-      {
-        "@type": "WebSite",
-        "@id": "https://helper.bob-api.com/#website",
-        "url": "https://helper.bob-api.com/",
-        "name": "Bob AI Helper",
-        "alternateName": "AI Helper",
-        "description": "开源 AI 编程客户端配置工具（Cursor / Claude Code / ChatGPT）",
-        "inLanguage": "zh-CN",
-        "publisher": {
-          "@id": "https://helper.bob-api.com/#organization"
-        }
-      },
-      {
-        "@type": "WebPage",
-        "@id": "https://helper.bob-api.com/#webpage",
-        "url": "https://helper.bob-api.com/",
-        "name": "Bob AI Helper：一键配置 Cursor、Claude Code、ChatGPT 的 API 与模型",
-        "inLanguage": "zh-CN",
-        "isPartOf": {
-          "@id": "https://helper.bob-api.com/#website"
-        },
-        "about": {
-          "@id": "https://helper.bob-api.com/#software"
-        },
-        "dateModified": "2026-12-22"
-      },
-      {
-        "@type": "SoftwareApplication",
-        "@id": "https://helper.bob-api.com/#software",
-        "name": "Bob AI Helper",
-        "alternateName": [
-          "AI Helper",
-          "AI Helper 桌面客户端",
-          "AI Helper for Cursor / Claude Code / ChatGPT"
-        ],
-        "description": "Bob AI Helper（简称 AI Helper）是一款 MIT 开源、本地运行的桌面工具，用于在 Windows 和 macOS 上统一配置 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型，并提供流式连通性测试、Cursor / Accio Work 本地协议 Bridge、DeepSeek Harness 按协议自动分流路由与客户端启动管理。",
-        "applicationCategory": "DeveloperApplication",
-        "applicationSubCategory": "AI 编程客户端配置管理",
-        "operatingSystem": "Windows 10, Windows 11, macOS 11+",
-        "processorRequirements": "x64 (Windows); Apple Silicon (aarch64) 或 Intel x64 (macOS)",
-        "softwareRequirements": "Windows 需要 Microsoft Edge WebView2 Runtime",
-        "softwareVersion": "1.0.94",
-        "dateModified": "2026-12-22",
-        "license": "https://opensource.org/licenses/MIT",
-        "isAccessibleForFree": true,
-        "downloadUrl": "https://github.com/TF49/AI-Helper/releases/latest",
-        "installUrl": "https://helper.bob-api.com/#downloads",
-        "releaseNotes": "https://github.com/TF49/AI-Helper/releases",
-        "codeRepository": "https://github.com/TF49/AI-Helper",
-        "image": "https://helper.bob-api.com/assets/app-preview.png",
-        "screenshot": "https://helper.bob-api.com/assets/app-preview.png",
-        "featureList": [
-          "自动探测 Claude Code、ChatGPT Desktop、Cursor、WorkBuddy、Accio Work、DeepSeek Harness",
-          "写入各客户端的 API 地址、API Key 与模型配置",
-          "内置 BobAPI 官方节点与 TaijiAI 备用节点，手动填写 API Key 或登录 Bob API 账号一键配置",
-          "保存前执行真实流式连通性测试",
-          "Cursor 本地 Connect-RPC / HTTP2 Bridge（默认 127.0.0.1:8969）",
-          "Accio Work 本地 Bridge（默认 127.0.0.1:8787）",
-          "DeepSeek Harness 一个 API Key 按协议自动分流到 Claude / GPT / 国产模型三条路由，无损写入 YAML 配置",
-          "首次修改前保存配置快照，支持一键恢复",
-          "签名校验的多源自动更新"
-        ],
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        },
-        "author": {
-          "@id": "https://helper.bob-api.com/about.html#maintainer"
-        },
-        "maintainer": {
-          "@id": "https://helper.bob-api.com/about.html#maintainer"
-        },
-        "publisher": {
-          "@id": "https://helper.bob-api.com/#organization"
-        }
-      },
-      {
-        "@type": "Person",
-        "@id": "https://helper.bob-api.com/about.html#maintainer",
-        "name": "TF49",
-        "description": "Bob AI Helper 的作者与维护者",
-        "url": "https://helper.bob-api.com/about.html",
-        "sameAs": [
-          "https://github.com/TF49"
-        ]
-      },
-      {
-        "@type": "SoftwareSourceCode",
-        "@id": "https://github.com/TF49/AI-Helper#source",
-        "name": "AI-Helper",
-        "codeRepository": "https://github.com/TF49/AI-Helper",
-        "license": "https://opensource.org/licenses/MIT",
-        "programmingLanguage": [
-          "Rust",
-          "TypeScript"
-        ],
-        "runtimePlatform": "Tauri 2",
-        "targetProduct": {
-          "@id": "https://helper.bob-api.com/#software"
-        }
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://helper.bob-api.com/#faq",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Bob AI Helper 是什么？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Bob AI Helper（简称 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上统一配置 AI 编程客户端的 API 地址、API Key 和模型。它支持 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 和 DeepSeek Harness，会自动探测这些客户端、写入它们的本地配置文件、做流式连通性测试，并在需要时启动或重启客户端。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "AI Helper 支持哪些 AI 编程客户端？各自的配置写到哪里？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "目前支持 6 款：Claude Code（~/.claude/settings.json）、ChatGPT Desktop（~/.codex/config.toml）、Cursor（~/.ai-helper/cursor_config.json，经本地 Bridge 接入）、WorkBuddy（~/.workbuddy/models.json）、Accio Work（~/.ai-helper/accio_config.json，经本地 Bridge 接入）以及 DeepSeek Harness 桌面版（~/.dsh/profiles/desktop/cordis.patch.yml，设置了 DSH_HOME 时以其为准）。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "可以连接哪些 API 节点？API Key 从哪里来？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "AI Helper 配合 Bob API 服务使用。每个客户端面板都可以选择 BobAPI 官方节点（https://bob-api.com）或 TaijiAI 加速节点（备用线路），然后手动填写 API Key 并选择模型，也可以读取节点的模型列表；登录 Bob API 账号后可以一键配置，自动选用对应分组的 Key。所有请求仅走 HTTPS。从账号获取的 Key 和一键配置只能用于 BobAPI 官方节点；手动填写的 Key 首次用于某个节点时，需要点一次「确认用于此节点」，之后才能测试、获取模型或保存。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "一键配置会给每个客户端设置什么模型？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "一键配置需要登录 Bob API 账号，并按客户端分组写入 API Key 和推荐模型：Claude Code 与 Cursor 使用 claude-sonnet-5-5；ChatGPT 使用 gpt-5.6-sol；WorkBuddy 与 Accio Work 使用 glm-5.3；DeepSeek Harness 使用「国产Token计划」分组（Bob API 账号下国产模型专用的令牌分组）的 Key，写入该 Key 下全部可对话模型，默认模型为 deepseek-v4.1-flash。如果账号下没有对应分组的 API Key，AI Helper 会自动创建一个。手动配置时可以改用节点上的其他模型。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "一键配置会覆盖我原有的配置吗？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "AI Helper 只修改与接入相关的字段（API 地址、Key、模型），Claude Code、ChatGPT 和 WorkBuddy 的其他配置会被保留；WorkBuddy 中你手动添加的其他模型不会被删除；DeepSeek Harness 只写入 aihelper-* 路由和 AIHELPER_* 密钥引用，你的自建路由、注释和官方账号路由逐字节保留。首次修改前会保存原配置快照，可在设置页一键恢复。重要配置仍建议自行备份。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "API Key 会上传到云端服务器吗？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "不会。配置写入全部在本机完成，会话凭据在 Windows 上由 DPAPI、在 macOS 上由钥匙串保护。只有在你执行连通性测试，或 AI 编程客户端发起模型请求时，API Key 才会发送到你配置的那个 API 地址。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Cursor 为什么需要本地 Bridge？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Cursor 的部分通信使用 Connect-RPC / HTTP2 和内部消息格式，只改一个 OpenAI Base URL 无法完整接入第三方模型。AI Helper 在本机运行一个 Bridge（默认监听 127.0.0.1:8969），负责在 Cursor 请求与 OpenAI 兼容接口之间做协议转换，并支持流式响应、思考内容和图片输入。对 Cursor 客户端的修补可以随时还原。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "配置 DeepSeek Harness 会影响我的 DeepSeek 官方账号吗？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "不会。AI Helper 只配置 DeepSeek Harness 桌面版（~/.dsh/profiles/desktop/cordis.patch.yml，设置了 DSH_HOME 时以其为准），只写入 aihelper-* 路由和 AIHELPER_* 密钥引用。DeepSeek 官方账号登录、官方 API Key 路由（api.deepseek.com）和你自建的路由都原样保留；如果默认模型指向官方模型，保存时也保持不变。首次使用前请先启动一次 DeepSeek Harness 完成初始化，保存后重启 DeepSeek Harness 即可看到新路由。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "未登录时点击“一键配置”会怎样？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "AI Helper 会先弹出登录引导，并记住你刚才要执行的配置操作。登录成功后会自动继续执行，不需要再点一次按钮。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "AI Helper 是免费开源的吗？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "是。AI Helper 以 MIT 许可证开源，源码托管在 GitHub（TF49/AI-Helper），个人和企业都可以免费使用。客户端本身不收费，调用模型产生的费用按 Bob API 的用量计费。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "macOS 应该下载哪个 DMG 安装包？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Apple Silicon 芯片（M1 至 M5 系列，含 Pro / Max / Ultra）的 Mac 请下载 aarch64 版 DMG；Intel 处理器的 Mac 请下载 x64 版 DMG。可以在「关于本机」中查看芯片类型。macOS 需要 11 或更高版本。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "macOS 首次打开提示“已损坏”或“无法验证开发者”怎么办？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "这是 macOS Gatekeeper 对未经 Apple 公证的应用的默认隔离。在「终端」执行 xattr -cr /Applications/AI\\ Helper.app 清除隔离标记即可；也可以在「访达」中右键点击 AI Helper，选择「打开」并确认。详细步骤见 macOS 提示“已损坏”的解决方法。"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "AI Helper 能识别 Homebrew 和 NVM 安装的 CLI 吗？",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "能。macOS 上的图形应用不会继承终端的环境变量，所以 AI Helper 会主动检查 /opt/homebrew/bin、/usr/local/bin，并遍历 ~/.nvm/versions/node 选取最高版本的 Node.js，以找到通过 npm 全局安装的 Claude Code。"
-            }
-          }
-        ]
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://helper.bob-api.com/#organization",
+      "name": "Bob AI Helper",
+      "url": "https://helper.bob-api.com/",
+      "logo": "https://helper.bob-api.com/assets/logo.png",
+      "sameAs": [
+        "https://github.com/TF49/AI-Helper"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://helper.bob-api.com/#website",
+      "url": "https://helper.bob-api.com/",
+      "name": "Bob AI Helper",
+      "alternateName": "AI Helper",
+      "description": "开源 AI 编程客户端配置工具（Cursor / Claude Code / ChatGPT）",
+      "inLanguage": "zh-CN",
+      "publisher": {
+        "@id": "https://helper.bob-api.com/#organization"
       }
-    ]
-  }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://helper.bob-api.com/#webpage",
+      "url": "https://helper.bob-api.com/",
+      "name": "Bob AI Helper：一键配置 Cursor、Claude Code、ChatGPT 的 API 与模型",
+      "inLanguage": "zh-CN",
+      "isPartOf": {
+        "@id": "https://helper.bob-api.com/#website"
+      },
+      "about": {
+        "@id": "https://helper.bob-api.com/#software"
+      },
+      "dateModified": "2026-12-23"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://helper.bob-api.com/#software",
+      "name": "Bob AI Helper",
+      "alternateName": [
+        "AI Helper",
+        "AI Helper 桌面客户端",
+        "AI Helper for Cursor / Claude Code / ChatGPT"
+      ],
+      "description": "Bob AI Helper（简称 AI Helper）是一款 MIT 开源、本地运行的桌面工具，用于在 Windows 和 macOS 上统一配置 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型，并提供流式连通性测试、Cursor / Accio Work 本地协议 Bridge、DeepSeek Harness 按协议自动分流路由与客户端启动管理。",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "AI 编程客户端配置管理",
+      "operatingSystem": "Windows 10, Windows 11, macOS 11+",
+      "processorRequirements": "x64 (Windows); Apple Silicon (aarch64) 或 Intel x64 (macOS)",
+      "softwareRequirements": "Windows 需要 Microsoft Edge WebView2 Runtime",
+      "softwareVersion": "1.0.94",
+      "dateModified": "2026-12-23",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "downloadUrl": "https://github.com/TF49/AI-Helper/releases/latest",
+      "installUrl": "https://helper.bob-api.com/#downloads",
+      "releaseNotes": "https://github.com/TF49/AI-Helper/releases",
+      "codeRepository": "https://github.com/TF49/AI-Helper",
+      "image": "https://helper.bob-api.com/assets/app-preview.png",
+      "screenshot": "https://helper.bob-api.com/assets/app-preview.png",
+      "featureList": [
+        "自动探测 Claude Code、ChatGPT Desktop、Cursor、WorkBuddy、Accio Work、DeepSeek Harness",
+        "写入各客户端的 API 地址、API Key 与模型配置",
+        "内置 BobAPI 官方节点与 TaijiAI 备用节点，手动填写 API Key 或登录 Bob API 账号一键配置",
+        "保存前执行真实流式连通性测试",
+        "Cursor 本地 Connect-RPC / HTTP2 Bridge（默认 127.0.0.1:8969）",
+        "Accio Work 本地 Bridge（默认 127.0.0.1:8787）",
+        "DeepSeek Harness 一个 API Key 按协议自动分流到 Claude / GPT / 国产模型三条路由，无损写入 YAML 配置",
+        "首次修改前保存配置快照，支持一键恢复",
+        "签名校验的多源自动更新"
+      ],
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "author": {
+        "@id": "https://helper.bob-api.com/about.html#maintainer"
+      },
+      "maintainer": {
+        "@id": "https://helper.bob-api.com/about.html#maintainer"
+      },
+      "publisher": {
+        "@id": "https://helper.bob-api.com/#organization"
+      }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://helper.bob-api.com/about.html#maintainer",
+      "name": "TF49",
+      "description": "Bob AI Helper 的作者与维护者",
+      "url": "https://helper.bob-api.com/about.html",
+      "sameAs": [
+        "https://github.com/TF49"
+      ]
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://github.com/TF49/AI-Helper#source",
+      "name": "AI-Helper",
+      "codeRepository": "https://github.com/TF49/AI-Helper",
+      "license": "https://opensource.org/licenses/MIT",
+      "programmingLanguage": [
+        "Rust",
+        "TypeScript"
+      ],
+      "runtimePlatform": "Tauri 2",
+      "targetProduct": {
+        "@id": "https://helper.bob-api.com/#software"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://helper.bob-api.com/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "AI Helper 有什么用？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "在 Windows 和 macOS 上统一配置 AI 客户端的 API 地址、密钥和模型。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "配置文件在哪里？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "查看 6 款客户端的配置路径。设置了 DSH_HOME 时，DeepSeek Harness 使用该目录。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "API Key 从哪里来？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "登录 Bob API 可在官方节点一键配置。官方和 TaijiAI 节点也支持手填密钥，首次使用前请确认目标节点。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "默认使用哪些模型？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Claude Code 和 Cursor 用 claude-sonnet-5-5，ChatGPT 用 gpt-5.6-sol，WorkBuddy 和 Accio Work 用 glm-5.3。DeepSeek Harness 导入所有可对话模型，默认用 deepseek-v4.1-flash。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "会覆盖已有设置吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "只更新接入相关字段。首次修改前会备份，可在设置中恢复。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "密钥会发往哪里？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "配置保存在本机。测试连接或调用模型时，密钥会发往你选择的 API 节点。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Cursor 为什么需要 Bridge？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "本地 Bridge 将 Cursor 请求转成模型接口支持的格式。默认地址为 127.0.0.1:8969，可还原客户端修改。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "会影响 DeepSeek 官方账号吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "不会。官方登录和已有路由都保留。先启动一次桌面版，配置后重启。接入教程"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "一键配置需要登录吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "需要。登录 Bob API 后会自动继续。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "如何收费？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "客户端免费，采用 MIT 许可。模型调用由 Bob API 按量计费。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Mac 选哪个安装包？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "在「关于本机」查看芯片。M 系列选 ARM64，Intel 选 x64。需要 macOS 11 或更高版本。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Mac 提示“已损坏”怎么办？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "先核对来源和校验值，再按安装指引操作。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "能识别 Homebrew 和 NVM 吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "能。AI Helper 会自动查找这些环境中的命令行工具。"
+          }
+        }
+      ]
+    }
+  ]
+}
   </script>
 </head>
 
 <body>
+  <script>
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches || location.hash) {
+      document.documentElement.classList.add("intro-skip");
+    } else {
+      document.documentElement.classList.add("intro-active");
+    }
+  </script>
+  <!-- 品牌开场动画：GSAP 分字遮罩揭示 + 弹性 SVG 弧线幕布 -->
+  <div class="brand-intro" id="brand-intro" role="dialog" aria-modal="true" aria-label="Bob AI 开场动画">
+    <svg class="intro-curtain-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="intro-curtain-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f7fcfb" />
+          <stop offset="55%" stop-color="#eaf8f4" />
+          <stop offset="100%" stop-color="#d7f3ea" />
+        </linearGradient>
+      </defs>
+      <path id="intro-curtain-path" fill="url(#intro-curtain-grad)" d="M 0,0 L 1000,0 L 1000,1000 Q 500,1000 0,1000 Z"></path>
+    </svg>
+    <div class="intro-ambient" aria-hidden="true">
+      <div class="intro-orb intro-orb-a"></div>
+      <div class="intro-orb intro-orb-b"></div>
+      <div class="intro-grid"></div>
+    </div>
+    <div class="intro-center">
+      <div class="intro-logo-wrap">
+        <span class="intro-logo-ring" aria-hidden="true"></span>
+        <img src="assets/logo.png?v=1.0.92-brand" alt="" width="64" height="64" class="intro-logo">
+      </div>
+      <div class="intro-slogan" aria-label="Bob AI，只做靠谱的 AI">
+        <div class="intro-line">
+          <span class="intro-mask"><span class="intro-brand">Bob AI</span><span class="intro-punct">，</span></span>
+        </div>
+        <div class="intro-line intro-line-sub">
+          <span class="intro-mask">
+            <span class="intro-char">只</span><span class="intro-char">做</span><span class="intro-char intro-accent">靠</span><span class="intro-char intro-accent">谱</span><span class="intro-char">的</span><span class="intro-char intro-ai">&nbsp;AI</span>
+          </span>
+        </div>
+      </div>
+      <div class="intro-progress-wrap" aria-hidden="true">
+        <div class="intro-progress-bar"><span id="intro-progress-fill"></span></div>
+        <div class="intro-progress-meta">
+          <span class="intro-caption">BOB AI HELPER · <span class="current-version-tag">v1.0.94</span></span>
+          <span class="intro-counter" id="intro-counter">00</span>
+        </div>
+      </div>
+    </div>
+    <button class="intro-skip-btn" id="intro-skip-btn" type="button">跳过 ↗</button>
+  </div>
   <!-- 全局内联 SVG 图标库 (彻底杜绝 file:/// 协议与静态部署时的 CORS 跨域拦截问题) -->
   <svg xmlns="http://www.w3.org/2000/svg" style="display: none;" aria-hidden="true">
     <defs>
       <!-- Apple/macOS Icon (viewBox 0 0 256 256) -->
+      <symbol id="client-claude" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" />
+      </symbol>
+      <symbol id="client-cursor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2L3 7.2v9.6L12 22l9-5.2V7.2L12 2z" />
+      <path d="M12 12L3 7.2" />
+      <path d="M12 12l9-4.8" />
+      <path d="M12 12v10" />
+      </symbol>
+      <symbol id="client-chatgpt" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path d="M21.55 10.004a5.416 5.416 0 00-.478-4.501c-1.217-2.09-3.662-3.166-6.05-2.66A5.59 5.59 0 0010.831 1C8.39.995 6.224 2.546 5.473 4.838A5.553 5.553 0 001.76 7.496a5.487 5.487 0 00.691 6.5 5.416 5.416 0 00.477 4.502c1.217 2.09 3.662 3.165 6.05 2.66A5.586 5.586 0 0013.168 23c2.443.006 4.61-1.546 5.361-3.84a5.553 5.553 0 003.715-2.66 5.488 5.488 0 00-.693-6.497v.001zm-8.381 11.558a4.199 4.199 0 01-2.675-.954c.034-.018.093-.05.132-.074l4.44-2.53a.71.71 0 00.364-.623v-6.176l1.877 1.069c.02.01.033.029.036.05v5.115c-.003 2.274-1.87 4.118-4.174 4.123zM4.192 17.78a4.059 4.059 0 01-.498-2.763c.032.02.09.055.131.078l4.44 2.53c.225.13.504.13.73 0l5.42-3.088v2.138a.068.068 0 01-.027.057L9.9 19.288c-1.999 1.136-4.552.46-5.707-1.51h-.001zM3.023 8.216A4.15 4.15 0 015.198 6.41l-.002.151v5.06a.711.711 0 00.364.624l5.42 3.087-1.876 1.07a.067.067 0 01-.063.005l-4.489-2.559c-1.995-1.14-2.679-3.658-1.53-5.63h.001zm15.417 3.54l-5.42-3.088L14.896 7.6a.067.067 0 01.063-.006l4.489 2.557c1.998 1.14 2.683 3.662 1.529 5.633a4.163 4.163 0 01-2.174 1.807V12.38a.71.71 0 00-.363-.623zm1.867-2.773a6.04 6.04 0 00-.132-.078l-4.44-2.53a.731.731 0 00-.729 0l-5.42 3.088V7.325a.068.068 0 01.027-.057L14.1 4.713c2-1.137 4.555-.46 5.707 1.513.487.833.664 1.809.499 2.757h.001zm-11.741 3.81l-1.877-1.068a.065.065 0 01-.036-.051V6.559c.001-2.277 1.873-4.122 4.181-4.12.976 0 1.92.338 2.671.954-.034.018-.092.05-.131.073l-4.44 2.53a.71.71 0 00-.365.623l-.003 6.173v.002zm1.02-2.168L12 9.25l2.414 1.375v2.75L12 14.75l-2.415-1.375v-2.75z" />
+      </symbol>
+      <symbol id="client-workbuddy" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path
+        d="M12 2L20.5 12L12 22L3.5 12L12 2Z"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <circle cx="12" cy="12" r="3" fill="currentColor" />
+      </symbol>
+      <symbol id="client-acciowork" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path
+        d="M13.5 2.5L5.5 13.5H11.5L10.5 21.5L18.5 10.5H12.5L13.5 2.5Z"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+      </symbol>
+      <symbol id="client-dsh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+      <path d="M7.5 9h9" />
+      <path d="M7.5 15h9" />
+      <path d="M9.5 6.5v11" />
+      <path d="M14.5 6.5v11" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      </symbol>
       <symbol id="icon-apple" viewBox="0 0 256 256">
         <path fill="currentColor" transform="scale(10.6667)" d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.64-.78 1.08-1.86.96-2.95-1 .04-2.17.65-2.85 1.45-.59.68-1.12 1.77-.98 2.83 1.12.09 2.23-.55 2.87-1.33Z" />
       </symbol>
@@ -368,32 +458,57 @@
   </svg>
 
   <a class="skip-link" href="#main-content">跳到主要内容</a>
-  <div class="ambient-layer" aria-hidden="true">
-    <div class="ambient-orb ambient-orb-cyan"></div>
-    <div class="ambient-orb ambient-orb-violet"></div>
-    <div class="ambient-grid"></div>
-    <canvas id="motion-grid"></canvas>
-  </div>
-
-  <header class="site-nav" id="site-nav">
-    <div class="container nav-shell">
-      <a href="#home" class="brand-unit" aria-label="返回 Bob AI Helper 首页">
-        <img src="assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper 官方 Logo" class="brand-symbol" width="36" height="36">
-        <span class="brand-copy"><strong>Bob AI Helper</strong><span
-            class="version-pill current-version-tag">v1.0.94</span></span>
+  <header class="site-nav bw-nav" id="site-nav">
+    <div class="nav-shell bw-shell">
+      <!-- 左侧：Bob [HELPER] + 滚动时平滑显现的玻璃版本胶囊 -->
+      <a href="#home" class="brand-unit bw-brand" aria-label="返回 Bob AI Helper 首页">
+        <img src="assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" class="brand-symbol" width="32" height="32">
+        <span class="bw-brand-text">
+          <strong>Bob</strong>
+          <span class="bw-tag">HELPER</span>
+          <span class="bw-version current-version-tag">v1.0.94</span>
+        </span>
       </a>
-      <nav class="desktop-nav" aria-label="主导航">
-        <a href="#story" data-nav-section="story">产品演示</a>
-        <a href="#bento" data-nav-section="bento">核心能力</a>
-        <a href="#showcase" data-nav-section="showcase">功能详解</a>
-        <a href="#workflow" data-nav-section="workflow">工作流程</a>
-        <a href="#downloads" data-nav-section="downloads">下载</a>
+
+      <!-- 中部/顶部右侧：玻璃胶囊导航开关（顶栏时右置如 Bob Work 能力|开发者；滚动后居中展开） -->
+      <nav class="desktop-nav bw-pill-nav" aria-label="主导航">
+        <span class="nav-active-pill" aria-hidden="true"></span>
+        <a href="#story" data-nav-section="story">演练场</a>
+        <a href="#bento" data-nav-section="bento">能力</a>
+        <a href="#showcase" data-nav-section="showcase">图解</a>
+        <a href="#updates" data-nav-section="updates">更新</a>
         <a href="#faq" data-nav-section="faq">问答</a>
-        <a href="/guides/">教程</a>
-        <a href="/en/" hreflang="en" lang="en">English</a>
+        <div class="nav-dropdown" data-dropdown="guides">
+          <a href="/guides/" class="nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">教程<svg class="nav-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <div class="nav-dropdown-panel nav-dropdown-mega" role="menu" aria-label="使用教程导航">
+            <div class="nav-dd-col">
+              <div class="nav-dd-label">客户端接入</div>
+              <a role="menuitem" href="/guides/claude-code-custom-api.html" class="nav-dd-link">Claude Code 自定义 API</a>
+              <a role="menuitem" href="/guides/cursor-custom-model.html" class="nav-dd-link">Cursor 自定义模型</a>
+              <a role="menuitem" href="/guides/codex-cli-custom-api.html" class="nav-dd-link">Codex CLI / ChatGPT</a>
+              <a role="menuitem" href="/guides/workbuddy-custom-api.html" class="nav-dd-link">WorkBuddy 配置指南</a>
+              <a role="menuitem" href="/guides/accio-work-custom-api.html" class="nav-dd-link">Accio Work 接入教程</a>
+              <a role="menuitem" href="/guides/deepseek-harness-custom-api.html" class="nav-dd-link">DeepSeek Harness 分流</a>
+            </div>
+            <div class="nav-dd-col">
+              <div class="nav-dd-label">路径与排障</div>
+              <a role="menuitem" href="/guides/ai-coding-config-paths.html" class="nav-dd-link">6 款客户端配置路径</a>
+              <a role="menuitem" href="/guides/macos-app-damaged.html" class="nav-dd-link">macOS 提示“已损坏”</a>
+              <a role="menuitem" href="/guides/claude-code-401-timeout.html" class="nav-dd-link">Claude Code 401 / 超时</a>
+              <a role="menuitem" href="/guides/cursor-custom-model-not-working.html" class="nav-dd-link">Cursor 模型未生效排查</a>
+              <a role="menuitem" href="/guides/codex-config-not-working.html" class="nav-dd-link">Codex 配置不生效排查</a>
+              <a role="menuitem" href="/diagnostics.html" class="nav-dd-link">诊断工具</a>
+              <a role="menuitem" href="/about.html#groups" class="nav-dd-link">密钥分组说明</a>
+              <a role="menuitem" href="/guides/" class="nav-dd-footer">浏览全部教程 →</a>
+            </div>
+          </div>
+        </div>
+        <a href="/en/" hreflang="en" lang="en" class="bw-lang-link">EN</a>
       </nav>
-      <div class="nav-actions">
-        <a class="nav-github" href="https://github.com/TF49/AI-Helper" target="_blank" rel="noopener noreferrer"
+
+      <!-- 右侧操作区（滚动后显现）：GitHub 玻璃胶囊 + 分段式下载胶囊 [下载 | ⌄] -->
+      <div class="nav-actions bw-actions">
+        <a class="nav-github bw-github-pill" href="https://github.com/TF49/AI-Helper" target="_blank" rel="noopener noreferrer"
           aria-label="打开 GitHub 仓库">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path fill="currentColor"
@@ -401,377 +516,443 @@
           </svg>
           <span>GitHub</span>
         </a>
-        <a class="nav-download" href="#downloads">下载客户端</a>
+        <div class="nav-dropdown bw-split-wrap" data-dropdown="downloads">
+          <div class="bw-split-dl">
+            <a class="bw-split-main" href="#downloads">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>下载</span>
+            </a>
+            <span class="bw-split-sep" aria-hidden="true"></span>
+            <button type="button" class="nav-dropdown-trigger bw-split-caret" aria-haspopup="true" aria-expanded="false" aria-label="选择下载平台">
+              <svg class="nav-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <div class="nav-dropdown-panel nav-dropdown-compact bw-dl-panel" role="menu" aria-label="快速下载">
+            <div class="nav-dd-head"><strong>快速下载</strong><span class="current-version-tag">v1.0.94</span></div>
+            <a role="menuitem" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe" class="nav-dd-item"><svg aria-hidden="true"><use href="#icon-windows"/></svg><span><strong>Windows x64</strong><small>官方安装版 · 推荐</small></span></a>
+            <a role="menuitem" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Standalone.zip" class="nav-dd-item"><svg aria-hidden="true"><use href="#icon-package"/></svg><span><strong>Windows 便携版</strong><small>ZIP 解压即用</small></span></a>
+            <a role="menuitem" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-aarch64.dmg" class="nav-dd-item"><svg aria-hidden="true"><use href="#icon-apple"/></svg><span><strong>macOS Apple Silicon</strong><small>M 系列芯片 (ARM64)</small></span></a>
+            <a role="menuitem" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-x64.dmg" class="nav-dd-item"><svg aria-hidden="true"><use href="#icon-cpu"/></svg><span><strong>macOS Intel</strong><small>x86_64 DMG</small></span></a>
+            <a role="menuitem" href="#downloads" class="nav-dd-footer">查看全部版本与镜像 →</a>
+          </div>
+        </div>
         <button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false"
           aria-controls="mobile-menu" aria-label="打开导航菜单"><span></span><span></span></button>
       </div>
     </div>
+    <div class="read-progress" aria-hidden="true"></div>
     <nav class="mobile-menu" id="mobile-menu" aria-label="移动端导航">
-      <a href="#story">产品演示</a><a href="#bento">核心能力</a><a href="#showcase">功能详解</a><a href="#workflow">工作流程</a><a
-        href="#downloads">下载专区</a><a href="#faq">常见问答</a><a href="/guides/">使用教程</a><a href="/en/">English</a>
+      <a href="#story">演练场</a><a href="#bento">核心能力</a><a href="#showcase">功能图解</a><a href="#workflow">配置方式</a><a
+        href="#downloads">下载专区</a><a href="#updates">产品更新</a><a href="#faq">常见问答</a><a href="/guides/">使用教程</a><a href="/en/">English</a>
     </nav>
   </header>
 
   <main id="main-content">
     <section class="hero-section" id="home">
-      <!-- 视差滚动浮动徽章图层 (React-Bits Parallax Floating Badges) -->
-      <div class="parallax-badge-layer" aria-hidden="true">
-        <div class="parallax-badge badge-pos-top-left" data-parallax-speed="0.4" data-depth="22">
-          <svg class="badge-icon" viewBox="0 0 256 256" aria-hidden="true">
-            <use href="#icon-apple" xlink:href="#icon-apple" />
-          </svg>
-          <span class="badge-text"><strong>macOS 原生</strong><small>Apple Silicon M1-M5</small></span>
-        </div>
-        <div class="parallax-badge badge-pos-top-right" data-parallax-speed="-0.35" data-depth="26">
-          <svg class="badge-icon" viewBox="0 0 256 256" aria-hidden="true">
-            <use href="#icon-lightning" xlink:href="#icon-lightning" />
-          </svg>
-          <span class="badge-text"><strong>6 款 AI 编程客户端</strong><small>统一配置 API 与模型</small></span>
-        </div>
-        <div class="parallax-badge badge-pos-bottom-left" data-parallax-speed="-0.25" data-depth="20">
-          <svg class="badge-icon" viewBox="0 0 256 256" aria-hidden="true">
-            <use href="#icon-code" xlink:href="#icon-code" />
-          </svg>
-          <span class="badge-text"><strong>Rust + Tauri 2</strong><small>原生桌面应用</small></span>
-        </div>
-        <div class="parallax-badge badge-pos-bottom-right" data-parallax-speed="0.45" data-depth="28">
-          <svg class="badge-icon" viewBox="0 0 256 256" aria-hidden="true">
-            <use href="#icon-wallet" xlink:href="#icon-wallet" />
-          </svg>
-          <span class="badge-text"><strong>一键配置</strong><small>缺少 Key 时自动创建</small></span>
-        </div>
+      <div class="ambient-layer" aria-hidden="true">
+        <div class="ambient-orb ambient-orb-cyan"></div>
+        <div class="ambient-orb ambient-orb-violet"></div>
+        <div class="ambient-grid"></div>
+        <canvas id="signal-field"></canvas>
       </div>
-
-      <div class="container hero-content">
-        <div class="hero-brand-mark holo-logo" id="hero-holo-logo" role="img" aria-label="Bob AI Helper 全新品牌徽标" title="点击体验 AI Helper 3D 全息能量交互">
-          <!-- 底部 3D 全息发射基座 -->
-          <div class="holo-emitter" aria-hidden="true">
-            <span class="holo-emitter-glow"></span>
-            <span class="holo-beam"></span>
-            <div class="holo-emitter-disc">
-              <span class="holo-ring holo-ring-outer"></span>
-              <span class="holo-ring holo-ring-inner"></span>
-              <span class="holo-core-dot"></span>
-              <span class="holo-pulse-wave"></span>
+      <div class="container">
+        <div class="hero-layout">
+          <div class="hero-copy">
+            <div class="release-line"><span class="current-version-tag">v1.0.94</span> MIT 开源 · 免费桌面工具</div>
+            <h1 class="hero-title">
+              <span class="hero-line"><span>AI 编程工具</span></span>
+              <span class="hero-line"><span>一次配好。</span></span>
+            </h1>
+            <p class="hero-lead">统一管理 6 款客户端的 API 和模型。先测试，再写入本地，保留其他设置。</p>
+            <div class="hero-actions">
+              <a id="btn-hero-download" class="button button-primary" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe">
+                <svg aria-hidden="true"><use href="#icon-download"/></svg>
+                <span id="hero-btn-text">立即下载 Windows 安装包 (v1.0.94)</span>
+              </a>
+              <a class="button button-secondary" href="#story"><svg aria-hidden="true"><use href="#icon-play"/></svg>观看演示</a>
+            </div>
+            <div class="platform-options" role="group" aria-label="切换下载平台">
+              <button type="button" class="hero-pill-btn active" data-target-tab="windows" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-windows"/></svg>Windows x64</button>
+              <button type="button" class="hero-pill-btn" data-target-tab="macos" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-apple"/></svg>macOS</button>
+              <a href="#downloads">全部版本</a>
             </div>
           </div>
-          <!-- 3D 全息徽标主体 -->
-          <div class="holo-logo-stage">
-            <div class="holo-logo-tilt">
-              <span class="holo-nebula" aria-hidden="true"></span>
-              <img src="assets/app-icon-squircle.png?v=1.0.92-brand" alt="Bob AI Helper 应用图标" width="112" height="112" draggable="false">
-              <div class="holo-sheen-mask" aria-hidden="true">
-                <span class="holo-conic-sheen"></span>
-                <span class="holo-scanline"></span>
-                <span class="holo-specular"></span>
-                <span class="holo-surge-flash"></span>
+          <div class="preview-stage">
+          <div class="config-preview" role="group" aria-label="客户端配置预览">
+            <div class="preview-bar">
+              <img src="assets/logo.png?v=1.0.92-brand" width="24" height="24" alt="">Bob AI Helper
+              <span>模拟演示</span>
+              <button id="verify-preview" type="button" aria-label="重播模拟验证"><svg aria-hidden="true"><use href="#icon-refresh"/></svg>重播</button>
+            </div>
+            <div class="preview-body">
+              <div class="preview-client">
+                <svg aria-hidden="true"><use id="preview-icon" href="#client-claude"/></svg>
+                <strong id="preview-title">Claude Code</strong><span id="preview-state" role="status">连接成功</span>
               </div>
-              <span class="holo-sparkle holo-sparkle-1" aria-hidden="true"></span>
-              <span class="holo-sparkle holo-sparkle-2" aria-hidden="true"></span>
-              <span class="holo-sparkle holo-sparkle-3" aria-hidden="true"></span>
-              <span class="holo-sparkle holo-sparkle-4" aria-hidden="true"></span>
+              <dl>
+                <div><dt>API 地址</dt><dd id="preview-url">https://bob-api.com/v1</dd></div>
+                <div><dt>API Key</dt><dd>•••• •••• •••• ••••</dd></div>
+                <div><dt>模型</dt><dd id="preview-model">claude-sonnet-5-5</dd></div>
+              </dl>
+              <div class="preview-log">
+                <div><span>$</span> <span id="preview-file">~/.claude/settings.json</span></div>
+                <div class="sample-signal" aria-hidden="true"></div>
+                <div class="sample-result"><svg aria-hidden="true"><use href="#icon-check"/></svg><span id="preview-result">流式验证通过</span><span id="preview-time">138 ms</span></div>
+              </div>
             </div>
           </div>
-          <!-- 点击波纹与粒子容器 -->
-          <div class="holo-fx-layer" aria-hidden="true"></div>
+          </div>
         </div>
-        <div class="hero-eyebrow shiny-badge">
-          <span class="eyebrow-dot" aria-hidden="true"></span>
-          <span class="shiny-text">MIT 开源 · WINDOWS &amp; MACOS · CURSOR · CLAUDE CODE · CHATGPT</span>
+        <div class="client-picker">
+          <p>选择客户端体验</p>
+          <div role="group" aria-label="切换演示客户端">
+              <button type="button" data-client="claude" aria-pressed="true"><svg aria-hidden="true"><use href="#client-claude"/></svg>Claude Code</button>
+              <button type="button" data-client="cursor" aria-pressed="false"><svg aria-hidden="true"><use href="#client-cursor"/></svg>Cursor</button>
+              <button type="button" data-client="chatgpt" aria-pressed="false"><svg aria-hidden="true"><use href="#client-chatgpt"/></svg>ChatGPT</button>
+              <button type="button" data-client="workbuddy" aria-pressed="false"><svg aria-hidden="true"><use href="#client-workbuddy"/></svg>WorkBuddy</button>
+              <button type="button" data-client="acciowork" aria-pressed="false"><svg aria-hidden="true"><use href="#client-acciowork"/></svg>Accio Work</button>
+              <button type="button" data-client="dsh" aria-pressed="false"><svg aria-hidden="true"><use href="#client-dsh"/></svg>DeepSeek Harness</button>
+          </div>
         </div>
-        <h1 class="hero-title">
-          <span class="hero-line"><span>Bob AI Helper.</span></span>
-          <span class="hero-line hero-line-gradient"><span>AI 编程客户端的 API 与模型，</span></span>
-          <span class="hero-line hero-line-gradient"><span>在一个桌面工具里配好。</span></span>
-        </h1>
-        <p class="hero-lead"><strong>Bob AI Helper</strong>（简称 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上一键配置 <strong>Cursor</strong>、<strong>Claude Code</strong>、<strong>ChatGPT Desktop</strong>、<strong>WorkBuddy</strong>、<strong>Accio Work</strong> 与 <strong>DeepSeek Harness</strong> 的 API 地址、API Key 和模型。它会自动找到本机已安装的客户端，先做一次流式连通性测试，通过后写入配置，再帮你重启客户端；Cursor 和 Accio Work 通过内置的本地 Bridge 接入第三方模型，DeepSeek Harness 用一个 Key 按协议自动分流到 Claude、GPT 与国产模型路由。配置只写在本机，只修改 API 地址、Key 和模型字段，其余设置原样保留。</p>
-        <p class="hero-updated">当前版本 <span class="current-version-tag">v1.0.94</span> · 最后更新 <time class="last-updated" datetime="2026-12-22">2026-12-22</time></p>
-
-        <div class="hero-actions">
-          <a id="btn-hero-download" class="button button-primary magnetic-target"
-            href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span id="hero-btn-text">立即下载 Windows 安装包 (v1.0.94)</span>
-          </a>
-          <a class="button button-secondary" href="#story"><span>观看动态演示</span><svg viewBox="0 0 24 24"
-              aria-hidden="true">
-              <path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                stroke-linejoin="round" />
-            </svg></a>
-        </div>
-
-        <!-- 平台快速选择通道胶囊 -->
-        <div class="hero-platform-pills" role="tablist" aria-label="快捷下载架构选择">
-          <a class="hero-pill-btn active" href="#downloads" role="tab" aria-selected="true" data-target-tab="windows">
-            <svg class="pill-os-symbol" viewBox="0 0 256 256" aria-hidden="true">
-              <use href="#icon-windows" xlink:href="#icon-windows" />
-            </svg>
-            <span>Windows x64 安装包</span>
-          </a>
-          <a class="hero-pill-btn" href="#downloads" role="tab" aria-selected="false" data-target-tab="macos">
-            <svg class="pill-os-symbol" viewBox="0 0 256 256" aria-hidden="true">
-              <use href="#icon-apple" xlink:href="#icon-apple" />
-            </svg>
-            <span>macOS DMG (Apple Silicon &amp; Intel)</span><small class="pill-badge"><span class="current-version-tag">v1.0.94</span> 原生</small>
-          </a>
-        </div>
-
-        <ul class="hero-trust" aria-label="产品特性">
-          <li><svg class="trust-check" viewBox="0 0 256 256" aria-hidden="true">
-              <use href="#icon-check" xlink:href="#icon-check" />
-            </svg> Windows 10/11 &amp; macOS 11+ 双生态</li>
-          <li><svg class="trust-check" viewBox="0 0 256 256" aria-hidden="true">
-              <use href="#icon-check" xlink:href="#icon-check" />
-            </svg> Apple Silicon M 系列 &amp; Intel 双架构</li>
-          <li><svg class="trust-check" viewBox="0 0 256 256" aria-hidden="true">
-              <use href="#icon-check" xlink:href="#icon-check" />
-            </svg> 支持 6 款 AI 编程客户端</li>
-          <li><svg class="trust-check" viewBox="0 0 256 256" aria-hidden="true">
-              <use href="#icon-check" xlink:href="#icon-check" />
-            </svg> MIT 开源，客户端免费</li>
-        </ul>
-
-        <div class="signal-runway" aria-label="AI Helper 数据调度流程">
-          <div class="runway-line" aria-hidden="true"><span></span></div>
-          <div class="runway-node runway-node-source"><span class="runway-icon">◎</span><span><small>INPUT</small>AI
-              云端网关</span></div>
-          <div class="runway-node runway-node-core"><span class="core-pulse" aria-hidden="true"></span><span
-              class="runway-icon">✦</span><span><small>CONFIGURE</small>AI Helper</span></div>
-          <div class="runway-node runway-node-target"><span class="runway-icon">⌁</span><span><small>OUTPUT</small>Agent
-              / IDE 进程</span></div>
-        </div>
-        <a class="scroll-cue" href="#story"><span>向下滚动，进入产品演示</span><span class="scroll-cue-line"
-            aria-hidden="true"></span></a>
       </div>
     </section>
 
-    <!-- 01-05 产品分镜与模拟器 (支持 Windows / macOS 视界双模切换) -->
-    <section class="story-section" id="story" data-active-scene="0" aria-labelledby="story-title">
-      <div class="story-sticky">
-        <div class="container story-layout">
-          <header class="story-heading">
-            <span class="section-kicker">PRODUCT FILM · 01—05</span>
-            <h2 id="story-title">一次滚动，看完整条配置链路。</h2>
-            <p>用动画演示 AI Helper 从发现客户端到写入配置的完整流程。<span class="demo-data-note">动画中的成功率、延迟等数值为演示数据。</span></p>
-          </header>
-          <div class="story-stage">
-            <aside class="scene-rail" aria-label="产品演示章节">
-              <div class="scene-progress-track" aria-hidden="true"><span id="scene-progress-fill"></span></div>
-              <button class="scene-nav-item active" type="button" data-scene-target="0" aria-current="step"><span
-                  class="scene-index">01</span><span><strong>环境发现</strong><small>扫描 Agent 与路径</small></span></button>
-              <button class="scene-nav-item" type="button" data-scene-target="1"><span
-                  class="scene-index">02</span><span><strong>统一配置</strong><small>网关、模型、密钥</small></span></button>
-              <button class="scene-nav-item" type="button" data-scene-target="2"><span
-                  class="scene-index">03</span><span><strong>流式验证</strong><small>实时 Token 握手</small></span></button>
-              <button class="scene-nav-item" type="button" data-scene-target="3"><span
-                  class="scene-index">04</span><span><strong>原子写入</strong><small>校验并安全落盘</small></span></button>
-              <button class="scene-nav-item" type="button" data-scene-target="4"><span
-                  class="scene-index">05</span><span><strong>安全热重启</strong><small>清理进程树与句柄</small></span></button>
-            </aside>
-
-            <div class="product-frame-wrap">
-              <div class="product-glow" aria-hidden="true"></div>
-              <div class="product-frame" id="product-frame">
-                <!-- 窗口标题栏（保持 3 列网格：左侧灯控+切换器，中间标题，右侧控制） -->
-                <div class="window-bar" id="window-bar">
-                  <div class="window-left-group">
-                    <div class="window-lights" id="window-lights" aria-hidden="true">
-                      <span></span><span></span><span></span>
-                    </div>
-                    <div class="mac-traffic-lights" id="mac-traffic-lights" aria-label="macOS 原生红绿灯">
-                      <span class="mac-light light-red" title="关闭"><i>×</i></span>
-                      <span class="mac-light light-yellow" title="最小化"><i>—</i></span>
-                      <span class="mac-light light-green" title="全屏"><i>+</i></span>
-                    </div>
-                  </div>
-                  <div class="window-title"><img src="assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="18" height="18"><span
-                      id="window-title-text">AI Helper Studio</span><span class="window-live"><i></i> LIVE</span></div>
-                  <div class="window-right-group">
-                    <div class="window-platform-toggle" role="radiogroup" aria-label="演示平台切换">
-                      <button class="win-os-btn" type="button" data-sim-os="macos"><span>🍎 macOS</span></button>
-                      <button class="win-os-btn active" type="button" data-sim-os="windows"><span>🪟
-                          Windows</span></button>
-                    </div>
-                    <div class="window-controls" id="window-controls" aria-hidden="true">
-                      <span>—</span><span>□</span><span>×</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="product-body">
-                  <div class="agent-tabs" role="tablist" aria-label="选择 Agent">
-                    <button class="agent-tab active" type="button" role="tab" aria-selected="true" data-tab="chatgpt"><i
-                        class="agent-dot dot-green"></i><span>ChatGPT</span><small>5.6</small></button>
-                    <button class="agent-tab" type="button" role="tab" aria-selected="false" data-tab="claude"><i
-                        class="agent-dot dot-purple"></i><span>Claude</span><small>Sonnet</small></button>
-                    <button class="agent-tab" type="button" role="tab" aria-selected="false" data-tab="cursor"><i
-                        class="agent-dot dot-cyan"></i><span>Cursor</span><small>Bridge</small></button>
-                    <button class="agent-tab" type="button" role="tab" aria-selected="false" data-tab="workbuddy"><i
-                        class="agent-dot dot-orange"></i><span>Workbuddy</span><small>Sync</small></button>
-                    <button class="agent-tab" type="button" role="tab" aria-selected="false" data-tab="acciowork"><i
-                        class="agent-dot dot-gold"></i><span>Accio Work</span><small>Bridge</small></button>
-                    <button class="agent-tab" type="button" role="tab" aria-selected="false" data-tab="dsh"><i
-                        class="agent-dot dot-dsh"></i><span>DeepSeek Harness</span><small>Routes</small></button>
-                    <button class="agent-tab" type="button" role="tab" aria-selected="false" data-tab="paths"><i
-                        class="agent-dot dot-blue"></i><span>进程守护</span><small>On</small></button>
-                  </div>
-                  <div class="product-workspace">
-                    <div class="workspace-head">
-                      <div>
-                        <div class="workspace-overline" id="scene-overline">SCENE 01 · DISCOVERY</div>
-                        <h3 id="sim-title">正在发现本机 AI 开发环境</h3>
-                        <p id="sim-desc">自动扫描 PATH、Win32 注册表、NPM 全局脚本、Homebrew、Spotlight 与 Store 隔离包，定位 6 款客户端。</p>
-                      </div>
-                      <span class="status-badge" id="sim-status-badge"><i></i>扫描完成</span>
-                    </div>
-                    <div class="discovery-strip" id="discovery-strip" aria-label="Agent 扫描结果">
-                      <div class="discovery-item"><span class="discovery-check">✓</span><span><strong
-                            id="strip-item-1-title">ChatGPT Desktop</strong><small id="strip-item-1-desc">Win32 &amp; Store ·
-                            已发现</small></span></div>
-                      <div class="discovery-item"><span class="discovery-check">✓</span><span><strong
-                            id="strip-item-2-title">Claude Code</strong><small id="strip-item-2-desc">NPM ·
-                            已发现</small></span></div>
-                      <div class="discovery-item"><span class="discovery-check">✓</span><span><strong
-                            id="strip-item-3-title">Cursor IDE</strong><small id="strip-item-3-desc">Connect-RPC ·
-                            已就绪</small></span></div>
-                      <div class="discovery-item"><span class="discovery-check">✓</span><span><strong
-                            id="strip-item-4-title">Workbuddy</strong><small id="strip-item-4-desc">Native ·
-                            已发现</small></span></div>
-                      <div class="discovery-item"><span class="discovery-check">✓</span><span><strong
-                            id="strip-item-5-title">Accio Work</strong><small id="strip-item-5-desc">RLab Bridge ·
-                            已挂接</small></span></div>
-                      <div class="discovery-item"><span class="discovery-check">✓</span><span><strong
-                            id="strip-item-6-title">DeepSeek Harness</strong><small id="strip-item-6-desc">Desktop ·
-                            已发现</small></span></div>
-                    </div>
-                    <div class="config-panel">
-                      <label class="field-wide"><span>配置文件路径 <button class="text-action" type="button"
-                            id="open-config-demo">原生调阅 ↗</button></span><input id="sim-input-config" type="text"
-                          readonly value="~/.codex/config.toml"></label>
-                      <label><span>API 服务网关</span><input id="sim-input-api" type="text"
-                          value="https://api.openai.com/v1"></label>
-                      <label><span>默认推荐模型</span><input id="sim-input-model" type="text" value="gpt-5.6-sol"></label>
-                      <div class="model-chips field-wide" id="sim-chips" aria-label="快速选择模型"></div>
-                      <div class="sim-group-preview field-wide" id="sim-group-row">
-                        <span class="sim-group-label"><i class="sim-group-dot"></i>专属场景分组</span>
-                        <span class="sim-group-val" id="sim-group-info">Codex-不降质 · 99.9% 可用 (75ms)</span>
-                      </div>
-                    </div>
-                    <div class="terminal-panel">
-                      <div class="terminal-head"><span><i></i> STREAM DIAGNOSTIC</span><span
-                          id="sim-latency-badge">READY</span></div>
-                      <pre id="sim-terminal-text" aria-live="polite">// 等待场景推进，或点击下方按钮开始验证...</pre>
-                    </div>
-                    <div class="workspace-footer">
-                      <div class="write-state" id="write-state">
-                        <span></span><span></span><span></span><strong>等待任务</strong>
-                      </div>
-                      <button class="product-action" id="btn-sim-test" type="button"><svg viewBox="0 0 24 24"
-                          aria-hidden="true">
-                          <path d="m8 5 11 7-11 7V5Z" fill="currentColor" />
-                        </svg>测试流式连通性</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <aside class="scene-copy" aria-live="polite">
-              <div class="scene-copy-index" id="scene-copy-index">01 / 05</div>
-              <h3 id="scene-copy-title">自动发现，不再手动翻路径。</h3>
-              <p id="scene-copy-body">启动即感知 Cursor、Claude Code、ChatGPT、Workbuddy、Accio Work 与 DeepSeek Harness 的安装位置和运行状态，并自动纠偏失效路径。</p>
-              <ul class="scene-bullets" id="scene-bullets">
-                <li>PATH、NPM 全局与 Windows 注册表扫描</li>
-                <li>macOS Spotlight 与 NVM 多环境探测</li>
-                <li>Cursor Connect-RPC 与 Accio Bridge 自动挂接</li>
-              </ul>
-              <button class="replay-button" id="replay-story" type="button"><svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 12a8 8 0 1 0 2.34-5.66L4 8.68M4 4v4.68h4.68" fill="none" stroke="currentColor"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>重新播放</button>
-            </aside>
+    <!-- 生态协议与模型双轨反向跑马灯（滚动速度联动加速） -->
+    <div class="marquee-band marquee-dual" aria-label="支持的模型、协议与运行环境">
+      <div class="marquee-row marquee-row-a" data-marquee-dir="left">
+        <div class="marquee-track">
+          <div class="marquee-group">
+            <span><svg aria-hidden="true"><use href="#client-claude"/></svg>claude-sonnet-5-5</span>
+            <span><svg aria-hidden="true"><use href="#client-chatgpt"/></svg>gpt-5.6-sol</span>
+            <span><svg aria-hidden="true"><use href="#client-workbuddy"/></svg>glm-5.3</span>
+            <span><svg aria-hidden="true"><use href="#client-dsh"/></svg>deepseek-v4.1-flash</span>
+            <span><svg aria-hidden="true"><use href="#client-cursor"/></svg>Cursor Bridge :8969</span>
+            <span><svg aria-hidden="true"><use href="#client-acciowork"/></svg>Accio Work :8787</span>
+            <span><i></i>claude-3-7-sonnet</span>
+            <span><i></i>o3-mini</span>
+          </div>
+          <div class="marquee-group" aria-hidden="true">
+            <span><svg aria-hidden="true"><use href="#client-claude"/></svg>claude-sonnet-5-5</span>
+            <span><svg aria-hidden="true"><use href="#client-chatgpt"/></svg>gpt-5.6-sol</span>
+            <span><svg aria-hidden="true"><use href="#client-workbuddy"/></svg>glm-5.3</span>
+            <span><svg aria-hidden="true"><use href="#client-dsh"/></svg>deepseek-v4.1-flash</span>
+            <span><svg aria-hidden="true"><use href="#client-cursor"/></svg>Cursor Bridge :8969</span>
+            <span><svg aria-hidden="true"><use href="#client-acciowork"/></svg>Accio Work :8787</span>
+            <span><i></i>claude-3-7-sonnet</span>
+            <span><i></i>o3-mini</span>
           </div>
         </div>
       </div>
-      <div class="mobile-story container" id="mobile-story-list" aria-label="移动端产品演示"></div>
+      <div class="marquee-row marquee-row-b" data-marquee-dir="right">
+        <div class="marquee-track">
+          <div class="marquee-group">
+            <span><i></i>Connect-RPC · HTTP/2</span>
+            <span><i></i>TOML / YAML / JSON</span>
+            <span><i></i>Homebrew &amp; NVM</span>
+            <span><i></i>Windows Store</span>
+            <span><i></i>Apple Silicon · ARM64</span>
+            <span><i></i>流式连通性测试</span>
+            <span><i></i>首次修改自动备份</span>
+            <span><i></i>MIT 开源 · 本地运行</span>
+          </div>
+          <div class="marquee-group" aria-hidden="true">
+            <span><i></i>Connect-RPC · HTTP/2</span>
+            <span><i></i>TOML / YAML / JSON</span>
+            <span><i></i>Homebrew &amp; NVM</span>
+            <span><i></i>Windows Store</span>
+            <span><i></i>Apple Silicon · ARM64</span>
+            <span><i></i>流式连通性测试</span>
+            <span><i></i>首次修改自动备份</span>
+            <span><i></i>MIT 开源 · 本地运行</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 交互式配置演示：复刻 Clerk / Stripe / Mintlify 双栏代码演练场 + MagicUI 光束联动 -->
+    <section class="pg-section" id="story" aria-labelledby="story-title">
+      <div class="container">
+        <header class="section-heading pg-heading">
+          <span class="section-kicker">PLAYGROUND</span>
+          <h2 id="story-title">选个客户端，实时预览真实配置</h2>
+          <p>切换客户端或模型，右侧同步生成对应格式的 JSON / TOML / YAML 变更与流式测试结果 · 示例数据</p>
+        </header>
+
+        <!-- 顶部客户端切换栏（带 GSAP 滑动高亮胶囊） -->
+        <div class="pg-tabs-wrap">
+          <div class="pg-tabs" role="tablist" aria-label="选择要预览的客户端">
+            <span class="pg-tab-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" class="pg-tab active" aria-selected="true" data-pg-client="claude"><svg aria-hidden="true"><use href="#client-claude"/></svg><span>Claude Code</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="cursor"><svg aria-hidden="true"><use href="#client-cursor"/></svg><span>Cursor</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="chatgpt"><svg aria-hidden="true"><use href="#client-chatgpt"/></svg><span>ChatGPT</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="workbuddy"><svg aria-hidden="true"><use href="#client-workbuddy"/></svg><span>WorkBuddy</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="acciowork"><svg aria-hidden="true"><use href="#client-acciowork"/></svg><span>Accio Work</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="dsh"><svg aria-hidden="true"><use href="#client-dsh"/></svg><span>DeepSeek Harness</span></button>
+          </div>
+        </div>
+
+        <!-- 主体：左白控参 + 中间流动光束 + 右深青实时代码/响应窗口 -->
+        <div class="pg-shell">
+          <!-- 左栏：配置参数控制台 -->
+          <div class="pg-pane-left">
+            <div class="pg-left-head">
+              <div class="pg-client-badge">
+                <svg aria-hidden="true"><use id="pg-client-icon" href="#client-claude"/></svg>
+                <div>
+                  <strong id="pg-client-name">Claude Code</strong>
+                  <small id="pg-group-badge">专属分组 · Claude code Max</small>
+                </div>
+              </div>
+              <div class="pg-os-toggle" role="group" aria-label="切换系统路径格式">
+                <button type="button" class="pg-os-btn active" data-pg-os="win" aria-pressed="true">Win</button>
+                <button type="button" class="pg-os-btn" data-pg-os="mac" aria-pressed="false">Mac</button>
+              </div>
+            </div>
+
+            <div class="pg-form">
+              <div class="pg-field">
+                <label>目标配置文件</label>
+                <div class="pg-code-input"><span class="pg-file-dot"></span><code id="pg-file-path">%USERPROFILE%\.claude\settings.json</code></div>
+              </div>
+
+              <div class="pg-field">
+                <label>API 节点与密钥</label>
+                <div class="pg-code-input is-split">
+                  <span class="pg-method">POST</span>
+                  <code id="pg-endpoint">https://bob-api.com/v1</code>
+                </div>
+              </div>
+
+              <div class="pg-field">
+                <label>选择默认模型 <span class="pg-hint">点击实时改写右侧代码</span></label>
+                <div class="pg-models" id="pg-models" role="group" aria-label="选择模型"></div>
+              </div>
+            </div>
+
+            <div class="pg-left-foot">
+              <button type="button" class="pg-run-btn" id="pg-run-btn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>
+                <span>测试流式并预览写入</span>
+              </button>
+              <span class="pg-latency-note" id="pg-sla-note">示例可用率 100% · 138ms</span>
+            </div>
+          </div>
+
+          <!-- 中间：MagicUI 风格光束连接线 -->
+          <div class="pg-beam" aria-hidden="true">
+            <svg viewBox="0 0 40 320" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="pg-beam-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#36e2b4" stop-opacity="0"/>
+                  <stop offset="50%" stop-color="#36e2b4" stop-opacity="1"/>
+                  <stop offset="100%" stop-color="#087c8c" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <line x1="20" y1="0" x2="20" y2="320" stroke="rgba(0,121,103,0.14)" stroke-width="1.5"/>
+              <line id="pg-beam-line" x1="20" y1="0" x2="20" y2="320" stroke="url(#pg-beam-grad)" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <span class="pg-beam-node" id="pg-beam-node">→</span>
+          </div>
+
+          <!-- 右栏：Clerk/Mintlify 风格深青实时代码 & 流式响应面板 -->
+          <div class="pg-pane-right">
+            <div class="pg-right-head">
+              <div class="pg-view-tabs" role="tablist" aria-label="切换右侧输出视图">
+                <button type="button" role="tab" class="pg-vtab active" aria-selected="true" data-pg-view="config">配置文件 Diff</button>
+                <button type="button" role="tab" class="pg-vtab" aria-selected="false" data-pg-view="stream">流式响应</button>
+                <button type="button" role="tab" class="pg-vtab" aria-selected="false" data-pg-view="steps">写入流程</button>
+              </div>
+              <div class="pg-right-actions">
+                <span class="pg-status-pill" id="pg-status-pill"><i></i>200 OK · 138ms</span>
+                <button type="button" class="pg-copy-btn" id="pg-copy-btn" aria-label="复制示例配置">复制</button>
+              </div>
+            </div>
+
+            <!-- View 1: 真实格式配置文件 Diff -->
+            <div class="pg-view active" data-pg-panel="config">
+              <div class="pg-code-meta"><span id="pg-code-filename">settings.json</span><span id="pg-code-lang">JSON</span></div>
+              <pre class="pg-code-block" id="pg-code-output" aria-live="polite"></pre>
+              <div class="pg-code-sweep" id="pg-code-sweep" aria-hidden="true"></div>
+            </div>
+
+            <!-- View 2: 模拟流式握手终端 -->
+            <div class="pg-view" data-pg-panel="stream">
+              <div class="pg-stream-top">
+                <div><small>首字延迟 (TTFT)</small><strong id="pg-stream-ttft">138 ms</strong></div>
+                <div class="pg-stream-wave" id="pg-stream-wave" aria-hidden="true"></div>
+              </div>
+              <pre class="pg-console-out" id="pg-stream-log" aria-live="polite"></pre>
+            </div>
+
+            <!-- View 3: 3 步无损写入管线 -->
+            <div class="pg-view" data-pg-panel="steps">
+              <ol class="pg-step-list">
+                <li><span class="pg-step-ico">1</span><div><strong>备份原文件快照</strong><p>首次改动前自动保存一份完整副本，随时可在设置中一键还原。</p></div><span class="pg-step-tag">已备份</span></li>
+                <li><span class="pg-step-ico">2</span><div><strong>Schema 校验与原子替换</strong><p>只更新 API 地址、密钥和模型字段，主题、字体、快捷键与 MCP 原样保留。</p></div><span class="pg-step-tag">无损合并</span></li>
+                <li><span class="pg-step-ico">3</span><div><strong>等待释放并热重启</strong><p>干净退出旧进程树，文件句柄释放（约 120ms）后重新拉起客户端。</p></div><span class="pg-step-tag">即刻生效</span></li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部 3 栏精简保障条 -->
+        <div class="pg-guarantees">
+          <div><b>01</b><span><strong>只改 API 相关字段</strong><small>保留现有主题、MCP 与自建路由</small></span></div>
+          <div><b>02</b><span><strong>首次修改前自动备份</strong><small>支持在设置里随时一键恢复</small></span></div>
+          <div><b>03</b><span><strong>先测连通性再落盘</strong><small>流式握手失败绝不覆盖原文件</small></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 四幕滚动叙事（桌面端 ScrollTrigger Pinned 连续演进，移动端纵向时间轴） -->
+    <section class="sn-section" id="narrative" aria-labelledby="narrative-title">
+      <div class="container sn-container">
+        <header class="section-heading sn-heading">
+          <span class="section-kicker">WORKFLOW STORY</span>
+          <h2 id="narrative-title">从扫描到生效，一气呵成</h2>
+          <p>向下滚动，逐步体验 AI Helper 如何无损完成本地配置</p>
+        </header>
+
+        <div class="sn-grid">
+          <div class="sn-steps" role="list" aria-label="配置叙事步骤">
+            <div class="sn-rail" aria-hidden="true"><span class="sn-rail-fill" id="sn-rail-fill"></span></div>
+            <button type="button" class="sn-step active" data-sn-step="0" role="listitem">
+              <span class="sn-step-num">01</span>
+              <span class="sn-step-body">
+                <strong>自动探测本机环境</strong>
+                <small>扫描 PATH、Registry、Store、Homebrew 与 NVM，定位 6 款客户端与配置文件。</small>
+              </span>
+            </button>
+            <button type="button" class="sn-step" data-sn-step="1" role="listitem">
+              <span class="sn-step-num">02</span>
+              <span class="sn-step-body">
+                <strong>按客户端匹配分组密钥</strong>
+                <small>登录后自动补齐缺失的分组 Key，同组客户端复用同一把令牌，减少重复粘贴。</small>
+              </span>
+            </button>
+            <button type="button" class="sn-step" data-sn-step="2" role="listitem">
+              <span class="sn-step-num">03</span>
+              <span class="sn-step-body">
+                <strong>保存前执行流式握手</strong>
+                <small>真实请求检测首字延迟（TTFT）与协议兼容性；一旦失败，绝不触碰原文件。</small>
+              </span>
+            </button>
+            <button type="button" class="sn-step" data-sn-step="3" role="listitem">
+              <span class="sn-step-num">04</span>
+              <span class="sn-step-body">
+                <strong>原子写入并干净重启</strong>
+                <small>先留快照再合并字段，等待旧进程句柄释放（约 120ms）后重新拉起客户端。</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="sn-stage" aria-live="polite">
+            <div class="sn-stage-glow" aria-hidden="true"></div>
+            <div class="sn-window">
+              <div class="sn-win-bar">
+                <div class="sn-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+                <span class="sn-win-title" id="sn-win-title">STEP 01 · ENVIRONMENT SCAN</span>
+                <span class="sn-win-badge" id="sn-win-badge">SCANNING</span>
+              </div>
+              <div class="sn-win-body">
+                <!-- Scene 1: Discovery Matrix -->
+                <div class="sn-panel active" data-sn-panel="0">
+                  <div class="sn-scan-grid">
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-claude"/></svg><span>Claude Code<small>NPM global</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-cursor"/></svg><span>Cursor IDE<small>Connect-RPC</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-chatgpt"/></svg><span>ChatGPT<small>Store / Win32</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-workbuddy"/></svg><span>WorkBuddy<small>models.json</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-acciowork"/></svg><span>Accio Work<small>Bridge :8787</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-dsh"/></svg><span>DeepSeek<small>cordis.patch.yml</small></span><b>FOUND</b></div>
+                  </div>
+                  <div class="sn-terminal-line"><code>$ ai-helper scan --deep --include-nvm --include-brew</code></div>
+                </div>
+
+                <!-- Scene 2: Key Group Routing SVG -->
+                <div class="sn-panel" data-sn-panel="1">
+                  <div class="sn-route-viz">
+                    <div class="sn-hub"><span>Bob API</span><small>Auto Key Vault</small></div>
+                    <svg class="sn-route-svg" viewBox="0 0 120 180" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="sn-draw-path" d="M 0,90 C 55,90 60,28 120,28" />
+                      <path class="sn-draw-path" d="M 0,90 L 120,90" />
+                      <path class="sn-draw-path" d="M 0,90 C 55,90 60,152 120,152" />
+                    </svg>
+                    <div class="sn-targets">
+                      <div><i class="dot-purple"></i><span>Claude code Max</span><b>Claude · Cursor</b></div>
+                      <div><i class="dot-green"></i><span>Codex-不降质</span><b>ChatGPT</b></div>
+                      <div><i class="dot-orange"></i><span>国产Token计划</span><b>WB · Accio · DSH</b></div>
+                    </div>
+                  </div>
+                  <div class="sn-terminal-line"><code>✓ 缺少分组密钥时自动创建 · 同组令牌无缝共享</code></div>
+                </div>
+
+                <!-- Scene 3: Stream Verification -->
+                <div class="sn-panel" data-sn-panel="2">
+                  <div class="sn-stream-hero">
+                    <div>
+                      <small>FIRST TOKEN LATENCY</small>
+                      <strong>75 <span class="sn-unit">ms</span></strong>
+                    </div>
+                    <svg class="sn-check-svg" viewBox="0 0 56 56" aria-hidden="true">
+                      <circle cx="28" cy="28" r="24" />
+                      <path class="sn-check-mark" d="M 18 29 L 25 36 L 39 21" />
+                    </svg>
+                  </div>
+                  <div class="sn-wave-bars" id="sn-wave-bars" aria-hidden="true"></div>
+                  <div class="sn-terminal-line"><code>&gt; POST /v1/messages · 200 OK · stream chunks verified</code></div>
+                </div>
+
+                <!-- Scene 4: Atomic Write & Relaunch -->
+                <div class="sn-panel" data-sn-panel="3">
+                  <div class="sn-atomic-card">
+                    <div class="sn-atomic-row"><span class="sn-atomic-tag is-bak">BAK</span><code>~/.claude/settings.json.bak</code><b>已保存快照</b></div>
+                    <div class="sn-atomic-row"><span class="sn-atomic-tag is-add">NEW</span><code>"ANTHROPIC_BASE_URL": "https://bob-api.com"</code><b>校验通过</b></div>
+                    <div class="sn-atomic-row"><span class="sn-atomic-tag is-ok">RUN</span><code>Handles released in 120ms · Relaunched</code><b>已生效</b></div>
+                  </div>
+                  <div class="sn-terminal-line"><code>✓ 原有主题、字体、快捷键与 MCP 设置 100% 保留</code></div>
+                </div>
+              </div>
+              <div class="sn-win-progress" aria-hidden="true"><span id="sn-win-progress-fill"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- 核心能力 Bento Grid (严密 12 列对称布局，无空缺) -->
     <section class="capability-section section-space" id="bento" aria-labelledby="capability-title">
       <div class="container">
-        <header class="section-heading"><span class="section-kicker">CORE CAPABILITIES</span>
-          <h2 id="capability-title">强悍内核，保持轻盈。</h2>
-          <p>双端系统底层的配置差异和进程生命周期交给 AI Helper，你只需继续专心编码。</p>
+        <header class="section-heading"><span class="section-kicker">FEATURES</span>
+          <h2 id="capability-title">核心能力</h2>
         </header>
         <div class="capability-grid">
           <!-- Row 1 & 2: 统一纳管 (span 8, 2 rows) + 轻量常驻 (span 4) + 原子配置 (span 4) -->
           <article class="capability-card capability-card-main spotlight-card">
             <span class="card-glare" aria-hidden="true"></span>
-            <div class="card-label">统一配置 · 6 款客户端</div>
-            <h3>一个界面，配置 6 款主流 AI 编程客户端。</h3>
-            <p>支持 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness。AI Helper 了解每个客户端的配置格式和位置（JSON、TOML、YAML、环境变量），不需要你手动去隐藏目录里改文件。</p>
+            <h3>6 款客户端，统一管理</h3>
             <div class="agent-orbit" aria-label="支持的 Agent">
               <div><i class="dot-purple"></i><span><strong>Claude Code</strong><small>~/.claude/settings.json</small></span><b>READY</b></div>
               <div><i class="dot-green"></i><span><strong>ChatGPT Desktop</strong><small>~/.codex/config.toml</small></span><b>READY</b></div>
               <div><i class="dot-cyan"></i><span><strong>Cursor IDE</strong><small>Connect-RPC / :8969</small></span><b>READY</b></div>
-              <div><i class="dot-orange"></i><span><strong>Workbuddy AI</strong><small>models.json</small></span><b>READY</b></div>
+              <div><i class="dot-orange"></i><span><strong>WorkBuddy</strong><small>models.json</small></span><b>READY</b></div>
               <div><i class="dot-gold"></i><span><strong>Accio Work</strong><small>accio_config.json</small></span><b>BRIDGE</b></div>
               <div><i class="dot-dsh"></i><span><strong>DeepSeek Harness</strong><small>cordis.patch.yml</small></span><b>ROUTES</b></div>
             </div>
           </article>
           <article class="capability-card metric-card spotlight-card"><span class="card-glare"
               aria-hidden="true"></span>
-            <div class="card-icon">↯</div><span class="metric-value" data-count="35" data-suffix=" MB">&lt; 35 MB</span>
-            <h3>轻量常驻</h3>
-            <p>基于 Rust 与 Tauri 2，使用系统自带 WebView，不捆绑 Chromium；macOS 提供 Apple Silicon 原生构建。空闲时常驻内存约 28–35 MB（未开启 Bridge；实际占用因系统和功能而异）。</p>
+            <h3>空闲内存</h3>
+            <span class="metric-value" data-count-range="28,35" data-count-suffix=" MB">28–35 MB</span>
+            <div class="metric-gauge" aria-hidden="true"><span class="metric-gauge-fill"></span></div>
+            <p>未启用 Bridge 时的参考值</p>
           </article>
-          <article class="capability-card spotlight-card"><span class="card-glare" aria-hidden="true"></span>
-            <div class="card-icon">◇</div>
-            <h3>原子配置写入</h3>
-            <p>先校验、再落盘，同时注入进程内环境变量与受管凭据，彻底避免配置损坏与重复配置。</p>
-            <div class="mini-flow"><span>VALIDATE</span><i></i><span>WRITE</span><i></i><span>SYNC</span></div>
-          </article>
-
-          <!-- Row 3: macOS 原生全生态适配 (span 12 全景横幅，100% 填满无缺口) -->
-          <article class="capability-card capability-card-macos spotlight-card">
-            <span class="card-glare" aria-hidden="true"></span>
-            <div class="card-label shiny-text"><span class="label-dot"></span>全新原生 · macOS 全生态支持</div>
-            <h3>macOS 原生视界与双架构支持。</h3>
-            <p>专为 Apple Silicon M 系列芯片深度原生优化，零 Rosetta 2 转译开销；同时完整适配 Intel 架构 Mac。内嵌红绿灯 Overlay 沉浸顶栏，自动识别 Homebrew 与 NVM
-              多版本 Node 环境。</p>
-            <div class="macos-feature-strip">
-              <div class="mac-feat-item">
-                <svg class="mac-feat-icon" viewBox="0 0 256 256" aria-hidden="true">
-                  <use href="#icon-lightning" xlink:href="#icon-lightning" />
-                </svg>
-                <strong>ARM64 原生</strong>
-                <small>M1–M5 原生运行</small>
-              </div>
-              <div class="mac-feat-item">
-                <svg class="mac-feat-icon" viewBox="0 0 256 256" aria-hidden="true">
-                  <use href="#icon-traffic-light" xlink:href="#icon-traffic-light" />
-                </svg>
-                <strong>红绿灯 Overlay</strong>
-                <small>预留 80px 沉浸边距</small>
-              </div>
-              <div class="mac-feat-item">
-                <svg class="mac-feat-icon" viewBox="0 0 256 256" aria-hidden="true">
-                  <use href="#icon-package" xlink:href="#icon-package" />
-                </svg>
-                <strong>Homebrew &amp; NVM</strong>
-                <small>智能锁定最优 CLI</small>
-              </div>
-              <div class="mac-feat-item">
-                <svg class="mac-feat-icon" viewBox="0 0 256 256" aria-hidden="true">
-                  <use href="#icon-command" xlink:href="#icon-command" />
-                </svg>
-                <strong>原生快捷键</strong>
-                <small>⌘+B 极客折叠</small>
-              </div>
+          <article class="capability-card safe-write-card spotlight-card"><span class="card-glare" aria-hidden="true"></span>
+            <div class="card-head-inline">
+              <h3>安全写入</h3>
+              <span class="mini-status-badge"><i class="live-dot-pulse"></i>原子替换</span>
             </div>
+            <ol class="path-diagram"><li>校验</li><li>替换</li><li>同步</li></ol>
+            <p class="card-foot-note">首次修改前自动保留完整配置快照。</p>
           </article>
 
           <!-- Row 4: 通道分组健康雷达与钱包大盘 (span 12 全景卡片) -->
@@ -779,11 +960,11 @@
             <span class="card-glare" aria-hidden="true"></span>
             <div class="group-monitor-head">
               <div class="group-head-copy">
-                <div class="card-label shiny-text"><span class="label-dot"></span>v1.0.74 起 · 按客户端分组配置</div>
-                <h3>按客户端分组配置 API Key，并查看通道健康状态</h3>
-                <p>登录 Bob API 账号后，一键配置会把 API Key 分成三组写入（分组是 Bob API 账号下给 API Key 归类的名称，不是模型名，<a href="/about.html#groups">见术语说明</a>）：Claude Code 与 Cursor 使用 Claude code Max 分组，ChatGPT 使用 Codex-不降质 分组，WorkBuddy、Accio Work 与 DeepSeek Harness 使用 国产Token计划 分组。账号下缺少对应分组的 Key 时会自动创建。客户端内可查看余额、调用日志，以及各通道在 1 / 3 / 6 小时窗口内的成功率与平均 TTFT。<span class="demo-data-note">下方面板中的数值为演示数据。</span></p>
+                <h3>密钥分组与连接状态</h3>
+                <p>登录后自动补齐缺少的分组密钥。<a href="/about.html#groups">分组说明</a> · 以下为演示数据</p>
               </div>
               <div class="group-tabs-list" role="tablist" aria-label="选择客户端查看其 API Key 分组">
+                <span class="group-tab-pill" aria-hidden="true"></span>
                 <button class="group-tab-btn active" type="button" role="tab" aria-selected="true" tabindex="0"
                   aria-controls="group-monitor-panel" id="group-tab-chatgpt" data-group-key="chatgpt">
                   <i class="dot-green" aria-hidden="true"></i><span>ChatGPT</span><small>Codex-不降质</small>
@@ -862,6 +1043,7 @@
 
               <!-- 视觉图表区域 (Ribbon / Area / Bar) -->
               <div class="widget-charts-container">
+                <div class="monitor-tooltip" id="monitor-tooltip" role="tooltip" aria-hidden="true"></div>
                 <div class="chart-view chart-view-ribbon active" id="chart-view-ribbon" aria-label="分段连续健康条">
                   <div class="ribbon-track" id="ribbon-track"></div>
                   <div class="ribbon-legend">
@@ -876,12 +1058,12 @@
                   <svg class="area-svg" viewBox="0 0 600 70" preserveAspectRatio="none">
                     <defs>
                       <linearGradient id="area-gradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#1D63F0" stop-opacity="0.32" />
-                        <stop offset="100%" stop-color="#34C4FF" stop-opacity="0.0" />
+                        <stop offset="0%" stop-color="#008b7b" stop-opacity="0.32" />
+                        <stop offset="100%" stop-color="#54d7bd" stop-opacity="0.0" />
                       </linearGradient>
                     </defs>
                     <path class="area-fill-path" id="area-fill-path" d="" fill="url(#area-gradient)" />
-                    <path class="area-stroke-path" id="area-stroke-path" d="" fill="none" stroke="#1D63F0"
+                    <path class="area-stroke-path" id="area-stroke-path" d="" fill="none" stroke="#008b7b"
                       stroke-width="2.5" stroke-linecap="round" />
                   </svg>
                   <div class="area-stats-overlay">
@@ -902,16 +1084,16 @@
               <!-- v1.0.74 账号额度大盘 HUD 预览 -->
               <div class="wallet-quota-hud">
                 <div class="wallet-header">
-                  <span><i class="wallet-icon">💳</i> 账号余额与 API Key 管理 (v1.0.74)</span>
+                  <span><svg class="wallet-icon" aria-hidden="true"><use href="#icon-wallet"/></svg> 账号余额与 API Key 管理 (v1.0.74)</span>
                   <span class="wallet-badge"><i class="live-dot-pulse"></i> 自动创建 Key · 401 自动重试</span>
                 </div>
                 <div class="wallet-metrics">
                   <div class="wallet-val-box">
                     <span class="wallet-label">账户实时余额折算</span>
                     <div class="wallet-currency-pair">
-                      <span class="cur-usd">$98.50 <small>USD</small></span>
+                      <span class="cur-usd"><span data-count-num="98.50" data-count-prefix="$" data-count-decimals="2">$98.50</span> <small>USD</small></span>
                       <span class="cur-divider">≈</span>
-                      <span class="cur-cny">¥712.80 <small>CNY</small></span>
+                      <span class="cur-cny"><span data-count-num="712.80" data-count-prefix="¥" data-count-decimals="2">¥712.80</span> <small>CNY</small></span>
                     </div>
                   </div>
                   <div class="wallet-val-box">
@@ -921,77 +1103,58 @@
                 </div>
               </div>
 
-              <!-- 专属指南说明与避坑建议 (带 DecryptedText 解密效果) -->
               <div class="widget-guide-box">
-                <div class="guide-lead-tag">💡 v1.0.74 场景专属规则</div>
-                <p class="decrypted-text" id="widget-guide-desc"
-                  data-text="ChatGPT 官方桌面端深度依赖高保真流式输出与官方原版逻辑，自动对齐专属不降质分组，拒绝降级；ChatGPT 不能配置 Claude 模型。">ChatGPT
-                  官方桌面端深度依赖高保真流式输出与官方原版逻辑，自动对齐专属不降质分组，拒绝降级；ChatGPT 不能配置 Claude 模型。</p>
-              </div>
-
-              <!-- 底部特性芯片条 -->
-              <div class="widget-chips-row">
-                <span><i>✓</i> 1h / 3h / 6h 历史遥测</span>
-                <span><i>✓</i> 三大专属分组场景化对齐</span>
-                <span><i>✓</i> 缺省令牌全自动远程创建</span>
-                <span><i>✓</i> 未登录意图断点续传</span>
-                <span><i>✓</i> 401 凭据透明重试自愈</span>
-                <span><i>✓</i> 预设 glm-5.3 / deepseek-v4.1-flash</span>
+                <p id="widget-guide-desc">ChatGPT 不支持 Claude 模型。</p>
               </div>
             </div>
           </article>
 
-          <!-- Row 5: Cursor 本地 Bridge 协议转译 (span 6) + 双列 Agent 矩阵大厅 (span 6) -->
-          <article class="capability-card capability-card-half spotlight-card">
+          <article class="capability-card capability-card-half capability-card-restart spotlight-card">
             <span class="card-glare" aria-hidden="true"></span>
-            <div class="card-label shiny-text"><span class="label-dot"></span>全新集成 · Cursor IDE 深度适配</div>
-            <h3>Cursor 本地 Bridge 协议转译</h3>
-            <p>基于 Rust Axum + Connect-RPC 规范协议转译，支持 gzip 压缩传输、h2c 与即时握手心跳，彻底根除重连循环；一键修补挂接（Patcher）拦截 Agent 与 Composer 域名，提供本地多模态图片安全沙盒防护。</p>
-            <div class="mini-flow"><span>CONNECT-RPC</span><i></i><span>DOMAIN REWRITE</span><i></i><span>IMAGE SANDBOX</span></div>
+            <div class="card-head-inline">
+              <h3>重启客户端</h3>
+              <span class="mini-status-badge"><i class="live-dot-pulse"></i>进程守护</span>
+            </div>
+            <ol class="path-diagram"><li>退出旧进程</li><li>释放文件</li><li>重新启动</li></ol>
+            <div class="mini-metric-row">
+              <span>句柄释放耗时</span>
+              <code>~120 ms · 自动等待无冲突</code>
+            </div>
           </article>
-          <article class="capability-card capability-card-half spotlight-card">
+          <article class="capability-card capability-card-half capability-card-inspect spotlight-card">
             <span class="card-glare" aria-hidden="true"></span>
-            <div class="card-label shiny-text"><span class="label-dot"></span>客户端总览</div>
-            <h3>客户端总览与「一键配置所有」</h3>
-            <p>首页用双列卡片网格展示 6 款客户端的安装与配置状态；「一键配置所有」按分组批量写入 Key 和模型。未登录时点击会先引导登录，登录成功后自动继续刚才的操作。</p>
-            <div class="mini-flow"><span>AGENT MATRIX</span><i></i><span>INTENT RESUME</span><i></i><span>AUTO-PROVISION</span></div>
-          </article>
-
-          <!-- Row 6: 进程树热重启 (span 6) + 配置文件原生直达 (span 6) = 12 -->
-          <article class="capability-card capability-card-half spotlight-card"><span class="card-glare"
-              aria-hidden="true"></span>
-            <div class="card-icon">⌁</div>
-            <h3>进程树安全热重启</h3>
-            <p>清理子进程树并轮询文件句柄释放，杜绝僵尸进程、端口冲突和多实例竞争。DeepSeek Harness 这类 Electron 客户端会先收到优雅退出请求，再按先主进程、后渲染进程的顺序收尾，不再弹出 “renderer exited: killed” 崩溃框。</p>
-            <div class="process-status"><span><i></i>Process tree</span><span><i></i>Handles released</span></div>
-          </article>
-          <article class="capability-card capability-card-half spotlight-card"><span class="card-glare"
-              aria-hidden="true"></span>
-            <div class="card-icon">↗</div>
-            <h3>一键打开配置文件</h3>
-            <p>依次尝试用默认编辑器、系统记事本或文件管理器打开客户端的配置文件，方便手动检查 AI Helper 写入的内容。</p><button class="inline-demo-button" id="native-open-demo"
-              type="button">演示原生调阅 <span>↗</span></button>
+            <div class="card-head-inline">
+              <h3>检查配置</h3>
+              <button class="inline-demo-button" id="native-open-demo" type="button">打开配置快照 ↗</button>
+            </div>
+            <div class="mini-code-card" aria-label="配置文件片段预览">
+              <div class="mini-code-head"><code>~/.claude/settings.json</code><span>DIFF · 只改 3 项</span></div>
+              <pre><code><span class="mc-keep">  "theme": "dark",</span>
+<span class="mc-keep">  "env": {</span>
+<span class="mc-add">+   "ANTHROPIC_BASE_URL": "https://bob-api.com",</span>
+<span class="mc-add">+   "ANTHROPIC_AUTH_TOKEN": "sk-••••-9f2a",</span>
+<span class="mc-add">+   "ANTHROPIC_MODEL": "claude-sonnet-5-5"</span>
+<span class="mc-keep">  }</span></code></pre>
+            </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- 横向滚动动画长廊 (GSAP Horizontal Scroll Showcase · 视差横向画卷) -->
+    <!-- 功能图解 -->
     <section class="horizontal-showcase" id="showcase" aria-labelledby="showcase-title">
       <div class="horizontal-wrapper">
         <div class="horizontal-header container">
           <div class="header-left">
-            <span class="section-kicker shiny-badge"><span class="shiny-text">PANORAMIC ARCHITECTURE ·
-                01—07</span></span>
-            <h2 id="showcase-title">功能详解：各项能力是怎么实现的。</h2>
-            <p>向下滑动页面，依次查看 macOS 原生支持、客户端进程扫描、Cursor Bridge、分组配置、账号额度、Accio Work Bridge 与 DeepSeek Harness 协议分流的实现细节。</p>
+            <span class="section-kicker">INSIDE</span>
+            <h2 id="showcase-title">功能图解</h2>
           </div>
           <div class="horizontal-nav-hint">
             <span class="hint-text" id="showcase-card-counter">01 / 07</span>
             <div class="h-progress-bar">
               <div class="h-progress-fill" id="horizontal-progress-fill"></div>
             </div>
-            <div class="h-nav-buttons" role="group" aria-label="画卷翻页控制">
+            <div class="h-nav-buttons" role="group" aria-label="图解翻页">
               <button class="h-nav-btn prev" id="btn-showcase-prev" type="button" aria-label="上一张卡片"
                 title="上一张卡片">‹</button>
               <button class="h-nav-btn next" id="btn-showcase-next" type="button" aria-label="下一张卡片"
@@ -1000,238 +1163,59 @@
           </div>
         </div>
 
-        <div class="horizontal-viewport">
+        <div class="horizontal-viewport" tabindex="0" role="region" aria-label="功能图解">
           <div class="horizontal-track" id="horizontal-track">
-            <!-- Card 1: macOS 原生全生态 -->
-            <article class="panoramic-card panoramic-card-macos spotlight-card">
-              <span class="card-glare" aria-hidden="true"></span>
-              <div class="panoramic-badge"><span class="os-pill">🍎 macOS 原生视界</span><span class="version-tag">Apple
-                  Silicon &amp; Intel</span></div>
-              <div class="panoramic-content">
-                <h3>Apple Silicon 纯原生飞驰，红绿灯沉浸设计。</h3>
-                <p>为 M1/M2/M3/M4/M5 系列芯片提供纯原生 aarch64 构建，彻底消除 Rosetta 2 转译开销。独创原生红绿灯 Overlay 融合，80px 预留安全边距，与 macOS
-                  系统风格浑然一体。</p>
-                <div class="panoramic-pills">
-                  <span>M系列 ARM64 原生架构</span>
-                  <span>Homebrew / NVM 智能探测</span>
-                  <span>Spotlight 深度定位</span>
-                  <span>AppleScript 终端会话拉起</span>
-                </div>
-              </div>
-              <div class="panoramic-preview macos-mockup">
-                <div class="mockup-mac-bar">
-                  <span class="mac-dot red"></span><span class="mac-dot yellow"></span><span
-                    class="mac-dot green"></span>
-                  <span class="mockup-title">AI Helper · macOS Sonoma / Sequoia</span>
-                </div>
-                <div class="mockup-body">
-                  <div class="mockup-dock-preview">
-                    <span class="dock-item active">ChatGPT</span><span class="dock-item">Claude</span><span
-                      class="dock-item">Cursor</span><span class="dock-item">WorkBuddy</span><span class="dock-item">Accio</span><span class="dock-item">DSH</span>
-                  </div>
-                  <div class="mockup-log">
-                    <code>✓ /opt/homebrew/bin/node detected (v22.14.0)</code>
-                    <code>✓ Native Overlay Traffic Lights mounted (80px inset)</code>
-                    <code>✓ Zero Rosetta 2 overhead · 28MB RAM</code>
-                  </div>
-                </div>
-              </div>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-apple"/></svg>macOS</div>
+              <h3>按芯片选安装包</h3>
+              <div class="branch-diagram"><strong>关于本机</strong><ul><li>M 系列 · ARM64</li><li>Intel · x64</li></ul></div>
+              <p>支持 Homebrew 和 NVM。</p>
             </article>
-
-            <!-- Card 2: Windows 极客体验与深层进程自愈 -->
-            <article class="panoramic-card panoramic-card-win spotlight-card">
-              <span class="card-glare" aria-hidden="true"></span>
-              <div class="panoramic-badge"><span class="os-pill">🪟 Windows 深度熔断</span><span class="version-tag">Win32
-                  &amp; Store 商店版</span></div>
-              <div class="panoramic-content">
-                <h3>单快照并发进程扫描，免特权精准定位应用。</h3>
-                <p>基于 Rust 2024 系统底层 API，实施进程树单快照并发探测。优先遍历用户 AppModel 注册表免特权秒级定位微软商店版 ChatGPT；配置文件更新后，精准执行安全树状熔断与文件句柄释放轮询。</p>
-                <div class="panoramic-pills">
-                  <span>Win32 &amp; 商店版秒级定位</span>
-                  <span>句柄轮询毫秒级释放</span>
-                  <span>Ctrl+B 侧边栏折叠</span>
-                  <span>WebView2 独立渲染隔离</span>
-                </div>
-              </div>
-              <div class="panoramic-preview win-mockup">
-                <div class="mockup-win-bar">
-                  <span class="mockup-title">Process Manager · PID Scanner</span>
-                  <div class="win-controls"><span>—</span><span>□</span><span>×</span></div>
-                </div>
-                <div class="mockup-body">
-                  <div class="process-tree-vis">
-                    <div class="p-node root"><span>AI-Helper.exe (Parent)</span><span class="p-status green">32MB</span>
-                    </div>
-                    <div class="p-node branch"><span>├─ Cursor.exe (Connect-RPC)</span><span
-                        class="p-status blue">Active</span></div>
-                    <div class="p-node branch"><span>└─ rlab_bridge.exe (Axum :8787)</span><span
-                        class="p-status blue">Active</span></div>
-                  </div>
-                  <div class="mockup-log">
-                    <code>[REGISTRY] HKCU AppModel scan: ChatGPT.exe located</code>
-                    <code>[RESTART] Mutex unlocked · Restart completed in 180ms</code>
-                  </div>
-                </div>
-              </div>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-windows"/></svg>Windows</div>
+              <h3>定位客户端</h3>
+              <div class="branch-diagram"><strong>系统扫描</strong><ul><li>商店安装</li><li>独立安装</li></ul></div>
+              <p>自动找到应用和配置文件。</p>
             </article>
-
-            <!-- Card 3: Cursor 本地 Bridge 协议转译 -->
-            <article class="panoramic-card panoramic-card-cursor spotlight-card">
-              <span class="card-glare" aria-hidden="true"></span>
-              <div class="panoramic-badge"><span class="os-pill">⚡ Cursor Bridge</span><span class="version-tag">Connect-RPC &amp; Patcher</span></div>
-              <div class="panoramic-content">
-                <h3>Connect-RPC 协议转译与一键修补挂接，根除重连循环。</h3>
-                <p>针对 Cursor 编辑器独家实现 Connect-RPC 规范协议转译与 h2c 支持，gzip 压缩传输与即时握手心跳彻底终结重连循环。一键修补挂接智能拦截 Agent / Composer 域名，内置路径规范化与符号链接安全沙盒，严防本地多模态图片识别攻击。</p>
-                <div class="panoramic-pills">
-                  <span>Connect-RPC 规范协议</span>
-                  <span>gzip 压缩与 h2c</span>
-                  <span>Agent/Composer 域名拦截</span>
-                  <span>多模态图片安全沙盒</span>
-                </div>
-              </div>
-              <div class="panoramic-preview cursor-mockup">
-                <div class="mockup-win-bar">
-                  <span class="mockup-title">Cursor Bridge · Connect-RPC Engine</span>
-                  <div class="win-controls"><span>—</span><span>□</span><span>×</span></div>
-                </div>
-                <div class="mockup-body">
-                  <div class="bridge-stream-vis">
-                    <div class="stream-line"><span class="stream-badge client">Cursor IDE</span><span class="stream-arrow">→</span><span class="stream-badge bridge">Cursor Bridge :8969</span><span class="stream-arrow">→</span><span class="stream-badge upstream">claude-sonnet-5-5</span></div>
-                    <div class="mockup-log">
-                      <code>✓ Handshake Heartbeat: 0ms lag · loop resolved</code>
-                      <code>✓ Image Security: safe_read_local_image sandboxed</code>
-                      <code>✓ Domain Interceptor: Agent/Composer rewritten</code>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-code"/></svg>Cursor</div>
+              <h3>本地协议转换</h3>
+              <ol class="path-diagram vertical"><li>Cursor</li><li>本地 Bridge</li><li>模型 API</li></ol>
+              <p>支持流式响应和图片输入。</p>
             </article>
-
-            <!-- Card 4: 智能分组与缺省令牌自愈创建 -->
-            <article class="panoramic-card panoramic-card-broadcast spotlight-card">
-              <span class="card-glare" aria-hidden="true"></span>
-              <div class="panoramic-badge"><span class="os-pill">🎯 智能场景分发</span><span class="version-tag">v1.0.74 分组配置</span>
-              </div>
-              <div class="panoramic-content">
-                <h3>按客户端对齐三个 API Key 分组，缺少 Key 时自动创建。</h3>
-                <p>Claude Code 与 Cursor 对应 Claude code Max 分组，ChatGPT 对应 Codex-不降质 分组，WorkBuddy、Accio Work 与 DeepSeek Harness 对应 国产Token计划 分组。账号下没有对应分组的 Key 时，AI Helper 会在 Bob API 自动创建并托管；未登录时会先引导登录，登录后自动继续。</p>
-                <div class="panoramic-pills">
-                  <span>三大专属业务分组</span>
-                  <span>缺省 Token 自动开通</span>
-                  <span>未登录意图断点续传</span>
-                  <span>预设 glm-5.3 / deepseek-v4.1-flash</span>
-                </div>
-              </div>
-              <div class="panoramic-preview broadcast-mockup">
-                <div class="broadcast-center-node">
-                  <span class="hub-circle">AI Helper</span>
-                  <div class="pulse-rings"><span></span><span></span></div>
-                </div>
-                <div class="broadcast-targets">
-                  <div class="target-item target-codex"><span>Codex-不降质</span><small>gpt-5.6-sol</small></div>
-                  <div class="target-item target-claude"><span>Claude code Max</span><small>sonnet-5-5</small></div>
-                  <div class="target-item target-workbuddy"><span>国产Token计划</span><small>glm-5.3</small></div>
-                  <div class="target-item target-accio"><span>自动创建 Key</span><small>Auto-Provision</small></div>
-                </div>
-              </div>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-command"/></svg>API Key</div>
+              <h3>按客户端分配密钥</h3>
+              <div class="branch-diagram"><strong>Bob API</strong><ul><li>Claude code Max</li><li>Codex-不降质</li><li>国产Token计划</li></ul></div>
+              <p>同组客户端共用密钥。</p>
             </article>
-
-            <!-- Card 5: 账号额度大盘与 401 凭据自愈 -->
-            <article class="panoramic-card panoramic-card-wallet spotlight-card">
-              <span class="card-glare" aria-hidden="true"></span>
-              <div class="panoramic-badge"><span class="os-pill">💳 账号钱包大盘</span><span class="version-tag">实时双币折算</span></div>
-              <div class="panoramic-content">
-                <h3>双币实时折算与 401 会话透明重试自愈。</h3>
-                <p>实时汇率折算账户可用额度（USD / CNY），掌握每笔 Token 消耗。遭遇 401 会话失效时，自动触发后台无感静默续期与重试自愈，杜绝正在执行的代码生成或补全中断。</p>
-                <div class="panoramic-pills">
-                  <span>美元/人民币实时折算</span>
-                  <span>401 会话透明续期</span>
-                  <span>RSA-OAEP 加密分发</span>
-                  <span>2FA 双因素鉴权护航</span>
-                </div>
-              </div>
-              <div class="panoramic-preview wallet-mockup">
-                <div class="wallet-dash-card">
-                  <div class="dash-row">
-                    <div><small>当前账号总资产折算</small><strong class="dash-balance">$128.60 <span class="cny-tag">/
-                          ¥930.50</span></strong></div>
-                    <div class="token-status-pill"><span>健康运行中</span></div>
-                  </div>
-                  <div class="dash-bars">
-                    <div class="dash-bar-item"><small>ChatGPT 对话</small>
-                      <div class="bar-fill" style="width: 65%;"></div><span>65%</span>
-                    </div>
-                    <div class="dash-bar-item"><small>Claude 推理</small>
-                      <div class="bar-fill fill-purple" style="width: 25%;"></div><span>25%</span>
-                    </div>
-                    <div class="dash-bar-item"><small>WorkBuddy / glm</small>
-                      <div class="bar-fill fill-orange" style="width: 10%;"></div><span>10%</span>
-                    </div>
-                  </div>
-                  <div class="mockup-log">
-                    <code>✓ 401 Handshake Interceptor: Token auto-refreshed (0ms lag)</code>
-                  </div>
-                </div>
-              </div>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-wallet"/></svg>账号额度</div>
+              <h3>查看余额与用量</h3>
+              <div class="branch-diagram"><strong>账户余额</strong><ul><li>美元 USD</li><li>人民币 CNY</li></ul></div>
+              <p>按汇率折算，查看调用明细。</p>
             </article>
-
-            <!-- Card 6: Accio Work Local Bridge -->
-            <article class="panoramic-card panoramic-card-bridge spotlight-card">
-              <span class="card-glare" aria-hidden="true"></span>
-              <div class="panoramic-badge"><span class="os-pill">🧩 本地网关协议</span><span class="version-tag">路径凭据鉴权</span></div>
-              <div class="panoramic-content">
-                <h3>Accio Work 本地 Bridge：协议转换与访问控制。</h3>
-                <p>AI Helper 为 Accio Work 在本机运行 RLab Bridge（基于 Rust Axum，默认监听 127.0.0.1:8787），负责模型列表、聊天、图像生成、Responses API 和 MCP 代理的协议适配。Bridge 使用路径凭据 /i/&lt;token&gt;、Host / Origin 校验、速率限制和请求体大小上限，防止被本机其他进程随意调用。</p>
-                <div class="panoramic-pills">
-                  <span>Axum 高并发网关</span>
-                  <span>路径凭据鉴权 /i/token</span>
-                  <span>元数据防泄露白名单</span>
-                  <span>MCP 显式代理集成</span>
-                </div>
-              </div>
-              <div class="panoramic-preview bridge-mockup">
-                <div class="bridge-stream-vis">
-                  <div class="stream-line"><span class="stream-badge client">Accio Work</span><span
-                      class="stream-arrow">→</span><span class="stream-badge bridge">RLab Bridge :8787</span><span
-                      class="stream-arrow">→</span><span class="stream-badge upstream">glm-5.3 / LLM API</span></div>
-                  <div class="bridge-metrics">
-                    <div><small>监听地址</small><strong>127.0.0.1:8787</strong></div>
-                    <div><small>接口</small><strong>OpenAI 兼容 · SSE</strong></div>
-                    <div><small>鉴权</small><strong>实例令牌 + Origin</strong></div>
-                  </div>
-                </div>
-              </div>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-lightning"/></svg>Accio Work</div>
+              <h3>本地连接验证</h3>
+              <ol class="path-diagram vertical"><li>Accio Work</li><li>验证令牌与来源</li><li>模型 API</li></ol>
+              <p>仅监听本机 127.0.0.1:8787。</p>
             </article>
-
-            <!-- Card 7: DeepSeek Harness 按协议分流与无损写入 -->
-            <article class="panoramic-card panoramic-card-dsh spotlight-card">
-              <span class="card-glare" aria-hidden="true"></span>
-              <div class="panoramic-badge"><span class="os-pill">🐳 DeepSeek Harness</span><span class="version-tag">v1.0.87 新增</span></div>
-              <div class="panoramic-content">
-                <h3>一个 Key，按协议自动分流到三条路由。</h3>
-                <p>AI Helper 拉取 Key 下全部可对话模型，按协议写入 DeepSeek Harness 的 aihelper-claude、aihelper-codex、aihelper-cn 三条路由，多个分组的 Key 可以并存。逐行编辑、落盘前语义比对，自建路由、注释、!!js 与官方账号路由原样保留。</p>
-                <div class="panoramic-pills">
-                  <span>协议自动分流</span>
-                  <span>多 Key 并存</span>
-                  <span>无损 YAML 写入</span>
-                  <span>共用写锁</span>
-                </div>
-              </div>
-              <div class="panoramic-preview dsh-mockup">
-                <div class="mockup-win-bar">
-                  <span class="mockup-title">~/.dsh/profiles/desktop/cordis.patch.yml</span>
-                </div>
-                <div class="dsh-route-list">
-                  <div class="dsh-route route-claude"><span><strong>aihelper-claude</strong><small>Anthropic Messages</small></span><b>claude-sonnet-5-5</b></div>
-                  <div class="dsh-route route-codex"><span><strong>aihelper-codex</strong><small>OpenAI Responses</small></span><b>gpt-5.6-sol</b></div>
-                  <div class="dsh-route route-cn"><span><strong>aihelper-cn</strong><small>Chat Completions</small></span><b>deepseek-v4.1-flash</b></div>
-                </div>
-                <div class="mockup-log">
-                  <code>✓ Custom routes, comments, !!js &amp; official routes kept</code>
-                </div>
-              </div>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-diamond"/></svg>DeepSeek Harness</div>
+              <h3>按协议分流</h3>
+              <div class="branch-diagram"><strong>一个密钥</strong><ul><li>Claude</li><li>GPT</li><li>国产模型</li></ul></div>
+              <p>保留官方账号和自建路由。</p>
             </article>
           </div>
+        </div>
+
+        <!-- 自定义可拖拽滚动轨道与分页指示器（彻底隐藏浏览器原生粗糙滚动条） -->
+        <div class="container h-controls-bar" aria-label="图解滚动进度">
+          <div class="h-scrub-rail" id="h-scrub-rail" role="slider" tabindex="0" aria-label="拖拽切换功能图解" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span class="h-scrub-thumb" id="h-scrub-thumb"></span>
+          </div>
+          <div class="h-dots" id="h-dots" role="tablist" aria-label="跳转到指定图解"></div>
         </div>
       </div>
     </section>
@@ -1239,27 +1223,46 @@
     <!-- 工作流程 Workflow -->
     <section class="workflow-section section-space" id="workflow" aria-labelledby="workflow-title">
       <div class="container">
-        <header class="section-heading"><span class="section-kicker">STREAMLINED WORKFLOW</span>
-          <h2 id="workflow-title">从发现到生效，不到 10 秒。</h2>
-          <p>三步完成：探测本机客户端、写入并验证配置、重启客户端使配置生效。</p>
+        <header class="section-heading">
+          <span class="section-kicker">SETUP</span>
+          <h2 id="workflow-title">选择配置方式</h2>
+          <p>两种方式都会在写入前验证流式连通性，并保留原有设置</p>
         </header>
-        <div class="workflow-path">
-          <div class="workflow-line" aria-hidden="true"><span id="workflow-line-fill"></span></div>
-          <article class="workflow-step"><span class="workflow-number">01</span>
-            <div class="workflow-dot"><i></i></div>
-            <h3>环境全域感知</h3>
-            <p>自动扫描 PATH、Win32 注册表、NPM 全局脚本、Store 隔离包与 macOS Spotlight，修复失效路径。</p><small>DISCOVER</small>
-          </article>
-          <article class="workflow-step"><span class="workflow-number">02</span>
-            <div class="workflow-dot"><i></i></div>
-            <h3>智能分发与自愈</h3>
-            <p>按场景自动绑定三大专属分组，缺省令牌自动开通，流式握手验证延迟与 Token。</p><small>VERIFY &amp; PROVISION</small>
-          </article>
-          <article class="workflow-step"><span class="workflow-number">03</span>
-            <div class="workflow-dot"><i></i></div>
-            <h3>原子写入与热重启</h3>
-            <p>原子写入配置，等待句柄释放，携最新配置与最优通道平滑重新拉起客户端。</p><small>ACTIVATE</small>
-          </article>
+        <div class="route-switch" role="group" aria-label="配置方式">
+          <button type="button" aria-pressed="true" aria-controls="auto-path">一键配置</button>
+          <button type="button" aria-pressed="false" aria-controls="manual-path">手动配置</button>
+        </div>
+        <div id="auto-path" class="setup-route">
+          <div class="wf-pipeline" data-wf-pipeline>
+            <svg class="wf-svg-track" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true">
+              <line class="wf-line-bg" x1="125" y1="5" x2="875" y2="5" />
+              <line class="wf-line-draw" x1="125" y1="5" x2="875" y2="5" />
+              <circle class="wf-pulse-dot" cx="125" cy="5" r="4.5" />
+            </svg>
+            <ol class="wf-steps">
+              <li class="wf-node"><span class="wf-num">01</span><strong>登录 Bob API</strong><small>浏览器完成授权后自动回传</small></li>
+              <li class="wf-node"><span class="wf-num">02</span><strong>选择客户端</strong><small>自动探测已安装的 6 款工具</small></li>
+              <li class="wf-node"><span class="wf-num">03</span><strong>自动匹配密钥和模型</strong><small>缺少分组 Key 时自动创建</small></li>
+              <li class="wf-node is-final"><span class="wf-num">04</span><strong>验证并写入</strong><small>流式握手通过后原子落盘</small></li>
+            </ol>
+          </div>
+          <p>仅限官方节点。缺少分组密钥时自动创建。</p>
+        </div>
+        <div id="manual-path" class="setup-route" hidden>
+          <div class="wf-pipeline" data-wf-pipeline>
+            <svg class="wf-svg-track" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true">
+              <line class="wf-line-bg" x1="125" y1="5" x2="875" y2="5" />
+              <line class="wf-line-draw" x1="125" y1="5" x2="875" y2="5" />
+              <circle class="wf-pulse-dot" cx="125" cy="5" r="4.5" />
+            </svg>
+            <ol class="wf-steps">
+              <li class="wf-node"><span class="wf-num">01</span><strong>选择 API 节点</strong><small>支持官方节点与 TaijiAI</small></li>
+              <li class="wf-node"><span class="wf-num">02</span><strong>填写并确认密钥</strong><small>首次使用需确认目标节点</small></li>
+              <li class="wf-node"><span class="wf-num">03</span><strong>选择模型</strong><small>可按客户端独立配置模型</small></li>
+              <li class="wf-node is-final"><span class="wf-num">04</span><strong>测试并保存</strong><small>保留其他字段并自动备份</small></li>
+            </ol>
+          </div>
+          <p>支持官方节点和 TaijiAI。首次使用密钥需确认目标节点。</p>
         </div>
       </div>
     </section>
@@ -1268,24 +1271,24 @@
     <section class="download-section section-space" id="downloads" aria-labelledby="downloads-title">
       <div class="container">
         <header class="section-heading">
-          <span class="section-kicker">OFFICIAL DOWNLOADS</span>
-          <h2 id="downloads-title">现在开始，把配置工作交出去。</h2>
-          <p>当前官方版本 <strong class="current-version-tag" style="color: var(--accent-blue);">v1.0.94</strong> · 支持 6 款 AI 编程客户端 · Windows 10/11 与 macOS 11+ · MIT 开源 · 最后更新 <time class="last-updated" datetime="2026-12-22">2026-12-22</time></p>
+          <span class="section-kicker">DOWNLOAD</span>
+          <h2 id="downloads-title">下载 Bob AI Helper</h2>
+          <p><strong class="current-version-tag dl-version-tag">v1.0.94</strong> · 更新于 <time class="last-updated" datetime="2026-12-23">2026-12-23</time></p>
         </header>
 
         <!-- 平台切换器 -->
         <div class="download-platform-nav" role="tablist" aria-label="选择操作系统平台">
           <button class="dl-tab-btn active" type="button" role="tab" aria-selected="true" data-tab-target="windows"
             id="tab-btn-win">
-            <span>🪟 Windows (x64)</span>
+            <svg aria-hidden="true"><use href="#icon-windows"/></svg><span>Windows (x64)</span>
           </button>
           <button class="dl-tab-btn" type="button" role="tab" aria-selected="false" data-tab-target="macos"
             id="tab-btn-mac">
-            <span>🍎 macOS (Apple Silicon &amp; Intel)</span><small class="tab-chip">全新支持</small>
+            <svg aria-hidden="true"><use href="#icon-apple"/></svg><span>macOS</span>
           </button>
           <button class="dl-tab-btn" type="button" role="tab" aria-selected="false" data-tab-target="all"
             id="tab-btn-all">
-            <span>📦 全部版本与校验</span>
+            <svg aria-hidden="true"><use href="#icon-package"/></svg><span>全部版本</span>
           </button>
         </div>
 
@@ -1304,16 +1307,15 @@
               </div>
               <span class="download-kicker">WINDOWS INSTALLER</span>
               <h3>Windows 官方安装包</h3>
-              <p>NSIS 自动安装程序，包含快捷方式、开始菜单、WebView2 检测与平滑自动更新。</p>
+              <p>自动检测 WebView2，支持自动更新。</p>
               <ul>
                 <li><span>✓</span> Windows 10 1809 及以上 / Windows 11</li>
                 <li><span>✓</span> 64 位系统 · 安装包约 12MB</li>
-                <li><span>✓</span> GitHub Actions 官方自动化构建</li>
               </ul>
               <div class="download-buttons">
                 <a id="link-dl-setup" class="button button-primary magnetic-target"
                   href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe">
-                  <span>本站直链下载</span>
+                  <span>直接下载</span>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" />
                   </svg>
@@ -1336,11 +1338,11 @@
                 <span class="card-glare" aria-hidden="true"></span>
                 <div class="compact-body">
                   <div class="compact-top">
-                    <div class="compact-icon" aria-hidden="true">▣</div>
+                    <div class="compact-icon" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-package"/></svg></div>
                     <span class="download-kicker">PORTABLE ZIP</span>
                   </div>
                   <h3>便携免安装版</h3>
-                  <p>解压即用，不写入系统注册表，即插即走，适合 U 盘或企业受限办公环境。</p>
+                  <p>解压即用，适合 U 盘。</p>
                 </div>
                 <div class="compact-actions">
                   <a id="link-dl-zip" class="compact-btn"
@@ -1354,17 +1356,16 @@
                 <span class="card-glare" aria-hidden="true"></span>
                 <div class="compact-body">
                   <div class="compact-top">
-                    <div class="compact-icon" aria-hidden="true">&lt;/&gt;</div>
+                    <div class="compact-icon" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-code"/></svg></div>
                     <span class="download-kicker">BUILD FROM SOURCE</span>
                   </div>
                   <h3>源码本地构建</h3>
-                  <p>基于 Tauri v2 + React 18 + Rust 2024，源码完全开放透明，随心定制扩展。</p>
+                  <p>Tauri 2 · React · Rust</p>
                 </div>
                 <div class="compact-actions">
                   <a class="compact-btn" href="https://github.com/TF49/AI-Helper" target="_blank"
                     rel="noopener noreferrer">访问 GitHub ↗</a>
-                  <button id="copy-clone-command" class="compact-btn compact-btn-subtle" type="button">复制克隆命令
-                    📋</button>
+                  <button id="copy-clone-command" class="compact-btn compact-btn-subtle" type="button">复制克隆命令</button>
                 </div>
               </article>
             </div>
@@ -1374,9 +1375,8 @@
               <div class="security-left">
                 <div class="security-mark" aria-hidden="true">✓</div>
                 <div class="security-info">
-                  <strong>官方构建与安全校验</strong>
-                  <p><code id="checksum-setup-filename">AI-Helper-v1.0.94-Windows-x64-Setup.exe</code> · 包含全平台二进制
-                    SHA-256 校验和。</p>
+                  <strong>SHA-256 校验</strong>
+                  <p><code id="checksum-setup-filename">AI-Helper-v1.0.94-Windows-x64-Setup.exe</code></p>
                 </div>
               </div>
               <button id="btn-copy-checksum" type="button">复制发布页链接</button>
@@ -1398,17 +1398,15 @@
                 </svg>
               </div>
               <span class="download-kicker">MACOS APPLE SILICON (ARM64)</span>
-              <h3>Apple Silicon DMG 安装包</h3>
-              <p>专为搭载 M1 / M2 / M3 / M4 / M5 芯片的 Mac 深度原生优化。纯 ARM64 编译，零转译损耗，常驻内存低至 28MB。</p>
+              <h3>Apple Silicon 版</h3>
+              <p>适用于 M 系列芯片。</p>
               <ul>
-                <li><span>✓</span> MacBook Air / Pro、Mac mini、Mac Studio、iMac</li>
                 <li><span>✓</span> macOS 11.0 (Big Sur) 及更高版本</li>
-                <li><span>✓</span> 可在 GitHub 发布页核对 SHA-256 校验和</li>
               </ul>
               <div class="download-buttons">
                 <a id="link-dl-mac-arm64" class="button button-primary magnetic-target"
                   href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-aarch64.dmg">
-                  <span>本站直链下载 (DMG)</span>
+                  <span>直接下载 (DMG)</span>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" />
                   </svg>
@@ -1428,11 +1426,11 @@
                 <span class="card-glare" aria-hidden="true"></span>
                 <div class="compact-body">
                   <div class="compact-top">
-                    <div class="compact-icon" aria-hidden="true">💻</div>
+                    <div class="compact-icon" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-cpu"/></svg></div>
                     <span class="download-kicker">MACOS INTEL (X64)</span>
                   </div>
-                  <h3>Intel 架构 DMG 安装包</h3>
-                  <p>适用于搭载 Intel Core 处理器的经典 Mac 设备，自动化 DMG 打包，保持一致的流畅体验。</p>
+                  <h3>Intel 版</h3>
+                  <p>适用于 Intel 芯片的 Mac。</p>
                 </div>
                 <div class="compact-actions">
                   <a id="link-dl-mac-x64" class="compact-btn"
@@ -1447,16 +1445,16 @@
                 <span class="card-glare" aria-hidden="true"></span>
                 <div class="compact-body">
                   <div class="compact-top">
-                    <div class="compact-icon" aria-hidden="true">🛡️</div>
+                    <div class="compact-icon" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-check"/></svg></div>
                     <span class="download-kicker">GATEKEEPER TIP</span>
                   </div>
-                  <h3>macOS 首次打开安全提示</h3>
-                  <p>若提示“已损坏”或“未验证的开发者”，只需在终端执行一行命令即可清除隔离属性：</p>
+                  <h3>首次打开受阻？</h3>
+                  <p>请先核对安装包来源和 SHA-256 校验值。</p>
                   <code class="terminal-cmd">xattr -cr /Applications/AI\ Helper.app</code>
                 </div>
                 <div class="compact-actions">
-                  <button id="btn-copy-mac-cmd" class="compact-btn" type="button">复制终端解锁命令 📋</button>
-                  <a class="compact-btn compact-btn-subtle" href="#faq">查看完整指引 ↗</a>
+                  <button id="btn-copy-mac-cmd" class="compact-btn" type="button">复制命令</button>
+                  <a class="compact-btn compact-btn-subtle" href="/guides/macos-app-damaged.html">安装指引 ↗</a>
                 </div>
               </article>
             </div>
@@ -1467,8 +1465,8 @@
               <div class="security-left">
                 <div class="security-mark" aria-hidden="true">✓</div>
                 <div class="security-info">
-                  <strong>macOS 官方构建与安全校验</strong>
-                  <p><code>AI-Helper-v1.0.94-macOS-aarch64.dmg</code> · 发布页提供 SHA-256 校验和。</p>
+                  <strong>SHA-256 校验</strong>
+                  <p><code>AI-Helper-v1.0.94-macOS-aarch64.dmg</code></p>
                 </div>
               </div>
               <button class="btn-copy-checksum-mac" type="button">复制发布页链接</button>
@@ -1540,128 +1538,163 @@
       </div>
     </section>
 
+    <section class="section-space" id="updates" aria-labelledby="updates-title" data-source="assets/release-notes.js?v=f765e0114874">
+      <div class="container updates-inner">
+        <header class="section-heading">
+          <span class="section-kicker">CHANGELOG</span>
+          <h2 id="updates-title">产品更新</h2>
+        </header>
+        <div class="updates-toolbar">
+          <span id="updates-status" role="status">正在加载版本记录…</span>
+          <label class="updates-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>
+            </svg>
+            <input type="search" id="updates-search" placeholder="搜索版本号或关键词" aria-label="搜索版本号或关键词" disabled>
+          </label>
+        </div>
+        <div id="updates-list"></div>
+        <template id="update-template">
+          <button class="update-row" type="button" aria-haspopup="dialog">
+            <span class="update-meta"><strong></strong><time></time></span>
+            <span class="update-copy"><strong></strong><span></span></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+        </template>
+        <button id="updates-more" type="button" hidden>查看更多版本 ↓</button>
+        <a id="updates-fallback" href="https://github.com/TF49/AI-Helper/releases">前往 GitHub 查看全部版本 ↗</a>
+      </div>
+      <dialog id="update-reader" aria-labelledby="update-heading">
+        <header>
+          <h3 id="update-heading"></h3>
+          <form method="dialog"><button type="submit" aria-label="关闭更新详情" autofocus>×</button></form>
+        </header>
+        <article tabindex="0"></article>
+      </dialog>
+    </section>
+
     <!-- 问答 FAQ -->
     <section class="faq-section section-space" id="faq" aria-labelledby="faq-title">
       <div class="container faq-container">
         <header class="section-heading"><span class="section-kicker">FAQ</span>
-          <h2 id="faq-title">常见问题与解答。</h2>
-          <p>关于 macOS 安装、架构选择、费用、隐私与网络连接，你关心的都在这里。</p>
+          <h2 id="faq-title">常见问题</h2>
+
         </header>
         <div class="faq-list">
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Bob AI Helper 是什么？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>AI Helper 有什么用？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>Bob AI Helper（简称 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上统一配置 AI 编程客户端的 API 地址、API Key 和模型。它支持 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 和 DeepSeek Harness，会自动探测这些客户端、写入它们的本地配置文件、做流式连通性测试，并在需要时启动或重启客户端。</p>
+                <p>在 Windows 和 macOS 上统一配置 AI 客户端的 API 地址、密钥和模型。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>AI Helper 支持哪些 AI 编程客户端？各自的配置写到哪里？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>配置文件在哪里？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>目前支持 6 款：Claude Code（<code>~/.claude/settings.json</code>）、ChatGPT Desktop（<code>~/.codex/config.toml</code>）、Cursor（<code>~/.ai-helper/cursor_config.json</code>，经本地 Bridge 接入）、WorkBuddy（<code>~/.workbuddy/models.json</code>）、Accio Work（<code>~/.ai-helper/accio_config.json</code>，经本地 Bridge 接入）以及 DeepSeek Harness 桌面版（<code>~/.dsh/profiles/desktop/cordis.patch.yml</code>，设置了 <code>DSH_HOME</code> 时以其为准）。</p>
+                <p><a href="/guides/ai-coding-config-paths.html">查看 6 款客户端的配置路径</a>。设置了 <code>DSH_HOME</code> 时，DeepSeek Harness 使用该目录。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>可以连接哪些 API 节点？API Key 从哪里来？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>API Key 从哪里来？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>AI Helper 配合 Bob API 服务使用。每个客户端面板都可以选择 BobAPI 官方节点（https://bob-api.com）或 TaijiAI 加速节点（备用线路），然后手动填写 API Key 并选择模型，也可以读取节点的模型列表；登录 Bob API 账号后可以一键配置，自动选用对应分组的 Key。所有请求仅走 HTTPS。从账号获取的 Key 和一键配置只能用于 BobAPI 官方节点；手动填写的 Key 首次用于某个节点时，需要点一次「确认用于此节点」，之后才能测试、获取模型或保存。</p>
+                <p>登录 Bob API 可在官方节点一键配置。官方和 TaijiAI 节点也支持手填密钥，首次使用前请确认目标节点。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>一键配置会给每个客户端设置什么模型？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>默认使用哪些模型？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>一键配置需要登录 Bob API 账号，并按客户端分组写入 API Key 和推荐模型：Claude Code 与 Cursor 使用 <code>claude-sonnet-5-5</code>；ChatGPT 使用 <code>gpt-5.6-sol</code>；WorkBuddy 与 Accio Work 使用 <code>glm-5.3</code>；DeepSeek Harness 使用「国产Token计划」分组（Bob API 账号下国产模型专用的令牌分组）的 Key，写入该 Key 下全部可对话模型，默认模型为 <code>deepseek-v4.1-flash</code>。如果账号下没有对应分组的 API Key，AI Helper 会自动创建一个。手动配置时可以改用节点上的其他模型。</p>
+                <p>Claude Code 和 Cursor 用 <code>claude-sonnet-5-5</code>，ChatGPT 用 <code>gpt-5.6-sol</code>，WorkBuddy 和 Accio Work 用 <code>glm-5.3</code>。DeepSeek Harness 导入所有可对话模型，默认用 <code>deepseek-v4.1-flash</code>。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>一键配置会覆盖我原有的配置吗？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>会覆盖已有设置吗？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>AI Helper 只修改与接入相关的字段（API 地址、Key、模型），Claude Code、ChatGPT 和 WorkBuddy 的其他配置会被保留；WorkBuddy 中你手动添加的其他模型不会被删除；DeepSeek Harness 只写入 aihelper-* 路由和 AIHELPER_* 密钥引用，你的自建路由、注释和官方账号路由逐字节保留。首次修改前会保存原配置快照，可在设置页一键恢复。重要配置仍建议自行备份。</p>
+                <p>只更新接入相关字段。首次修改前会备份，可在设置中恢复。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>API Key 会上传到云端服务器吗？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>密钥会发往哪里？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>不会。配置写入全部在本机完成，会话凭据在 Windows 上由 DPAPI、在 macOS 上由钥匙串保护。只有在你执行连通性测试，或 AI 编程客户端发起模型请求时，API Key 才会发送到你配置的那个 API 地址。</p>
+                <p>配置保存在本机。测试连接或调用模型时，密钥会发往你选择的 API 节点。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Cursor 为什么需要本地 Bridge？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Cursor 为什么需要 Bridge？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>Cursor 的部分通信使用 Connect-RPC / HTTP2 和内部消息格式，只改一个 OpenAI Base URL 无法完整接入第三方模型。AI Helper 在本机运行一个 Bridge（默认监听 <code>127.0.0.1:8969</code>），负责在 Cursor 请求与 OpenAI 兼容接口之间做协议转换，并支持流式响应、思考内容和图片输入。对 Cursor 客户端的修补可以随时还原。</p>
+                <p>本地 Bridge 将 Cursor 请求转成模型接口支持的格式。默认地址为 <code>127.0.0.1:8969</code>，可还原客户端修改。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>配置 DeepSeek Harness 会影响我的 DeepSeek 官方账号吗？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>会影响 DeepSeek 官方账号吗？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>不会。AI Helper 只配置 DeepSeek Harness 桌面版（<code>~/.dsh/profiles/desktop/cordis.patch.yml</code>，设置了 <code>DSH_HOME</code> 时以其为准），只写入 <code>aihelper-*</code> 路由和 <code>AIHELPER_*</code> 密钥引用。DeepSeek 官方账号登录、官方 API Key 路由（<code>api.deepseek.com</code>）和你自建的路由都原样保留；如果默认模型指向官方模型，保存时也保持不变。首次使用前请先启动一次 DeepSeek Harness 完成初始化，保存后重启 DeepSeek Harness 即可看到新路由。详细步骤见 <a href="/guides/deepseek-harness-custom-api.html">DeepSeek Harness 接入 Claude、GPT 与国产模型教程</a>。</p>
+                <p>不会。官方登录和已有路由都保留。先启动一次桌面版，配置后重启。<a href="/guides/deepseek-harness-custom-api.html">接入教程</a></p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>未登录时点击“一键配置”会怎样？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>一键配置需要登录吗？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>AI Helper 会先弹出登录引导，并记住你刚才要执行的配置操作。登录成功后会自动继续执行，不需要再点一次按钮。</p>
+                <p>需要。登录 Bob API 后会自动继续。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>AI Helper 是免费开源的吗？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>如何收费？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>是。AI Helper 以 MIT 许可证开源，源码托管在 GitHub（<a href="https://github.com/TF49/AI-Helper">TF49/AI-Helper</a>），个人和企业都可以免费使用。客户端本身不收费，调用模型产生的费用按 Bob API 的用量计费。</p>
+                <p><a href="https://github.com/TF49/AI-Helper">客户端</a>免费，采用 MIT 许可。模型调用由 Bob API 按量计费。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>macOS 应该下载哪个 DMG 安装包？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Mac 选哪个安装包？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>Apple Silicon 芯片（M1 至 M5 系列，含 Pro / Max / Ultra）的 Mac 请下载 <strong>aarch64</strong> 版 DMG；Intel 处理器的 Mac 请下载 <strong>x64</strong> 版 DMG。可以在「关于本机」中查看芯片类型。macOS 需要 11 或更高版本。</p>
+                <p>在「关于本机」查看芯片。M 系列选 ARM64，Intel 选 x64。需要 macOS 11 或更高版本。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>macOS 首次打开提示“已损坏”或“无法验证开发者”怎么办？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Mac 提示“已损坏”怎么办？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>这是 macOS Gatekeeper 对未经 Apple 公证的应用的默认隔离。在「终端」执行 <code>xattr -cr /Applications/AI\ Helper.app</code> 清除隔离标记即可；也可以在「访达」中右键点击 AI Helper，选择「打开」并确认。详细步骤见 <a href="/guides/macos-app-damaged.html">macOS 提示“已损坏”的解决方法</a>。</p>
+                <p>先核对来源和校验值，再按<a href="/guides/macos-app-damaged.html">安装指引</a>操作。</p>
               </div>
             </div>
           </article>
           <article class="faq-item">
-            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>AI Helper 能识别 Homebrew 和 NVM 安装的 CLI 吗？</span><i
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>能识别 Homebrew 和 NVM 吗？</span><i
                   aria-hidden="true"></i></button></h3>
             <div class="faq-panel">
               <div>
-                <p>能。macOS 上的图形应用不会继承终端的环境变量，所以 AI Helper 会主动检查 <code>/opt/homebrew/bin</code>、<code>/usr/local/bin</code>，并遍历 <code>~/.nvm/versions/node</code> 选取最高版本的 Node.js，以找到通过 npm 全局安装的 Claude Code。</p>
+                <p>能。AI Helper 会自动查找这些环境中的命令行工具。</p>
               </div>
             </div>
           </article>
@@ -1677,15 +1710,26 @@
     </div>
   </aside>
 
+  <button type="button" class="back-to-top" id="back-to-top" aria-label="回到顶部" title="回到顶部">
+    <svg class="btt-ring" viewBox="0 0 46 46" aria-hidden="true">
+      <circle class="btt-ring-track" cx="23" cy="23" r="20" />
+      <circle class="btt-ring-fill" id="btt-ring-fill" cx="23" cy="23" r="20" />
+    </svg>
+    <svg class="btt-arrow" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 19V5" />
+      <path d="m6 11 6-6 6 6" />
+    </svg>
+  </button>
+
   <footer class="site-footer">
     <div class="container footer-grid">
       <div class="footer-brand"><a href="#home" class="brand-unit"><img src="assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper 官方标志"
             class="brand-symbol" width="36" height="36"><span class="brand-copy"><strong>Bob AI Helper</strong></span></a>
-        <p>开源的 AI 编程客户端配置工具：统一管理 Cursor、Claude Code、ChatGPT 等客户端的 API 地址、API Key 和模型。</p>
+        <p>开源的 AI 客户端配置工具。</p>
       </div>
       <div class="footer-links">
-        <div><strong>产品</strong><a href="#story">动态演示</a><a href="#bento">核心能力</a><a href="#showcase">功能详解</a><a
-            href="#downloads">下载专区</a></div>
+        <div><strong>产品</strong><a href="#story">动态演示</a><a href="#bento">核心能力</a><a href="#showcase">功能图解</a><a
+            href="#downloads">下载专区</a><a href="#updates">产品更新</a></div>
         <div><strong>文档</strong><a href="/guides/">使用教程</a><a href="/guides/macos-app-damaged.html">macOS 提示已损坏</a><a href="/llms.txt">llms.txt</a><a href="/about.html">关于 / 术语</a><a href="/en/">English</a></div>
         <div><strong>开源</strong><a href="https://github.com/TF49/AI-Helper" target="_blank"
             rel="noopener noreferrer">GitHub</a><a href="https://github.com/TF49/AI-Helper/releases" target="_blank"
@@ -1693,9 +1737,50 @@
             rel="noopener noreferrer">问题反馈</a></div>
       </div>
     </div>
-    <div class="container footer-legal"><span>© 2026 Bob AI Helper. Released under the MIT License.</span><span>Designed for
-        AI developers on Windows &amp; macOS.</span></div>
+    <div class="container footer-legal"><span>© 2026 Bob AI Helper. Released under the MIT License.</span></div>
   </footer>
+
+  <!-- 遮罩展开式配置快照预览弹窗（置于 body 顶层确保不被任何 section 层叠遮挡） -->
+  <dialog id="config-snapshot-dialog" class="mask-dialog" aria-labelledby="snapshot-dialog-title">
+    <header>
+      <div>
+        <span class="section-kicker">CONFIG SNAPSHOT</span>
+        <h3 id="snapshot-dialog-title">本地配置合并预览（示例）</h3>
+      </div>
+      <form method="dialog"><button type="submit" aria-label="关闭配置快照">×</button></form>
+    </header>
+    <div class="snapshot-body">
+      <div class="snapshot-col">
+        <div class="snapshot-label">修改前 · 原始文件</div>
+        <pre><code>{
+  "theme": "dark",
+  "fontSize": 14,
+  "permissions": {
+    "allow": ["Bash"]
+  }
+}</code></pre>
+      </div>
+      <div class="snapshot-col is-after">
+        <div class="snapshot-label">修改后 · 仅写入 API 字段</div>
+        <pre><code>{
+  "theme": "dark",
+  "fontSize": 14,
+  "permissions": {
+    "allow": ["Bash"]
+  },
+<span class="mc-add">+ "env": {</span>
+<span class="mc-add">+   "ANTHROPIC_BASE_URL": "https://bob-api.com",</span>
+<span class="mc-add">+   "ANTHROPIC_AUTH_TOKEN": "sk-••••-••••-9f2a",</span>
+<span class="mc-add">+   "ANTHROPIC_MODEL": "claude-sonnet-5-5"</span>
+<span class="mc-add">+ }</span>
+}</code></pre>
+      </div>
+    </div>
+    <footer>
+      <span>首次修改前会自动保存 <code>.bak</code> 备份，可在桌面端设置里一键恢复。</span>
+      <form method="dialog"><button type="submit" class="button button-primary">知道了</button></form>
+    </footer>
+  </dialog>
 
   <div class="toast" id="toast-notification" role="status" aria-live="polite"></div>
   <script src="assets/gsap.min.js?v=3.12.5"></script>
