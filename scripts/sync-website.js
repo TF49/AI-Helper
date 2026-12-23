@@ -16,6 +16,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildReleaseNotes } from './build-release-notes.js';
@@ -65,6 +66,41 @@ try {
 }
 const notesHash = buildReleaseNotes(tag, releaseDate);
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 0. 先同步 script.js 中的 CURRENT_VERSION，再统一计算静态资源内容 hash
+//    这样无论是发版还是同版本内改样式/脚本，?v=<hash> 都会立即变化，
+//    彻底避免与线上 7 天 immutable 缓存错配。
+// ─────────────────────────────────────────────────────────────────────────────
+const scriptJsPath = path.join(websiteDir, 'assets', 'script.js');
+if (fs.existsSync(scriptJsPath)) {
+  const js = fs.readFileSync(scriptJsPath, 'utf8');
+  const nextJs = js.replace(/const CURRENT_VERSION = "v[^"]*";/, `const CURRENT_VERSION = "${tag}";`);
+  if (nextJs !== js) fs.writeFileSync(scriptJsPath, nextJs, 'utf8');
+  console.log(`[sync-website] ✓ website/assets/script.js 已同步 (CURRENT_VERSION = "${tag}")`);
+}
+
+function assetHash(fileName) {
+  const filePath = path.join(websiteDir, 'assets', fileName);
+  if (!fs.existsSync(filePath)) return null;
+  return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex').slice(0, 12);
+}
+
+const assetHashes = {
+  'style.css': assetHash('style.css'),
+  'script.js': assetHash('script.js'),
+  'docs.css': assetHash('docs.css'),
+  'guides.js': assetHash('guides.js'),
+  'release-notes.js': notesHash,
+};
+
+/** 将受管静态资源的 ?v= 参数统一替换为文件内容 hash（防止 7 天 immutable 缓存错配） */
+function syncAssetVersions(text) {
+  return text.replace(
+    /assets\/(docs\.css|guides\.js|style\.css|script\.js|release-notes\.js)(\?v=[^"'\s>]+)?/g,
+    (match, file) => (assetHashes[file] ? `assets/${file}?v=${assetHashes[file]}` : match)
+  );
+}
+
 /**
  * 页面「内容」的最后修改日期，用于 sitemap lastmod、JSON-LD dateModified 与页面上的「最后更新」。
  *
@@ -82,8 +118,8 @@ const DATE_PLACEHOLDER = '0000-00-00';
 function normalizeForDate(text) {
   return syncSecondaryPage(text.replace(/\r\n/g, '\n'), DATE_PLACEHOLDER)
     .replace(/<lastmod>[^<]*<\/lastmod>/g, '')
-    // 只改 docs.css 防缓存后缀不算内容更新
-    .replace(/assets\/docs\.css\?v=[^"'\s>]+/g, 'assets/docs.css')
+    // 只改静态资源防缓存后缀不算内容更新
+    .replace(/assets\/(docs\.css|guides\.js|style\.css|script\.js|release-notes\.js)\?v=[^"'\s>]+/g, 'assets/$1')
     .trim();
 }
 
@@ -140,11 +176,6 @@ function pageDate(file) {
   return pageDates.get(file);
 }
 
-/** 静态资源防缓存后缀：版本号一致时保留 -<后缀>，否则回到纯版本号 */
-function sameVersionAsset(current) {
-  return current.startsWith(`${targetVersion}-`) ? current : targetVersion;
-}
-
 /** 同步 JSON-LD dateModified 与 <time class="last-updated"> 的日期 */
 function syncGeoDates(text, date = today) {
   return text
@@ -157,23 +188,21 @@ function syncGeoDates(text, date = today) {
 
 /** 同步教程页 / 英文页 / 404 页 / 关于页 / llms.txt 中的版本号、下载链接、资源版本后缀与日期 */
 function syncSecondaryPage(text, date) {
-  return syncGeoDates(
-    text
-      .replace(
-        /(<[a-zA-Z0-9]+\b[^>]*class="[^"]*\bcurrent-version-tag\b[^"]*"[^>]*>)\s*v?[0-9.]+\s*(<\/[a-zA-Z0-9]+>)/g,
-        `$1${tag}$2`
-      )
-      .replace(/AI-Helper-v\d+\.\d+\.\d+/g, `AI-Helper-${tag}`)
-      .replace(/releases\/download\/v\d+\.\d+\.\d+/g, `releases/download/${tag}`)
-      .replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`)
-      .replace(/"softwareVersion":\s*"[^"]*"/g, `"softwareVersion": "${targetVersion}"`)
-      // 与首页 style.css 相同：同版本内保留 ?v=<版本>-<后缀>（用于强制刷新 7 天缓存），发新版时回到纯版本号
-      .replace(/assets\/(docs\.css|guides\.js|style\.css|script\.js)\?v=([^"'\s>]+)/g,
-        (_, file, v) => 'assets/' + file + '?v=' + sameVersionAsset(v))
-      .replace(/assets\/release-notes\.js\?v=[a-f0-9]+/g, 'assets/release-notes.js?v=' + notesHash)
-      // llms.txt 中的纯文本版本行
-      .replace(/^- Current version: v[0-9.]+ \(last updated: [0-9-]+\)$/m, `- Current version: ${tag} (last updated: ${today})`),
-    date
+  return syncAssetVersions(
+    syncGeoDates(
+      text
+        .replace(
+          /(<[a-zA-Z0-9]+\b[^>]*class="[^"]*\bcurrent-version-tag\b[^"]*"[^>]*>)\s*v?[0-9.]+\s*(<\/[a-zA-Z0-9]+>)/g,
+          `$1${tag}$2`
+        )
+        .replace(/AI-Helper-v\d+\.\d+\.\d+/g, `AI-Helper-${tag}`)
+        .replace(/releases\/download\/v\d+\.\d+\.\d+/g, `releases/download/${tag}`)
+        .replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`)
+        .replace(/"softwareVersion":\s*"[^"]*"/g, `"softwareVersion": "${targetVersion}"`)
+        // llms.txt 中的纯文本版本行
+        .replace(/^- Current version: v[0-9.]+ \(last updated: [0-9-]+\)$/m, `- Current version: ${tag} (last updated: ${today})`),
+      date
+    )
   );
 }
 
@@ -237,14 +266,8 @@ if (fs.existsSync(indexHtmlPath)) {
     html = html.replace(/(<meta\s+name="viewport"[^>]*>)/i, `$1\n${cacheMeta}`);
   }
 
-  // 1.2 资源防缓存版本后缀（Cache-busting query strings）
-  // 静态资源在线上缓存 7 天（immutable）。同一版本内更新官网时，可手动改成 ?v=<版本>-<后缀>
-  // 强制刷新缓存：版本号一致时保留后缀，发新版时统一回到纯版本号。
-  const assetVersion = (current) =>
-    current.startsWith(`${targetVersion}-`) ? current : targetVersion;
-  html = html.replace(/assets\/release-notes\.js\?v=[a-f0-9]+/g, `assets/release-notes.js?v=${notesHash}`);
-  html = html.replace(/assets\/style\.css\?v=([^"'\s>]+)/g, (_, v) => `assets/style.css?v=${assetVersion(v)}`);
-  html = html.replace(/assets\/script\.js\?v=([^"'\s>]+)/g, (_, v) => `assets/script.js?v=${assetVersion(v)}`);
+  // 1.2 资源防缓存版本后缀（按文件内容 hash 自动更新，兼容 7 天 immutable 缓存）
+  html = syncAssetVersions(html);
 
   // 1.3 替换所有带有 current-version-tag class 的标签内容（如 span, strong, small 等）
   html = html.replace(
@@ -282,18 +305,8 @@ if (fs.existsSync(indexHtmlPath)) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. 同步 website/assets/script.js
-// ─────────────────────────────────────────────────────────────────────────────
-const scriptJsPath = path.join(repoRoot, 'website', 'assets', 'script.js');
-if (fs.existsSync(scriptJsPath)) {
-  let js = fs.readFileSync(scriptJsPath, 'utf8');
-  js = js.replace(/const CURRENT_VERSION = "v[^"]*";/, `const CURRENT_VERSION = "${tag}";`);
-  fs.writeFileSync(scriptJsPath, js, 'utf8');
-  console.log(`[sync-website] ✓ website/assets/script.js 已同步 (CURRENT_VERSION = "${tag}")`);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 2.1 同步 website/assets/diagnostics-core.js 与 website/diagnostics.html
+// 2. 同步 website/assets/diagnostics-core.js 与 website/diagnostics.html
+//    (website/assets/script.js 已在计算内容 hash 前完成同步)
 // ─────────────────────────────────────────────────────────────────────────────
 const diagJsPath = path.join(repoRoot, 'website', 'assets', 'diagnostics-core.js');
 if (fs.existsSync(diagJsPath)) {
