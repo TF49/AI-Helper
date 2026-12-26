@@ -1009,6 +1009,13 @@ pub(crate) async fn download_verified_update(
             }
         }
 
+        // Recheck the exact path the staged download will hand to the installer.
+        let download = DownloadedUpdate {
+            staging,
+            verified,
+            digest,
+        };
+        let temp_file_path = download.path();
         if !update_trust::is_executable_staging_path(&temp_file_path) {
             let _ = std::fs::remove_file(&temp_file_path);
             return Err("安装包不在受保护的临时目录中，已拒绝执行".to_string());
@@ -1025,16 +1032,12 @@ pub(crate) async fn download_verified_update(
                 return Err(format!("执行前复验失败: {}", e));
             }
         };
-        if digest_again != digest {
+        if digest_again != download.digest {
             let _ = std::fs::remove_file(&temp_file_path);
             return Err("执行前文件内容已变化，已拒绝安装".to_string());
         }
 
-        return Ok(DownloadedUpdate {
-            staging,
-            verified,
-            digest,
-        });
+        return Ok(download);
     }
 
     Err(format!(
@@ -1052,10 +1055,9 @@ pub async fn download_and_install_update(
     download.record_accepted()?;
     let _ = on_event.send(UpdateDownloadEvent::Finished);
     #[cfg(target_os = "windows")]
-    let temp_file_path = download.path();
-    #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
+        let temp_file_path = download.path();
         log::info!("Launching verified installer: {:?}", temp_file_path);
         let spawn_res = std::process::Command::new(&temp_file_path)
             .args(WINDOWS_UPDATE_INSTALLER_ARGS)
@@ -1071,7 +1073,7 @@ pub async fn download_and_install_update(
             Err(e) => {
                 let err = format!("启动安装程序失败: {}", e);
                 log::error!("{}", err);
-                return Err(err);
+                Err(err)
             }
         }
     }
