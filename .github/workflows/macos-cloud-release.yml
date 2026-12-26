@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version to build and verify (for example v1.0.88-macos.8). Manual runs do not publish.'
+        description: 'Version to build and verify (for example v1.0.94-macos.1). Manual runs do not publish.'
         required: true
         type: string
       save_artifact:

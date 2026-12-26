@@ -22,14 +22,14 @@ const deferred = () => {
 
 const fields = {
   TokenSelectModal: ["tokens", "loading", "errorMsg", "revealedKeys", "copiedId", "fetchingKeyId", "syncingKeyId",
-    "editingGroupToken", "availableGroups", "pricingInfo", "pricingLoading", "isUpdatingGroup",
+    "editingGroupToken", "availableGroups", "pricingInfo", "pricingLoading", "isUpdatingGroup", "pendingRestrictionConfirm",
     "setSelectedNewGroup", "setRateConfirmed", "loadTokens", "handleSmoothClose", "handleCloseEditGroup",
     "handleSelectToken", "handleApplyToAll", "handleCopyKey", "handleToggleReveal", "handleOpenEditGroup", "handleSaveTokenGroup"],
   ChannelGroupMonitor: ["groups", "loading", "pricingInfo", "pricingLoading", "switchModalState", "boundTokenInfo",
     "setSwitchModalState", "loadData", "handleInitiateSwitchGroup", "handleConfirmSwitchGroup", "handleCloseSwitchModal"],
   AuthProvider: ["authState", "wallet", "walletError", "isLoadingWallet", "authSessionGeneration", "isAuthReady",
     "refreshState", "refreshWallet", "logout", "onLoginSuccess", "onTokenSelected", "loginModalOpen"],
-  ApiKeyInput: ["credentialStatus", "confirmingDestination", "credentialError", "boundToken", "handleConfirmDestination"],
+  ApiKeyInput: ["credentialStatus", "confirmingDestination", "credentialError", "boundToken", "groupRestriction", "handleConfirmDestination", "handleKeySelected"],
   BoundTokenGroupHost: ["group", "onBoundTokenChange"],
 };
 
@@ -93,6 +93,7 @@ function environment() {
     updateUserTokenGroup: (id, group) => ({ ...fakeToken, id, group }), getAuthState: () => auth(null),
     getUserWallet: () => ({ balance: "fake-wallet" }), logoutAccount: () => undefined, openUrl: () => undefined,
     checkBobApiNetwork: () => ({ reachable: true }),
+    getDshConfig: () => null, fetchDshModels: () => [],
     getUserUsageLogs: () => ({ items: [], total: 0, page: 1, page_size: 20 }),
     getUserUsageStat: () => null,
     getCredentialStatus: () => ({ source: "unknown", authorized: false, can_confirm: true,
@@ -196,6 +197,7 @@ class Harness {
         if (name.endsWith("/useAvatar")) return { AVATAR_ACCEPT: "image/*",
           useAvatar: () => ({ avatar: null, uploadAvatar: async () => {}, removeAvatar() {} }) };
         if (name.endsWith("/groupPricing")) return load("src/lib/groupPricing.ts");
+        if (name.endsWith("/groupRestrictions")) return load("src/lib/groupRestrictions.ts");
         if (name.endsWith("/quotaDisplay")) return load("src/lib/quotaDisplay.ts");
         if (name.endsWith("/useBoundTokenGroup")) return load("src/lib/useBoundTokenGroup.ts");
         if (name.endsWith("/tokenKeyFingerprint")) return load("src/lib/tokenKeyFingerprint.ts");
@@ -205,13 +207,13 @@ class Harness {
         if (component === "BatchTerminalModal" && name === "./AgentCard")
           return load("src/components/workbench/AgentCard.tsx");
         if (name.endsWith("/secureClipboard")) return { scheduleClipboardClear: (key) => env.clipboardCleanup.push(key) };
-        if (name.endsWith("/utils")) return { cn: (...args) => args.filter((arg) => typeof arg === "string").join(" ") };
-        if (name.endsWith("/types")) return { isUserAdmin: (user) => (user?.role || 0) >= 10 };
+        if (name.endsWith("/utils")) return { ...load("src/lib/utils.ts"), cn: (...args) => args.filter((arg) => typeof arg === "string").join(" ") };
+        if (name.endsWith("/types")) return load("src/types.ts");
         if (name.endsWith("/ButtonToLoaderToSuccess")) return { ButtonToLoaderToSuccess: button };
         return placeholder;
       };
       const FakeDate = class extends Date { static now() { return env.now; } };
-      const sandbox = { exports, require: requireMock, console: { warn() {}, log() {} }, Date: FakeDate,
+      const sandbox = { exports, URL, require: requireMock, console: { warn() {}, log() {} }, Date: FakeDate,
         __capture: (value) => { this.capture = value; }, window: env.window, document: { body: {} },
         CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
         navigator: { clipboard: { writeText: async (value) => { env.clipboard.push(value); } } },
@@ -249,6 +251,7 @@ class Harness {
     this.fn = load(filename, updater || lobby || plain ? undefined : component)[component];
     this.load = load;
     this.groupPricing = load("src/lib/groupPricing.ts");
+    this.groupRestrictions = load("src/lib/groupRestrictions.ts");
     this.boundTokenGroup = load("src/lib/useBoundTokenGroup.ts");
   }
   flush() {
@@ -976,7 +979,10 @@ test("unmounted wallet and token requests cannot apply results", async () => {
 
 async function credentialInput(env = environment()) {
   env.impl.getUserTokens = () => [];
-  const h = await ready("ApiKeyInput", env); env.advance(150); await settle(h);
+  const destinations = [];
+  const h = await ready("ApiKeyInput", env, { onDestinationChange: (url) => destinations.push(url) });
+  h.destinations = destinations;
+  env.advance(150); await settle(h);
   return h;
 }
 
@@ -1048,12 +1054,93 @@ test("managed credential at a forbidden external destination never offers BYOK c
   assert.equal(env.count("confirmCredentialDestination"), 0);
 });
 
+test("a missing group subscription does not suggest signing in again", async () => {
+  const h = await credentialInput();
+  const { classifyTestFailure } = h.load("src/lib/testFailure.ts");
+  const failure = classifyTestFailure({ statusCode: 403, message: "当前密钥所属分组没有有效订阅" });
+  assert.match(failure.text, /没有有效订阅/);
+  assert.equal(failure.fix, undefined);
+  assert.equal(classifyTestFailure({ statusCode: 403 }).fix, "reconfigure");
+});
+
+test("quick setup uses the account gateway throughout a relay switch", async () => {
+  const h = await credentialInput();
+  const { accountGateway } = h.load("src/types.ts");
+  for (const target of ["chatgpt", "claude", "cursor", "acciowork", "dsh"]) {
+    assert.equal(accountGateway(target), "https://bob-api.com/");
+  }
+  assert.equal(accountGateway("workbuddy"), "https://bob-api.com/v1");
+  const { buildDshQuickPayload } = h.load("src/lib/dshQuickPayload.ts");
+  h.env.impl.getDshConfig = () => ({ routes: [
+    { configured: true, base_url: "https://old.example/v1", api_key: "fake-old", models: ["old"] },
+  ] });
+  h.env.impl.fetchDshModels = () => ["new-model"];
+  const { payload } = await buildDshQuickPayload("fake-new");
+  assert.deepEqual(h.env.calls.get("fetchDshModels")[0], ["https://bob-api.com/", "fake-new"]);
+  assert.equal(payload.base_url, "https://bob-api.com/");
+  assert.equal(payload.default_model, "new-model");
+});
+
+test("Codex recognizes complete preset configurations and official aliases", async () => {
+  const h = await credentialInput();
+  const { hasManagedCodexConfig } = h.load("src/types.ts");
+  const ready = { config_exists: true, api_key: "fake-new", model: "gpt-5.6-sol", base_url: "https://bob-api.com/" };
+  assert.equal(hasManagedCodexConfig(ready), true);
+  assert.equal(hasManagedCodexConfig({ ...ready, requires_login_repair: true }), true);
+  assert.equal(hasManagedCodexConfig({ ...ready, base_url: "https://bob-api.com/v1/" }), true);
+  for (const host of ["www.bob-api.com", "api.bob-api.com", "helper.bob-api.com", "taijiai.online"]) {
+    assert.equal(hasManagedCodexConfig({ ...ready, base_url: `https://${host}/v1` }), true);
+  }
+  for (const base_url of ["https://taijiai.online.bad.example", "http://taijiai.online",
+    "https://bob-api.com:8080", "https://user@bob-api.com", "https://bob-api.com/path",
+    "https://bob-api.com/v1?group=old", "not a url"]) {
+    assert.equal(hasManagedCodexConfig({ ...ready, base_url }), false);
+  }
+  assert.equal(hasManagedCodexConfig(null), false);
+  assert.equal(hasManagedCodexConfig({ config_exists: true }), false);
+  for (const change of [
+    { config_exists: false }, { requires_key_migration: true }, { api_key: " " }, { model: "" }, { base_url: "" },
+    { base_url: "https://old.example/v1" }, { base_url: "https://bob-api.com.example/v1" },
+  ]) assert.equal(hasManagedCodexConfig({ ...ready, ...change }), false);
+});
+
+test("selecting a WorkBuddy account key includes the API version", async () => {
+  const h = await credentialInput();
+  h.render({ toolId: "workbuddy", destinationUrl: "https://old.example/v1" });
+  h.capture.handleKeySelected("sk-fake-new", fakeToken);
+  assert.deepEqual(h.destinations, ["https://bob-api.com/v1"]);
+});
+
+test("selecting an account key replaces a previous relay destination", async () => {
+  const h = await credentialInput();
+  h.render({ destinationUrl: "https://api.kunkunapi.top/" });
+  assert.deepEqual(h.destinations, []);
+  h.capture.handleKeySelected("sk-fake-new", fakeToken);
+  assert.deepEqual(h.destinations, ["https://bob-api.com/"]);
+  assert.deepEqual(h.changed, ["sk-fake-new"]);
+  assert.equal(h.env.notices.filter(([, text]) => text.includes("切换到 BobAPI")).length, 1);
+  assert.equal(h.env.count("confirmCredentialDestination"), 0);
+});
+
+test("credential broadcasts switch all mounted panels without duplicate notices", async () => {
+  const env = environment();
+  const first = await credentialInput(env), second = await credentialInput(env);
+  second.render({ toolId: "workbuddy" });
+  env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens",
+    detail: { id: 11, name: "fake", toolIds: ["chatgpt", "workbuddy"] } });
+  await settle(first); await settle(second);
+  assert.deepEqual(first.destinations, ["https://bob-api.com/"]);
+  assert.deepEqual(second.destinations, ["https://bob-api.com/v1"]);
+  assert.equal(env.notices.filter(([kind]) => kind === "info").length, 0);
+});
+
 test("credential sync events affect only toolIds that actually succeeded", async () => {
   const h = await credentialInput();
   h.env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens", detail: { id: 11, name: "fake", toolIds: ["claude"] } });
   await settle(h); assert.equal(h.env.count("getTokenKey"), 0); assert.equal(h.changed.length, 0);
   h.env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens", detail: { id: 11, name: "fake", toolIds: ["chatgpt"] } });
   await settle(h); assert.equal(h.env.count("getTokenKey"), 1); assert.equal(h.changed[0], "sk-fake-test-only");
+  assert.deepEqual(h.destinations, ["https://bob-api.com/"]);
 });
 
 test("credential confirmation cannot authorize after the auth session changes", async () => {
@@ -1068,7 +1155,7 @@ test("credential sync key response cannot overwrite a manually replaced input", 
   const h = await credentialInput(), wait = deferred(); h.env.impl.getTokenKey = () => wait.promise;
   h.env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens", detail: { id: 11, name: "fake", toolIds: ["chatgpt"] } });
   h.render({ value: "sk-fake-manually-edited" }); wait.resolve("sk-fake-old-sync"); await settle(h);
-  assert.equal(h.changed.length, 0);
+  assert.equal(h.changed.length, 0); assert.deepEqual(h.destinations, []);
 });
 
 test("credential sync keeps the latest event when key responses arrive in reverse order", async () => {
@@ -1300,9 +1387,9 @@ test("token modal reads the local list on open and forces a server read only on 
 });
 
 // Home page: mount the real lobby with mocked detection and read what each card is told.
-async function mountLobby({ detected = [], configs = {}, env = environment() } = {}) {
+async function mountLobby({ detected = [], running = [], configs = {}, env = environment() } = {}) {
   const info = (app_type) => ({ app_type, exists: detected.includes(app_type),
-    path: detected.includes(app_type) ? `/fake/${app_type}` : "", source: "test", is_running: false });
+    path: detected.includes(app_type) ? `/fake/${app_type}` : "", source: "test", is_running: running.includes(app_type) });
   const config = (name, base) => async () => ({ ...base, ...configs[name] });
   const tray = [];
   Object.assign(env.api, {
@@ -1357,8 +1444,18 @@ test("home page never treats the Claude desktop app as the Claude Code CLI", asy
   assert.equal(claude.uninstalledNote, undefined);
 });
 
+test("the shared card shows the running state of the client it actually opens", async () => {
+  const cli = (await lobbyCards({ detected: ["codex"], running: ["codex"] }))["codex-cli"];
+  assert.equal(cli.name, "Codex CLI");
+  assert.equal(cli.running, true);
+  const both = (await lobbyCards({ detected: ["chatgpt", "codex"], running: ["codex"] }))["codex-cli"];
+  assert.equal(both.name, "ChatGPT");
+  assert.match(both.subtitle, /Codex CLI/);
+  assert.equal(both.running, false);
+});
+
 test("home page offers to open software only when it can be started", async () => {
-  const configs = { claude: written, codex: written, workbuddy: written,
+  const configs = { claude: written, codex: { ...written, base_url: "https://bob-api.com/", model: "gpt-5.6-sol" }, workbuddy: written,
     dsh: { is_installed: true, routes: [{ kind: "domestic", configured: true, api_key: "sk-fake-test-only", models: ["fake-model"] }] } };
   const ids = ["claude-cli", "codex-cli", "workbuddy-app", "dsh-app"];
   // A config file left on disk is not an installed program.
@@ -1371,7 +1468,8 @@ test("home page offers to open software only when it can be started", async () =
   const present = await lobbyCards({ detected: ["claude", "codex", "workbuddy", "dsh"], configs });
   for (const id of ids) assert.equal(present[id].appExists, true, id);
   // Detection can miss an install, so a leftover config still allows configuring.
-  const fresh = await lobbyCards({ configs: { claude: leftover } });
+  const fresh = await lobbyCards({ detected: ["codex"], configs: { claude: leftover, codex: written } });
+  assert.equal(fresh["codex-cli"].status, "unconfigured");
   assert.equal(fresh["claude-cli"].status, "unconfigured");
 });
 
@@ -1402,6 +1500,49 @@ const http403 = (onEvent, body) => {
   onEvent({ type: "finish", data: { success: false, message: "服务返回 HTTP 403", latency_ms: 5, status_code: 403 } });
   return { success: false, message: "服务返回 HTTP 403", statusCode: 403 };
 };
+
+test("ChatGPT and Codex reject Claude aliases before either saving or testing", async () => {
+  for (const mode of ["test", "apply"]) {
+    let calls = 0;
+    const { h, outcome } = await configModal({
+      mode, props: { type: "codex", model: "sonnet-4-5" },
+      api: { setCodexConfig: async () => { calls++; }, testCodexStream: async () => { calls++; } },
+    });
+    assert.equal(calls, 0);
+    assert.match(outcome.failure[0][0], /不支持配置 Claude/);
+    assert.equal(outcome.failure[0][1], "change-model");
+    h.unmount();
+  }
+});
+
+test("Claude-only groups block incompatible writes but still allow saving Claude Code without a test", async () => {
+  for (const apiKeyGroup of ["Claude code Max【DR】", "new-group"]) {
+    let writes = 0;
+    const api = {
+      getPricingData: async () => ({ success: true, usable_group: { "new-group": "禁止外接" } }),
+      setCodexConfig: async () => { writes++; },
+    };
+    const blocked = await configModal({ props: { type: "codex", apiKeyGroup }, api });
+    assert.equal(writes, 0);
+    assert.match(blocked.outcome.failure[0][0], /只能在 Claude Code/);
+    blocked.h.unmount();
+    const allowed = await configModal({ props: { type: "claude", apiKeyGroup }, api });
+    assert.equal(allowed.count("setClaudeConfig"), 1);
+    assert.equal(allowed.count("testClaudeStream"), 0);
+    assert.equal(allowed.outcome.success, 1);
+    allowed.h.unmount();
+  }
+});
+
+test("a missing subscription takes precedence over other HTTP 403 troubleshooting", async () => {
+  const { h, outcome, count } = await configModal({
+    mode: "test", test: event => http403(event, restrictedBody + " SUBSCRIPTION_NOT_FOUND"),
+  });
+  assert.equal(count("setClaudeConfig"), 0);
+  assert.match(outcome.failure[0][0], /没有有效订阅/);
+  assert.equal(outcome.failure[0][1], undefined);
+  h.unmount();
+});
 
 test("saving a client config never waits for a test request to succeed", async () => {
   let reply = (onEvent) => http403(onEvent, restrictedBody);
@@ -1805,6 +1946,92 @@ test("native connection tests keep the HTTP status, latency and response preview
     assert.equal(result.latencyMs, 12);
     assert.equal(result.responsePreview, "restricted");
   }
+});
+
+test("group restrictions flag Claude code Max【DR】 and dynamic 禁止外接 groups without false positives", async () => {
+  const h = new Harness("TokenSelectModal");
+  const { isClaudeCodeOnlyGroup, getGroupClientRestriction } = h.groupRestrictions;
+  assert.equal(isClaudeCodeOnlyGroup("Claude code Max【DR】"), true);
+  assert.equal(isClaudeCodeOnlyGroup("claude code max [dr]"), true);
+  assert.equal(isClaudeCodeOnlyGroup("Custom-DR", { "Custom-DR": "合作号池，禁止外接" }), true);
+  assert.equal(isClaudeCodeOnlyGroup("Custom-DR2", { "Custom-DR2": "禁止第三方客户端接入" }), true);
+  assert.equal(isClaudeCodeOnlyGroup("Custom-DR3", { "Custom-DR3": "不支持直接 API 调用" }), true);
+  assert.equal(isClaudeCodeOnlyGroup("CC-Kiro-Max", { "CC-Kiro-Max": "【Kiro】Pro 账号，带缓存，" }), false);
+  assert.equal(isClaudeCodeOnlyGroup("CC-Kiro-ultra"), false);
+  assert.equal(isClaudeCodeOnlyGroup("CC限时满血特价"), false);
+  assert.equal(isClaudeCodeOnlyGroup("ClaudeCode Kiro-1"), false);
+  assert.equal(isClaudeCodeOnlyGroup("SVIP无限使用", { "SVIP无限使用": "SVIP每日赠送金额仅限改分组可用" }), false);
+  const incompatible = getGroupClientRestriction("Claude code Max【DR】", { toolId: "cursor", toolName: "Cursor IDE" });
+  assert.equal(incompatible.isTargetCompatible, false);
+  assert.match(incompatible.message, /Cursor IDE/);
+  const compatible = getGroupClientRestriction("Claude code Max【DR】", { toolId: "claude", toolName: "Claude Code" });
+  assert.equal(compatible.isTargetCompatible, true);
+});
+
+test("token modal preflight pauses selection for non-Claude tools and full sync on Claude code Max【DR】", async () => {
+  const drToken = { ...fakeToken, id: 99, name: "dr-key", group: "Claude code Max【DR】" };
+  const h = await ready("TokenSelectModal", environment(), { toolId: "cursor", toolName: "Cursor IDE" });
+  await h.capture.handleSelectToken(drToken);
+  h.flush();
+  assert.equal(h.env.count("getTokenKey"), 0, "must pause before reading plaintext key");
+  assert.equal(h.capture.pendingRestrictionConfirm?.action, "select");
+  assert.equal(h.capture.pendingRestrictionConfirm?.restriction.isTargetCompatible, false);
+  // Explicit confirmation proceeds with selection and emits a warning toast.
+  await h.capture.handleSelectToken(drToken, true);
+  await settle(h);
+  assert.equal(h.env.count("getTokenKey"), 1);
+  assert.ok(h.env.notices.some(([kind]) => kind === "warning"));
+
+  const claude = await ready("TokenSelectModal", environment(), { toolId: "claude", toolName: "Claude Code" });
+  await claude.capture.handleApplyToAll(drToken);
+  claude.flush();
+  assert.equal(claude.env.count("applyApiKeyToAgents"), 0, "full sync must pause even when opened from Claude Code");
+  assert.equal(claude.capture.pendingRestrictionConfirm?.action, "sync");
+  await claude.capture.handleSelectToken(drToken);
+  await settle(claude);
+  assert.equal(claude.capture.pendingRestrictionConfirm, null, "direct Claude Code selection proceeds with warning toast");
+  assert.equal(claude.env.count("getTokenKey"), 1);
+  assert.ok(claude.env.notices.some(([kind]) => kind === "warning"));
+});
+
+test("ApiKeyInput surfaces client restriction state for bound Claude code Max【DR】 keys", async () => {
+  const env = environment();
+  env.impl.getUserTokens = () => [{ ...fakeToken, id: 99, name: "dr-key", group: "Claude code Max【DR】", key: "sk-fake-input-only" }];
+  env.storage.set("bound_token_cursor", JSON.stringify({ id: 99, name: "dr-key", group: "Claude code Max【DR】" }));
+  const h = await ready("ApiKeyInput", env, { toolId: "cursor", toolName: "Cursor IDE" });
+  assert.equal(h.capture.groupRestriction?.id, "claude_code_only");
+  assert.equal(h.capture.groupRestriction?.isTargetCompatible, false);
+
+  // Parent resolvedGroup overrides stale local boundToken (e.g. after fingerprint match or key change).
+  h.render({ resolvedGroup: "default" });
+  await settle(h);
+  assert.equal(h.capture.groupRestriction, null);
+  h.render({ resolvedGroup: "Custom-DR", usableGroup: { "Custom-DR": "禁止外接" } });
+  await settle(h);
+  assert.equal(h.capture.groupRestriction?.groupName, "Custom-DR");
+});
+
+test("TokenSelectModal preloads usableGroup on open and monitor excludes restricted groups from recommendations", async () => {
+  const env = environment();
+  env.impl.getPricingData = () => ({
+    ...pricing(),
+    group_ratio: { "Claude code Max【DR】": 2.5, "CC-Kiro-Max": 1, "Custom-DR": 2 },
+    usable_group: {
+      "Claude code Max【DR】": "Derouter-合作号池，禁止外接",
+      "CC-Kiro-Max": "【Kiro】Pro 账号，带缓存",
+      "Custom-DR": "禁止第三方客户端",
+    },
+  });
+  const modal = await ready("TokenSelectModal", env, { toolId: "cursor", toolName: "Cursor IDE" });
+  assert.equal(modal.capture.pricingInfo.usableGroup["Custom-DR"], "禁止第三方客户端");
+  await modal.capture.handleSelectToken({ ...fakeToken, id: 100, name: "dyn-dr", group: "Custom-DR" });
+  modal.flush();
+  assert.equal(modal.capture.pendingRestrictionConfirm?.action, "select");
+  assert.equal(modal.capture.pendingRestrictionConfirm?.restriction.groupName, "Custom-DR");
+
+  const monitor = await ready("ChannelGroupMonitor", env, { toolId: "claude", toolName: "Claude Code" });
+  monitor.flush();
+  assert.equal(monitor.capture.pricingInfo.usableGroup["Claude code Max【DR】"], "Derouter-合作号池，禁止外接");
 });
 
 let failed = 0;

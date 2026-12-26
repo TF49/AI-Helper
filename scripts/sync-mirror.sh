@@ -19,6 +19,7 @@ set -euo pipefail
 
 # ── 配置区（按实际环境修改）─────────────────────────────────────────────────
 GITHUB_REPO="TF49/AI-Helper"
+MAC_REPO="d100000/AI-Helper"
 DOWNLOAD_DIR="${DOWNLOAD_DIR:-/www/ai-helper/site/downloads}"
 # Tauri updater 公钥（与 tauri.conf.json pubkey 对应的私钥签出的 .sig 文件即为合法签名）
 # latest.json 中的 signature 字段直接取自 GitHub Release 附件里的 .sig 文件内容
@@ -28,10 +29,80 @@ GITHUB_API="https://api.github.com/repos/${GITHUB_REPO}/releases/latest"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
+# 运行前先拉取仓库最新代码。如果本脚本自身被更新，立刻 exec 新版本重新执行：
+# bash 边读边执行脚本文件，旧进程继续运行会按旧的字节偏移读取新文件，
+# 而且新增的同步步骤要等到下一轮定时任务才会生效。
+# 这个函数在一条命令里调用，exec 前 bash 不会再读取脚本后续内容。
+self_update() {
+    [[ "${SYNC_MIRROR_REEXEC:-}" == "1" ]] && return 0
+    local script repo_dir before after
+    script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+    repo_dir="$(cd "$(dirname "${script}")/.." && pwd)"
+    git -C "${repo_dir}" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+    before=$(sha256sum "${script}" | awk '{ print $1 }')
+    if ! git -C "${repo_dir}" pull origin main --quiet; then
+        log "git pull 失败，继续使用当前代码"
+        return 0
+    fi
+    after=$(sha256sum "${script}" | awk '{ print $1 }')
+    if [[ "${before}" != "${after}" ]]; then
+        log "sync-mirror.sh 已更新，用新版本重新执行"
+        SYNC_MIRROR_REEXEC=1 exec bash "${script}" "$@"
+    fi
+}
+self_update "$@"
+
 # 清理旧版本安装包：只保留当前 TAG 的 Setup.exe 和 Standalone.zip
 cleanup_old_versions() {
     find "${DOWNLOAD_DIR}" -maxdepth 1 -type f -name 'AI-Helper-v*-Windows-x64-*' ! -name "AI-Helper-${TAG}-*" -print -delete \
         | while read -r removed; do log "已删除旧版本: ${removed}"; done
+}
+
+# Apple Silicon 版本独立于 Windows。下载或校验失败时继续提供上一次的安装包。
+sync_macos_arm64() {
+    local tag previous
+    previous="${DOWNLOAD_DIR}/version.json"
+    if [[ ! -f "$previous" ]]; then
+        previous="$(dirname "${BASH_SOURCE[0]}")/../website/version.json"
+    fi
+    MAC_TAG=$(sed -n 's/.*"macArm64Tag": *"\([^"]*\)".*/\1/p' "$previous" 2>/dev/null || true)
+    if [[ ! "$MAC_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-macos\.[0-9]+$ ]]; then
+        MAC_TAG="v1.0.88-macos.7"
+    fi
+    tag=$(curl -fsSL --retry 2 "https://api.github.com/repos/${MAC_REPO}/releases/latest" |
+        sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' || true)
+    if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-macos\.[0-9]+$ ]]; then
+        log "无法取得已发布的 Apple Silicon 版本，保留 ${MAC_TAG}"
+        return 0
+    fi
+    local file="AI-Helper-${tag}-macOS-aarch64.dmg"
+    local base="https://github.com/${MAC_REPO}/releases/download/${tag}"
+    mkdir -p "${DOWNLOAD_DIR}"
+
+    if [[ ! -f "${DOWNLOAD_DIR}/${file}" ]]; then
+        local tmp expected actual
+        tmp=$(mktemp -d)
+        log "Downloading Apple Silicon build: ${base}/${file}"
+        if curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/${file}" "${base}/${file}" \
+            && curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/SHA256SUMS.txt" "${base}/SHA256SUMS.txt"; then
+            expected=$(awk -v f="${file}" '$2 == f || $2 == "*" f { print $1; exit }' "${tmp}/SHA256SUMS.txt")
+            actual=$(sha256sum "${tmp}/${file}" | awk '{ print $1 }')
+            if [[ -n "${expected}" && "${expected}" == "${actual}" ]]; then
+                mv -f "${tmp}/${file}" "${DOWNLOAD_DIR}/${file}"
+                log "macOS ARM64 已镜像: ${DOWNLOAD_DIR}/${file} (sha256 ${actual})"
+            else
+                log "macOS ARM64 SHA-256 校验失败，未发布 (expected=${expected:-<missing>} actual=${actual})"
+            fi
+        else
+            log "macOS ARM64 下载失败，下次同步重试"
+        fi
+        rm -rf "${tmp}"
+    fi
+
+    if [[ -s "${DOWNLOAD_DIR}/${file}" ]]; then
+        MAC_TAG="$tag"
+    fi
+    return 0
 }
 
 # 生成 downloads/version.json 供前端网站读取
@@ -40,6 +111,12 @@ write_site_version() {
     local tag="v${ver#v}"
     local setup="AI-Helper-${tag}-Windows-x64-Setup.exe"
     local zip="AI-Helper-${tag}-Windows-x64-Standalone.zip"
+    local arm64="AI-Helper-${MAC_TAG}-macOS-aarch64.dmg"
+    local arm64_github="https://github.com/${MAC_REPO}/releases/download/${MAC_TAG}/${arm64}"
+    local arm64_url="${arm64_github}"
+    if [[ -f "${DOWNLOAD_DIR}/${arm64}" ]]; then
+        arm64_url="https://helper.bob-api.com/downloads/${arm64}"
+    fi
     local rel_date
     rel_date=$(date '+%Y-%m-%d')
 
@@ -51,6 +128,12 @@ write_site_version() {
   "releaseDate": "${rel_date}",
   "setupFileName": "${setup}",
   "zipFileName": "${zip}",
+  "macArm64Tag": "${MAC_TAG}",
+  "macArm64ReleasePageUrl": "https://github.com/${MAC_REPO}/releases/tag/${MAC_TAG}",
+  "macArm64FileName": "${arm64}",
+  "macArm64DownloadUrl": "${arm64_url}",
+  "fastMacArm64DownloadUrl": "https://ghfast.top/${arm64_github}",
+  "githubMacArm64DownloadUrl": "${arm64_github}",
   "setupDownloadUrl": "https://helper.bob-api.com/downloads/${setup}",
   "ossSetupDownloadUrl": "https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/${setup}",
   "zipDownloadUrl": "https://helper.bob-api.com/downloads/${zip}",
@@ -98,12 +181,9 @@ CFGEOF
         fi
     fi
 
-    # 自动拉取并更新 website 前端静态页面
+    # 更新 website 前端静态页面（代码已在脚本开头由 self_update 拉取）
     local repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     if [[ -d "${repo_dir}/website" && -d "${site_dir}" && "${repo_dir}/website" != "${site_dir}" ]]; then
-        if git -C "${repo_dir}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-            git -C "${repo_dir}" pull origin main --quiet 2>/dev/null || true
-        fi
         rsync -av --exclude 'downloads' "${repo_dir}/website/" "${site_dir}/" 2>/dev/null || cp -rn "${repo_dir}/website/"* "${site_dir}/" 2>/dev/null || true
     fi
 }
@@ -135,7 +215,9 @@ LATEST_JSON="${DOWNLOAD_DIR}/latest.json"
 if [[ -f "${LATEST_JSON}" ]]; then
     SYNCED_VER=$(grep '"version"' "${LATEST_JSON}" | head -1 | sed 's/.*"version": *"\([^"]*\)".*/\1/' | tr -d 'v')
     if [[ "${SYNCED_VER}" == "${VERSION}" ]]; then
-        log "Already up to date (v${VERSION}). Nothing to do."
+        log "Windows is up to date (v${VERSION}). Checking Apple Silicon mirror."
+        # 先镜像 ARM64 DMG，再发布引用它的网页，避免页面先上线、链接 404
+        sync_macos_arm64
         write_site_version "${VERSION}"
         cleanup_old_versions
         exit 0
@@ -173,10 +255,7 @@ download_file "${GITHUB_BASE}/latest.json.sig" "${TMP_DIR}/latest.json.sig"
 download_file_optional "${GITHUB_BASE}/SHA256SUMS.txt" "${TMP_DIR}/SHA256SUMS.txt"
 
 # ── 6. 同步 macOS 跨平台分发包与签名文件（若已发布）───────────────────────────
-DMG_ARM64="AI-Helper-${TAG}-macOS-arm64.dmg"
 DMG_X64="AI-Helper-${TAG}-macOS-x64.dmg"
-download_file_optional "${GITHUB_BASE}/${DMG_ARM64}"     "${TMP_DIR}/${DMG_ARM64}"
-download_file_optional "${GITHUB_BASE}/${DMG_ARM64}.sig" "${TMP_DIR}/${DMG_ARM64}.sig"
 download_file_optional "${GITHUB_BASE}/${DMG_X64}"       "${TMP_DIR}/${DMG_X64}"
 download_file_optional "${GITHUB_BASE}/${DMG_X64}.sig"   "${TMP_DIR}/${DMG_X64}.sig"
 
@@ -187,6 +266,7 @@ for f in "${TMP_DIR}"/*; do
     fi
 done
 
+sync_macos_arm64
 write_site_version "${VERSION}"
 cleanup_old_versions
 

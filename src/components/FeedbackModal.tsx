@@ -65,7 +65,7 @@ export function FeedbackModal({
             ? "DeepSeek Harness"
             : activeTab === "paths"
             ? "应用与 CLI 路径"
-            : "ChatGPT (Codex)";
+            : "ChatGPT";
 
   // 获取真实的操作系统诊断信息
   useEffect(() => {

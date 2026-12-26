@@ -18,8 +18,10 @@
   <meta property="og:description" content="用 AI Helper 把一个 API Key 下的模型按协议自动写入 DeepSeek Harness 的三条路由，自建路由与官方账号原样保留。">
   <meta property="og:url" content="https://helper.bob-api.com/guides/deepseek-harness-custom-api.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
-  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.88-1">
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=a51dee98c054">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -32,7 +34,7 @@
         "description": "用 AI Helper 为 DeepSeek Harness 桌面版写入 API 节点、API Key 和模型，模型按协议自动分到 aihelper-claude、aihelper-codex、aihelper-cn 三条路由。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-21",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-12-23",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "DeepSeek Harness" }],
@@ -81,29 +83,31 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=fce8ca38b6e3"></script>
 </head>
 
 <body>
   <header class="doc-nav">
     <div class="doc-nav-inner">
-      <a class="doc-brand" href="/"><img src="/assets/logo.png" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
+      <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/deepseek-harness-custom-api.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / DeepSeek Harness 接入自定义 API</p>
-    <article>
-      <h1>DeepSeek Harness 怎么接入 Claude、GPT 和国产模型</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.88</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>DeepSeek Harness · 按协议分配模型</h1>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>DeepSeek Harness（DSH）桌面版的模型路由写在 <code>~/.dsh/profiles/desktop/cordis.patch.yml</code>，Key 写在 <code>~/.dsh/.credentials.yaml</code>。Claude、GPT 和国产模型协议不同，需分三条路由。MIT 开源的 AI Helper 在本机用一个 Bob API 的 API Key 拉取全部可对话模型，按协议写入 <code>aihelper-*</code> 路由，自建路由和官方账号原样保留。</p>
+        <p>先启动一次桌面版，再用一个密钥导入可用模型。已有路由和官方账号会保留。</p>
+        <ul class="guide-flow" aria-label="快速跳转"><li><a href="#part-2">准备环境</a></li><li><a href="#part-3">一键配置</a></li><li><a href="#part-4">手动配置</a></li></ul>
       </div>
 
-      <h2>为什么不同模型要写进不同路由</h2>
+      <h2 id="part-1">为什么不同模型要写进不同路由</h2>
       <p>DeepSeek Harness 的每条路由只对应一种接口协议。同一个 API Key 下的模型，协议可能各不相同，所以 AI Helper 会按协议把模型分到下面三条路由：</p>
       <div class="table-wrap">
         <table>
@@ -119,16 +123,16 @@
       </div>
       <p>协议由 AI Helper 自动判定，你只需要勾选模型。写入的模型默认声明支持文本和图片输入；保存后没有模型的托管路由会被自动移除。</p>
 
-      <h2>使用前的准备</h2>
+      <h2 id="part-2">使用前的准备</h2>
       <ol>
         <li>先启动一次 DeepSeek Harness 桌面版，让它在 <code>~/.dsh</code> 下生成 <code>desktop</code> 档案。如果你设置了 <code>DSH_HOME</code> 环境变量，AI Helper 会优先读取该目录。</li>
         <li>在 AI Helper 的 <strong>设置 → 路径管理</strong> 中点击「探测」，确认 DeepSeek Harness 的安装路径已就绪。AI Helper 会依次检查运行中的进程、Windows 注册表、<code>%LOCALAPPDATA%\Programs</code> 和 macOS 的 <code>/Applications</code>；也可以手动选择 <code>DeepSeek Harness.exe</code> 或 <code>DeepSeek Harness.app</code>。</li>
       </ol>
 
-      <h2>方法一：工作台一键配置</h2>
+      <h2 id="part-3">方法一：工作台一键配置</h2>
       <p>登录 Bob API 账号后，在工作台大厅点击 DeepSeek Harness 卡片的一键配置。AI Helper 会使用「国产Token计划」分组（Bob API 账号下国产模型专用的令牌分组，<a href="/about.html#groups">分组说明</a>）的 API Key（账号下没有时自动创建），写入该 Key 下全部可对话模型，并把新会话的默认模型设为 <code>deepseek-v4.1-flash</code>。「一键配置所有」的批量终端同样包含 DeepSeek Harness，会按协议逐条测试各路由，全部通过后一次写入。</p>
 
-      <h2>方法二：配置向导手动接入</h2>
+      <h2 id="part-4">方法二：配置向导手动接入</h2>
       <ol>
         <li>打开 <strong>配置中心 → DeepSeek Harness</strong>。</li>
         <li>选择接入节点：「BobAPI 官方节点」（<code>https://bob-api.com/</code>，推荐首选）或「TaijiAI 加速节点」（<code>https://taijiai.online/</code>，备用专线）。</li>
@@ -138,7 +142,7 @@
         <li>保存后重启 DeepSeek Harness（可以在测试终端或路径管理卡片里直接点击重启），在模型选择器中就能看到「AI Helper · 国产模型」等新路由。</li>
       </ol>
 
-      <h2>同时使用多个分组的 Key</h2>
+      <h2 id="part-5">同时使用多个分组的 Key</h2>
       <p>不同分组的 Key 可以分别保存、同时生效，例如国产分组 Key、Claude 分组 Key 和 GPT 分组 Key 并存：</p>
       <ul>
         <li><strong>添加其它分组的 Key：</strong>在配置概览中点击「添加其它分组的 Key」，新 Key 与已接入的 Key 并存，默认只勾选尚未接入的模型类型。</li>
@@ -147,7 +151,7 @@
         <li><strong>重新核对：</strong>在 bob-api 网页切换分组后，可以在概览中一键重新查询各路由的模型是否仍然可用。</li>
       </ul>
 
-      <h2>AI Helper 会改动哪些内容</h2>
+      <h2 id="part-6">AI Helper 会改动哪些内容</h2>
       <p>AI Helper 只管理自己的 <code>aihelper-*</code> 路由和 <code>AIHELPER_*</code> 密钥引用，其它内容保持原样：</p>
       <ul>
         <li>只读写 <code>desktop</code> 档案，CLI、Web 等其它档案不会被修改。</li>
@@ -157,7 +161,7 @@
       </ul>
       <div class="note">AI Helper 首次接管前会保存配置快照。在设置页重置客户端配置时，托管路由和密钥引用会恢复到快照状态，DeepSeek Harness 的令牌绑定记录也会一并清理。</div>
 
-      <h2>常见问题</h2>
+      <h2 id="part-7">常见问题</h2>
       <h3>保存后在 DeepSeek Harness 里看不到新模型？</h3>
       <p>DeepSeek Harness 在启动时读取配置，保存后需要重启客户端才能加载新路由，可以在测试终端或「设置 → 路径管理」的客户端卡片里点击重启。AI Helper 重启时会先向主进程发送优雅退出请求，不会再弹出 “renderer exited: killed” 崩溃框。</p>
       <h3>提示“分组不可用”是什么意思？</h3>
@@ -168,7 +172,7 @@
       <p>不会。官方账号登录、官方 API Key 路由以及你自建的路由都原样保留，AI Helper 只写入它自己托管的 <code>aihelper-*</code> 路由和 <code>AIHELPER_*</code> 密钥引用；如果默认模型指向官方模型，保存时也保持不变。</p>
 
       <p><a class="cta" href="/#downloads">下载 AI Helper</a></p>
-      <p>相关教程：<a href="/guides/claude-code-custom-api.html">Claude Code 切换 API 地址</a> · <a href="/guides/codex-cli-custom-api.html">Codex CLI 配置自定义 API</a> · <a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a> · <a href="/guides/workbuddy-custom-api.html">WorkBuddy 配置自定义 API</a> · <a href="/guides/ai-coding-config-paths.html">AI 编程客户端配置文件路径大全</a></p>
+      <p>相关教程：<a href="/guides/claude-code-custom-api.html">Claude Code 切换 API 地址</a> · <a href="/guides/codex-cli-custom-api.html">ChatGPT 桌面端配置自定义 API</a> · <a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a> · <a href="/guides/workbuddy-custom-api.html">WorkBuddy 配置自定义 API</a> · <a href="/guides/ai-coding-config-paths.html">AI 编程客户端配置文件路径大全</a></p>
       <p>源码与问题反馈：<a href="https://github.com/TF49/AI-Helper">GitHub 仓库（MIT 开源）</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a> · <a href="/en/guides/deepseek-harness-custom-api.html" hreflang="en">English version</a></p>
     </article>
   </main>

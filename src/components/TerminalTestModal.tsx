@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import {
   getCredentialStatus,
+  getPricingData,
   setCodexConfig,
   setClaudeConfig,
   setWorkbuddyConfig,
@@ -51,6 +52,9 @@ import type {
 } from "../types";
 import { ButtonToLoaderToSuccess } from "./ui/ButtonToLoaderToSuccess";
 import { runDshConnectivityTests } from "../lib/dshQuickPayload";
+import { getGroupClientRestriction } from "../lib/groupRestrictions";
+import { isMac } from "../lib/platform";
+import { CLAUDE_MODEL_IN_CODEX_MESSAGE, isChatgptKeyRestoreWarning, isClaudeModel } from "../lib/utils";
 
 
 export interface TerminalTestModalProps {
@@ -60,6 +64,8 @@ export interface TerminalTestModalProps {
   url: string;
   apiKey: string;
   model: string;
+  apiKeyGroup?: string | null;
+  usableGroup?: Record<string, string> | null;
   workbuddyPayload?: WorkbuddySavePayload;
   /**
    * 弹窗做什么。"apply"（默认）：直接把配置写入软件，不发测试请求；
@@ -105,7 +111,7 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
   // 保存后的测试和重试都使用本次确认的配置，即使父面板已重新加载。
   const opening = useMemo(() => ({ props, closed: false, busy: false, runId: 0 }), [open]);
   const {
-    type, url, apiKey, model, mode = "apply", workbuddyPayload, workbuddyExtraModels,
+    type, url, apiKey, apiKeyGroup, usableGroup, model, mode = "apply", workbuddyPayload, workbuddyExtraModels,
     workbuddyPrune = true, workbuddyTestProtocol = "responses", accioPayload, cursorPayload, dshPayload,
   } = opening.props;
   // 写入和测试都是异步流程，期间父组件可能切换安静模式或更换回调，统一读取最新值
@@ -264,7 +270,8 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
         target === "cursor" ? cursorPayload?.cursor_path || undefined : undefined;
       const result = await restartTargetApp(target, customPath);
       if (!isVisible()) return;
-      addLog(`✓ ${result}`, "success");
+      const restoreWarning = isChatgptKeyRestoreWarning(result);
+      addLog(result, restoreWarning ? "warn" : "success");
       addLog(
         `💡 目标应用已拉起，您可以继续测试重启其他应用或点击下方“完成”退出`,
         "dim",
@@ -276,8 +283,12 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
       if (target === "acciowork") setAccioRunning(true);
       if (target === "cursor") setCursorRunning(true);
       if (target === "dsh") setDshRunning(true);
-      toast.success(`${targetName} 操作成功！`);
-      setCountdown(5);
+      if (restoreWarning) {
+        toast.warning(result);
+      } else {
+        toast.success(`${targetName} 操作成功！`);
+        setCountdown(5);
+      }
     } catch (err) {
       if (!isVisible()) return;
       addLog(`❌ 重启失败: ${err}`, "error");
@@ -385,8 +396,13 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
     return { result, detail: captured.detail };
   };
 
-  const describeTestFailure = async (result: Parameters<typeof classifyTestFailure>[0]) => {
+  const describeTestFailure = async (
+    result: Parameters<typeof classifyTestFailure>[0],
+    restrictionMessage?: string,
+  ) => {
     const failure = classifyTestFailure(result);
+    // 已明确的余额或订阅错误优先于分组限制提示，即便接口同样返回 403。
+    if (failure.fix === "reconfigure" && restrictionMessage) return { text: restrictionMessage };
     if (failure.fix !== "topup" && failure.fix !== "reconfigure") return failure;
     // 首页的充值和重新配置都使用 Bob 账号，自带密钥应去它所属的服务处理。
     const key = type === "dsh" ? dshPayload?.api_key ?? apiKey : apiKey;
@@ -411,7 +427,9 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
       addLog(`💾 正在备份并更新 ~/.codex/config.toml 与环境变量...`, "info");
       await setCodexConfig(url, apiKey.trim(), model.trim());
       addLog(`✓ 配置文件 ~/.codex/config.toml 已更新 (旧配置已备份至 .bak)`, "success");
-      addLog(`✓ CUSTOM_OPENAI_API_KEY 已更新；独立终端的持久化方式取决于操作系统`, "success");
+      addLog(isMac()
+        ? "✓ 密钥已存入钥匙串，登录任务会在下次登录时恢复 CUSTOM_OPENAI_API_KEY。请允许 AI Helper 后台运行，按 ⌘Q 退出 ChatGPT 后重新打开。"
+        : "✓ CUSTOM_OPENAI_API_KEY 已更新，请完全退出客户端或终端后重新打开。", "success");
     } else if (type === "workbuddy") {
       addLog(
         `💾 正在将配置保存至本地 models.json (多模型拼接保存)...`,
@@ -628,6 +646,28 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
     };
 
     try {
+      const invalidModel = type === "codex" && isClaudeModel(model);
+      const tool = { toolId: type, toolName: platformName };
+      let restriction = getGroupClientRestriction(apiKeyGroup, { ...tool, usableGroup });
+      // 仅为未知限制的账号分组补查官网描述，手填密钥和已保存配置的测试无需查询账号。
+      if (!invalidModel && apiKeyGroup && !restriction && !usableGroup) {
+        const pricing = await getPricingData().catch(() => null);
+        if (!isActive()) return;
+        if (pricing?.success) {
+          restriction = getGroupClientRestriction(apiKeyGroup, { ...tool, usableGroup: pricing.usable_group });
+        }
+      }
+      const blocked = invalidModel
+        ? CLAUDE_MODEL_IN_CODEX_MESSAGE
+        : restriction && !restriction.isTargetCompatible ? restriction.message : null;
+      if (blocked) {
+        setStatus("error");
+        addLog(blocked, "error");
+        if (!quietRef.current) toast.error(blocked);
+        if (!followUp) onFailureRef.current?.(blocked, invalidModel ? "change-model" : undefined);
+        return;
+      }
+      if (restriction) addLog(restriction.message, "warn");
       if (kind === "apply") {
         addLog(`🚀 开始写入 ${platformName} 配置（不发送测试请求）...`, "info");
         addLog(`服务端点: ${url}`, "dim");
@@ -676,7 +716,7 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
         if (!quietRef.current) toast.success(`${platformName} 接口测试通过`);
         if (!followUp) notifySuccess();
       } else {
-        const failure = await describeTestFailure({ ...result, detail });
+        const failure = await describeTestFailure({ ...result, detail }, restriction?.message);
         if (!isActive()) return;
         setStatus("error");
         addLog(`✗ 接口测试未通过。${failure.text}`, "error");

@@ -181,8 +181,17 @@ pub fn setup(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let state = STATE.lock().map_err(|_| "托盘状态不可用")?;
         build_menu(handle, &state)?
     };
-    if let Some(icon) = app.default_window_icon().cloned() {
-        TrayIconBuilder::with_id(TRAY_ID)
+    #[cfg(target_os = "macos")]
+    let tray_icon = tauri::image::Image::from_bytes(include_bytes!(
+        "../icons/tray/macos/statusTemplate@2x.png"
+    ))
+    .ok()
+    .or_else(|| app.default_window_icon().cloned());
+    #[cfg(not(target_os = "macos"))]
+    let tray_icon = app.default_window_icon().cloned();
+
+    if let Some(icon) = tray_icon {
+        let builder = TrayIconBuilder::with_id(TRAY_ID)
             .icon(icon)
             .menu(&menu)
             .show_menu_on_left_click(cfg!(not(target_os = "windows")))
@@ -204,8 +213,10 @@ pub fn setup(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
-            })
-            .build(app)?;
+            });
+        #[cfg(target_os = "macos")]
+        let builder = builder.icon_as_template(true);
+        builder.build(app)?;
     }
 
     let handle = handle.clone();

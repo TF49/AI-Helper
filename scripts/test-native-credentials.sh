@@ -36,7 +36,12 @@ case "${RUNNER_OS:-}" in
     security default-keychain -d user -s "$native_keychain"
     security list-keychains -d user -s "$native_keychain"
     cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
-      native_keychain -- --ignored --nocapture --test-threads=1
+      native_keychain_roundtrip_and_cleanup -- --ignored --nocapture --test-threads=1
+    # Cargo exits successfully even when a renamed or cfg-disabled test matches nothing.
+    cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
+      codex_login::tests::native_keychain_chatgpt_login -- --ignored --exact --test-threads=1 \
+      | tee "$RUNNER_TEMP/chatgpt-login-test.log"
+    grep -Fq 'test result: ok. 1 passed;' "$RUNNER_TEMP/chatgpt-login-test.log"
     ;;
   *)
     echo 'This script supports only Linux and macOS disposable runners.' >&2

@@ -639,6 +639,21 @@ pub fn detect_codex_cli_path_internal(
         };
     }
 
+    if let Some(path) = load_app_paths()
+        .codex_cli_path
+        .as_deref()
+        .and_then(|saved| crate::process_manager::normalize_launch_path("codex", saved))
+    {
+        return DetectedPathInfo {
+            app_type: "codex".to_string(),
+            path,
+            exists: true,
+            source: "user_config".to_string(),
+            is_running,
+            extra_info: Some("来自已保存的安装路径".to_string()),
+        };
+    }
+
     DetectedPathInfo {
         app_type: "codex".to_string(),
         path: String::new(),

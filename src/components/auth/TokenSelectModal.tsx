@@ -47,6 +47,11 @@ import {
   getValidGroupRatio,
   GROUP_PRICING_MAX_AGE_MS,
 } from "../../lib/groupPricing";
+import {
+  getGroupClientRestriction,
+  isClaudeCodeOnlyGroup,
+  type GroupClientRestriction,
+} from "../../lib/groupRestrictions";
 
 interface WindowRequest {
   generation: number;
@@ -98,6 +103,12 @@ export function TokenSelectModal({
   const [selectedNewGroup, setSelectedNewGroup] = useState<string>("");
   const [rateConfirmed, setRateConfirmed] = useState(false);
   const [isUpdatingGroup, setIsUpdatingGroup] = useState(false);
+  // 选择/全套同步仅限 Claude Code 的分组时的前置确认状态
+  const [pendingRestrictionConfirm, setPendingRestrictionConfirm] = useState<{
+    action: "select" | "sync";
+    token: TokenItem;
+    restriction: GroupClientRestriction;
+  } | null>(null);
 
   // DOM 引用（供 GSAP 流畅动效）
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -150,6 +161,7 @@ export function TokenSelectModal({
     setEditingGroupToken(null);
     setSelectedNewGroup("");
     setIsUpdatingGroup(false);
+    setPendingRestrictionConfirm(null);
     setFetchingKeyId(null);
     setSyncingKeyId(null);
     setRevealingId(null);
@@ -296,6 +308,21 @@ export function TokenSelectModal({
       setIsRendered(true);
       setIsClosing(false);
       void loadTokens();
+      // 后台预拉一次官网分组描述表，用于动态识别新增的「禁止外接」分组（不阻塞列表渲染）
+      const bgRequest = captureWindow();
+      const bgGroupSeq = groupRequest.current;
+      void getPricingData()
+        .then((pricing) => {
+          if (
+            !isWindowCurrent(bgRequest) ||
+            bgGroupSeq !== groupRequest.current ||
+            !pricing
+          ) {
+            return;
+          }
+          setPricingInfo(createGroupPricing(pricing));
+        })
+        .catch(() => {});
     } else {
       clearWindowState();
       closingRef.current = false;
@@ -376,12 +403,30 @@ export function TokenSelectModal({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isRendered && !isClosing) {
+        if (pendingRestrictionConfirm) {
+          setPendingRestrictionConfirm(null);
+          return;
+        }
+        if (editingGroupToken) {
+          if (!isUpdatingGroup) {
+            handleCloseEditGroup();
+          }
+          return;
+        }
         handleSmoothClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isRendered, isClosing, handleSmoothClose]);
+  }, [
+    isRendered,
+    isClosing,
+    pendingRestrictionConfirm,
+    editingGroupToken,
+    isUpdatingGroup,
+    handleCloseEditGroup,
+    handleSmoothClose,
+  ]);
 
   // 点击刷新按钮的旋转动效
   const handleRefreshClick = () => {
@@ -396,12 +441,22 @@ export function TokenSelectModal({
   };
 
   // 选择某个 Token
-  const handleSelectToken = async (token: TokenItem) => {
+  const handleSelectToken = async (token: TokenItem, skipRestrictionCheck = false) => {
     const request = renderedWindow;
     if (!isWindowCurrent(request)) return;
+    const restriction = getGroupClientRestriction(token.group, {
+      toolId,
+      toolName,
+      usableGroup: pricingInfo.usableGroup,
+    });
+    if (restriction && !restriction.isTargetCompatible && !skipRestrictionCheck) {
+      setPendingRestrictionConfirm({ action: "select", token, restriction });
+      return;
+    }
     const sequence = ++keyRequest.current;
     const isCurrent = () => isWindowCurrent(request) && sequence === keyRequest.current;
     if (!isCurrent()) return;
+    setPendingRestrictionConfirm(null);
     setFetchingKeyId(token.id);
     try {
       // 1. 获取明文 Key
@@ -412,7 +467,14 @@ export function TokenSelectModal({
       await setSelectedToken(token.id, token.name);
       if (!isCurrent()) return;
 
-      toast.success(`已为「${toolName}」成功关联 API Key：${token.name}`);
+      if (restriction) {
+        toast.warning(`已关联「${token.name}」（${restriction.badgeText}）`, {
+          description: restriction.message,
+          duration: 6000,
+        });
+      } else {
+        toast.success(`已为「${toolName}」成功关联 API Key：${token.name}`);
+      }
       onSelectKey(plainKey, token);
       handleSmoothClose();
     } catch (err: unknown) {
@@ -425,12 +487,24 @@ export function TokenSelectModal({
   };
 
   // 一键全套同步至所有 Agent
-  const handleApplyToAll = async (token: TokenItem) => {
+  const handleApplyToAll = async (token: TokenItem, skipRestrictionCheck = false) => {
     const request = renderedWindow;
     if (!isWindowCurrent(request)) return;
+    if (!skipRestrictionCheck && isClaudeCodeOnlyGroup(token.group, pricingInfo.usableGroup)) {
+      const restriction = getGroupClientRestriction(token.group, {
+        toolId: "all",
+        toolName: "ChatGPT、WorkBuddy、Accio 等非 Claude Code 工具",
+        usableGroup: pricingInfo.usableGroup,
+      });
+      if (restriction) {
+        setPendingRestrictionConfirm({ action: "sync", token, restriction });
+        return;
+      }
+    }
     const sequence = ++keyRequest.current;
     const isCurrent = () => isWindowCurrent(request) && sequence === keyRequest.current;
     if (!isCurrent()) return;
+    setPendingRestrictionConfirm(null);
     setSyncingKeyId(token.id);
     try {
       const plainKey = await getTokenKey(token.id);
@@ -952,6 +1026,11 @@ export function TokenSelectModal({
               const isUsable = token.status === 1;
               const plainRevealedKey = revealedKeys[token.id];
               const isCopied = copiedId === token.id;
+              const cardRestriction = getGroupClientRestriction(token.group, {
+                toolId,
+                toolName,
+                usableGroup: pricingInfo.usableGroup,
+              });
 
               return (
                 <SpotlightCard
@@ -1050,7 +1129,28 @@ export function TokenSelectModal({
                             修改
                           </button>
                         </span>
+
+                        {cardRestriction && (
+                          <span
+                            className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 border border-amber-300/60 dark:border-amber-500/35"
+                            title={cardRestriction.reason}
+                          >
+                            <AlertTriangle size={10} className="flex-shrink-0" />
+                            <span>{cardRestriction.badgeText}</span>
+                          </span>
+                        )}
                       </div>
+
+                      {cardRestriction && (
+                        <div className="mt-2 flex items-start gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] leading-snug bg-amber-50/90 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 text-amber-800 dark:text-amber-200">
+                          <AlertTriangle size={12} className="flex-shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                          <span>
+                            {cardRestriction.isTargetCompatible
+                              ? "该分组只能在 Claude Code 客户端 / CLI 中使用（禁止外接），直连 URL 测试可能失败。"
+                              : `该分组只能在 Claude Code 中使用，在「${toolName}」中直接请求可能无法通过。`}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* 卡片快捷操作按钮组 */}
@@ -1231,6 +1331,7 @@ export function TokenSelectModal({
                 const isChosen = selectedNewGroup === grp;
                 const isCurrent = (editingGroupToken.group || "default") === grp;
                 const ratio = getValidGroupRatio(pricingInfo, grp);
+                const isCcOnly = isClaudeCodeOnlyGroup(grp, pricingInfo.usableGroup);
                 return (
                   <button
                     key={grp}
@@ -1247,6 +1348,19 @@ export function TokenSelectModal({
                     )}
                   >
                     <span>{grp}</span>
+                    {isCcOnly && (
+                      <span
+                        className={cn(
+                          "text-[10px] px-1 py-0.5 rounded font-semibold leading-none",
+                          isChosen
+                            ? "bg-amber-300/30 text-amber-100"
+                            : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                        )}
+                        title="仅限 Claude Code 客户端 / CLI 使用（禁止外接）"
+                      >
+                        仅限CC
+                      </span>
+                    )}
                     {ratio !== null && (
                       <span
                         className={cn(
@@ -1269,6 +1383,19 @@ export function TokenSelectModal({
               })}
             </div>
           </div>
+
+          {/* 仅限 Claude Code 客户端提示 */}
+          {isClaudeCodeOnlyGroup(selectedNewGroup, pricingInfo.usableGroup) && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <AlertTriangle size={14} className="text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                <span>仅限 Claude Code 客户端 / CLI 使用</span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
+                「{selectedNewGroup}」上游限制禁止外接，直接 URL 请求以及 ChatGPT、Cursor、WorkBuddy、Accio 等非 Claude Code 客户端无法正常调用。
+              </p>
+            </div>
+          )}
 
           {/* 高倍率费率确认 */}
           {selectedGroupRatio !== null && selectedGroupRatio >= 2.0 && (
@@ -1330,6 +1457,81 @@ export function TokenSelectModal({
                 onComplete={() => { if (isRenderedGroupCurrent()) handleCloseEditGroup(); }}
               />
             </div>
+          </div>
+        </div>
+      </div>
+    )}
+    {/* 选择/全套同步仅限 Claude Code 分组时的前置检查确认弹窗 */}
+    {pendingRestrictionConfirm && (
+      <div
+        className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-150"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setPendingRestrictionConfirm(null);
+          }
+        }}
+      >
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="cc-restriction-title"
+          className="relative w-full max-w-md bg-white dark:bg-[#151828] border border-amber-300/70 dark:border-amber-500/40 rounded-2xl shadow-2xl p-5 text-slate-800 dark:text-gray-200 flex flex-col gap-4 animate-in zoom-in-95 duration-150"
+        >
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex-shrink-0">
+              <AlertTriangle size={20} />
+            </div>
+            <div className="min-w-0">
+              <h4 id="cc-restriction-title" className="text-sm font-bold text-slate-900 dark:text-white">
+                前置检查：{pendingRestrictionConfirm.restriction.shortTitle}
+              </h4>
+              <p className="text-[11px] text-slate-500 dark:text-gray-400 mt-0.5 truncate">
+                令牌「{pendingRestrictionConfirm.token.name}」 · 分组「{pendingRestrictionConfirm.restriction.groupName}」
+              </p>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/30 text-xs text-amber-900 dark:text-amber-100 space-y-1.5 leading-relaxed">
+            <p>{pendingRestrictionConfirm.restriction.message}</p>
+            <p className="text-[11px] text-amber-800/90 dark:text-amber-200/90">
+              {pendingRestrictionConfirm.restriction.suggestion}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setPendingRestrictionConfirm(null)}
+              className="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-gray-300 bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const token = pendingRestrictionConfirm.token;
+                setPendingRestrictionConfirm(null);
+                void handleOpenEditGroup(token);
+              }}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors cursor-pointer"
+            >
+              修改此 Key 分组
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const { action, token } = pendingRestrictionConfirm;
+                setPendingRestrictionConfirm(null);
+                if (action === "sync") {
+                  void handleApplyToAll(token, true);
+                } else {
+                  void handleSelectToken(token, true);
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl text-xs font-medium text-amber-800 dark:text-amber-200 bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border border-amber-300/60 dark:border-amber-500/35 transition-colors cursor-pointer"
+            >
+              {pendingRestrictionConfirm.action === "sync" ? "仍要全套同步" : "仍要关联"}
+            </button>
           </div>
         </div>
       </div>

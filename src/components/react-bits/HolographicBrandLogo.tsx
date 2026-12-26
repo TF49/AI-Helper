@@ -1,8 +1,6 @@
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import { motion, useMotionValue, useSpring, useTransform, AnimatePresence } from "motion/react";
-import brandLogoImg from "@/assets/brand-logo.png";
-import brandLogoDarkImg from "@/assets/brand-logo-darkmode.png";
-import { useTheme } from "../theme-provider";
+import brandLogoImg from "@/assets/logo.png";
 import { cn } from "@/lib/utils";
 
 interface HolographicBrandLogoProps {
@@ -27,12 +25,12 @@ interface ClickWave {
 
 /**
  * AI-Helper 3D 全息品牌 Logo 精细动画组件
- * 
+ *
  * 核心特性：
- * 1. 3D 全息空间多层视差：鼠标位置映射莫比乌斯环倾角与全息投射透视
+ * 1. 3D 全息空间多层视差：鼠标位置映射品牌徽标倾角与全息投射透视
  * 2. 丰富动态全息光效：
  *    - 垂直光子扫描线（Vertical Hologram Scanline）循环扫过
- *    - 棱镜光学色散流光（Prismatic Iridescent Sheen）随角度转动
+ *    - 午夜蓝与光标青光学流光（Holographic Sheen）随角度转动
  *    - 动态镜面反射光斑（Specular Highlight Tracking）
  * 3. 增强型赛博全息底座（Cybernetic Holographic Emitter）：
  *    - 倾斜 3D 透视底座，双向旋转刻度光环
@@ -50,19 +48,20 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
   className = "",
   interactive = true,
 }) => {
-  const { theme } = useTheme();
-  const isDark =
-    theme === "dark" ||
-    (theme === "system" &&
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
-
   const containerRef = useRef<HTMLDivElement>(null);
+  const timersRef = useRef<number[]>([]);
   const [isHovered, setIsHovered] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
   const [clickWaves, setClickWaves] = useState<ClickWave[]>([]);
   const [clickParticles, setClickParticles] = useState<ClickParticle[]>([]);
   const [isEnergySurge, setIsEnergySurge] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
 
   // 鼠标交互 3D 视差弹性动画
   const mouseX = useMotionValue(0);
@@ -119,16 +118,16 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
     const waveId = Date.now();
     setClickWaves((prev) => [...prev.slice(-3), { id: waveId, x: clickX, y: clickY }]);
 
-    // 生成 8 颗全息光子溅射粒子
+    // 生成 8 颗全息光子溅射粒子（贴合午夜蓝 + 光标青 + Bob 蓝品牌色系）
     const colors = [
-      "#38bdf8", // cyan
-      "#c084fc", // purple
-      "#f472b6", // pink
-      "#67e8f9", // sky
-      "#fde047", // amber
-      "#a78bfa", // violet
-      "#4ade80", // emerald
-      "#ffffff", // pure white
+      "#34C4FF", // cursor cyan
+      "#63DDFF", // bright cyan
+      "#1D63F0", // Bob blue
+      "#5A92FF", // sky blue
+      "#8DB4FF", // soft blue
+      "#A78BFA", // subtle indigo highlight
+      "#D9F7FF", // ice cyan
+      "#FFFFFF", // pure white
     ];
     const newParticles: ClickParticle[] = Array.from({ length: 8 }).map((_, i) => ({
       id: waveId + i,
@@ -142,21 +141,23 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
 
     // 触发过曝能量潮汐
     setIsEnergySurge(true);
-    const surgeTimer = setTimeout(() => {
+    const surgeTimer = window.setTimeout(() => {
       setIsEnergySurge(false);
     }, 450);
 
     // 自动清理过期波纹与粒子
-    const clearTimer = setTimeout(() => {
+    const clearTimer = window.setTimeout(() => {
       setClickWaves((prev) => prev.filter((w) => w.id !== waveId));
       setClickParticles((prev) => prev.filter((p) => !newParticles.some((np) => np.id === p.id)));
+      timersRef.current = timersRef.current.filter((id) => id !== surgeTimer && id !== clearTimer);
     }, 900);
 
-    return () => {
-      clearTimeout(surgeTimer);
-      clearTimeout(clearTimer);
-    };
+    timersRef.current.push(surgeTimer, clearTimer);
   }, [interactive]);
+
+  const outerRingSize = Math.round(size * 0.92);
+  const innerRingSize = Math.round(size * 0.68);
+  const coreGlowSize = Math.round(size * 0.34);
 
   return (
     <div
@@ -176,7 +177,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
         "relative flex items-center justify-center select-none cursor-pointer group active:cursor-grabbing",
         className
       )}
-      title="点击体验 AI-Helper 3D 全息能量交互"
+      title="点击体验 AI Helper 3D 全息能量交互"
     >
       {/* ── 1. 底部赛博全息发射基座与同心微光波纹 ── */}
       <div
@@ -187,11 +188,11 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
         <div
           className={cn(
             "w-4/5 h-8 rounded-full blur-xl transition-all duration-500",
-            isEnergySurge ? "opacity-90 scale-125" : isHovered ? "opacity-75 scale-105" : "opacity-50 dark:opacity-40"
+            isEnergySurge ? "opacity-90 scale-125" : isHovered ? "opacity-75 scale-105" : "opacity-50 dark:opacity-45"
           )}
           style={{
             background:
-              "radial-gradient(ellipse at center, rgba(56, 189, 248, 0.65), rgba(168, 85, 247, 0.5), transparent 70%)",
+              "radial-gradient(ellipse at center, rgba(52, 196, 255, 0.58), rgba(29, 99, 240, 0.45), transparent 72%)",
           }}
         />
 
@@ -200,7 +201,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
           className="absolute bottom-2 w-28 h-20 pointer-events-none opacity-25 dark:opacity-35"
           style={{
             background:
-              "linear-gradient(to top, rgba(56, 189, 248, 0.4) 0%, rgba(168, 85, 247, 0.15) 60%, transparent 100%)",
+              "linear-gradient(to top, rgba(52, 196, 255, 0.4) 0%, rgba(29, 99, 240, 0.16) 60%, transparent 100%)",
             clipPath: "polygon(20% 100%, 80% 100%, 100% 0%, 0% 0%)",
             filter: "blur(4px)",
           }}
@@ -214,10 +215,12 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
           {/* 外层大光环：科技虚线自转 */}
           <div
             className={cn(
-              "w-32 h-32 rounded-full border border-sky-400/40 dark:border-sky-400/35 border-dashed transition-all duration-300",
-              isEnergySurge && "scale-115 border-sky-300 border-solid shadow-[0_0_15px_rgba(56,189,248,0.8)]"
+              "rounded-full border border-cyan-400/45 dark:border-cyan-400/40 border-dashed transition-all duration-300",
+              isEnergySurge && "scale-115 border-cyan-300 border-solid shadow-[0_0_15px_rgba(52,196,255,0.8)]"
             )}
             style={{
+              width: outerRingSize,
+              height: outerRingSize,
               animation: isEnergySurge
                 ? "spin 3s linear infinite"
                 : isHovered
@@ -229,10 +232,12 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
           {/* 中层光环：逆时针细密刻度 */}
           <div
             className={cn(
-              "absolute w-24 h-24 rounded-full border border-purple-400/50 dark:border-purple-400/40 border-dotted transition-all duration-300",
-              isEnergySurge && "border-purple-300 shadow-[0_0_12px_rgba(192,132,252,0.8)]"
+              "absolute rounded-full border border-blue-500/50 dark:border-blue-400/45 border-dotted transition-all duration-300",
+              isEnergySurge && "border-blue-400 shadow-[0_0_12px_rgba(90,146,255,0.8)]"
             )}
             style={{
+              width: innerRingSize,
+              height: innerRingSize,
               animation: isEnergySurge
                 ? "spin 2s linear infinite reverse"
                 : isHovered
@@ -244,17 +249,21 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
           {/* 内层中心微光聚焦核 */}
           <div
             className={cn(
-              "absolute w-12 h-12 rounded-full bg-cyan-400/30 blur-xs transition-all duration-300",
-              isEnergySurge ? "scale-150 bg-cyan-300/60" : "animate-pulse"
+              "absolute rounded-full bg-cyan-400/35 blur-[2px] transition-all duration-300",
+              isEnergySurge ? "scale-150 bg-cyan-300/65" : "animate-pulse"
             )}
+            style={{
+              width: coreGlowSize,
+              height: coreGlowSize,
+            }}
           />
 
           {/* 周期性向外扩散的全息底座脉冲波 */}
           <motion.div
-            className="absolute rounded-full border border-sky-400/60 dark:border-sky-400/50"
+            className="absolute rounded-full border border-cyan-400/60 dark:border-cyan-400/50"
             animate={{
-              width: ["30px", "110px"],
-              height: ["30px", "110px"],
+              width: [`${Math.round(size * 0.22)}px`, `${Math.round(size * 0.8)}px`],
+              height: [`${Math.round(size * 0.22)}px`, `${Math.round(size * 0.8)}px`],
               opacity: [0.8, 0],
             }}
             transition={{
@@ -301,40 +310,40 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
               ? "opacity-95 scale-120"
               : isHovered
               ? "opacity-80 scale-105"
-              : "opacity-55 dark:opacity-45"
+              : "opacity-55 dark:opacity-50"
           )}
           style={{
             background:
-              "radial-gradient(circle, rgba(14, 165, 233, 0.45) 0%, rgba(217, 70, 239, 0.4) 45%, rgba(99, 102, 241, 0.25) 75%, transparent 100%)",
+              "radial-gradient(circle, rgba(52, 196, 255, 0.42) 0%, rgba(29, 99, 240, 0.36) 45%, rgba(20, 41, 94, 0.28) 75%, transparent 100%)",
             transform: "translateZ(-30px)",
           }}
         />
 
-        {/* 莫比乌斯环高精度品牌透明图形 */}
+        {/* Bob AI Helper 官方徽标 */}
         <img
-          src={isDark ? brandLogoDarkImg : brandLogoImg}
-          alt="AI-Helper 3D Hologram Logo"
+          src={brandLogoImg}
+          alt="Bob AI Helper 3D Hologram Logo"
           width={size}
           height={size}
           draggable={false}
           className={cn(
             "relative z-10 w-full h-full object-contain transition-all duration-300",
             isEnergySurge
-              ? "drop-shadow-[0_0_30px_rgba(56,189,248,0.7)]"
-              : "drop-shadow-[0_12px_24px_rgba(56,189,248,0.24)] dark:drop-shadow-[0_12px_28px_rgba(168,85,247,0.38)]"
+              ? "drop-shadow-[0_0_28px_rgba(52,196,255,0.75)]"
+              : "drop-shadow-[0_14px_26px_rgba(20,41,94,0.34)] dark:drop-shadow-[0_14px_28px_rgba(52,196,255,0.28)]"
           )}
           style={{
             transform: "translateZ(20px)",
           }}
         />
 
-        {/* ── 3. 全息动态炫彩流光与激光扫描线层 (Prismatic & Laser Scanline) ── */}
+        {/* ── 3. 全息动态流光与激光扫描线层 (贴合超椭圆图标轮廓) ── */}
         <div
-          className="absolute inset-0 z-20 pointer-events-none mix-blend-color-dodge opacity-80 dark:opacity-90 overflow-hidden"
+          className="absolute inset-0 z-20 pointer-events-none mix-blend-screen opacity-55 dark:opacity-65 overflow-hidden"
           style={{
             transform: "translateZ(35px)",
-            WebkitMaskImage: `url("${isDark ? brandLogoDarkImg : brandLogoImg}")`,
-            maskImage: `url("${isDark ? brandLogoDarkImg : brandLogoImg}")`,
+            WebkitMaskImage: `url("${brandLogoImg}")`,
+            maskImage: `url("${brandLogoImg}")`,
             WebkitMaskSize: "contain",
             maskSize: "contain",
             WebkitMaskRepeat: "no-repeat",
@@ -343,7 +352,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
             maskPosition: "center",
           }}
         >
-          {/* 棱镜光谱流光 (不断流转的 360° 全息彩虹) */}
+          {/* 棱镜光谱流光 (午夜蓝与光标青为主的 360° 全息流光) */}
           <div
             className="w-[200%] h-[200%] absolute -top-1/2 -left-1/2"
             style={{
@@ -352,11 +361,11 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
                 conic-gradient(
                   from 0deg,
                   rgba(255, 255, 255, 0) 0deg,
-                  rgba(56, 189, 248, 0.5) 60deg,
-                  rgba(217, 70, 239, 0.65) 120deg,
-                  rgba(250, 204, 21, 0.5) 180deg,
-                  rgba(45, 212, 191, 0.55) 240deg,
-                  rgba(99, 102, 241, 0.65) 300deg,
+                  rgba(52, 196, 255, 0.35) 60deg,
+                  rgba(90, 146, 255, 0.32) 120deg,
+                  rgba(255, 255, 255, 0.24) 180deg,
+                  rgba(99, 221, 255, 0.35) 240deg,
+                  rgba(29, 99, 240, 0.3) 300deg,
                   rgba(255, 255, 255, 0) 360deg
                 )
               `,
@@ -365,7 +374,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
 
           {/* 垂直激光扫描线 (Vertical Laser Scanline Beam) */}
           <motion.div
-            className="absolute inset-x-0 h-4 bg-gradient-to-b from-transparent via-cyan-200/90 to-transparent pointer-events-none"
+            className="absolute inset-x-0 h-4 bg-gradient-to-b from-transparent via-cyan-200/80 to-transparent pointer-events-none"
             animate={{
               top: ["-20%", "120%"],
             }}
@@ -383,7 +392,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
               background: useTransform(
                 [lightX, lightY],
                 ([x, y]) =>
-                  `radial-gradient(circle 65px at ${x} ${y}, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0) 80%)`
+                  `radial-gradient(circle 70px at ${x} ${y}, rgba(255,255,255,0.65) 0%, rgba(99,221,255,0.18) 40%, rgba(255,255,255,0) 80%)`
               ),
             }}
           />
@@ -391,10 +400,10 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
           {/* 点击瞬间全息过曝闪光 (Energy Surge Flash) */}
           {isEnergySurge && (
             <motion.div
-              initial={{ opacity: 0.95 }}
+              initial={{ opacity: 0.85 }}
               animate={{ opacity: 0 }}
               transition={{ duration: 0.4, ease: "easeOut" }}
-              className="absolute inset-0 bg-white/90"
+              className="absolute inset-0 bg-white/80"
             />
           )}
         </div>
@@ -407,7 +416,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
             y: [-3, 3, -3],
           }}
           transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -top-1 right-2 w-2 h-2 rounded-full bg-cyan-300 dark:bg-cyan-200 shadow-[0_0_8px_#38bdf8] pointer-events-none z-30"
+          className="absolute -top-1 right-2 w-2 h-2 rounded-full bg-cyan-300 dark:bg-cyan-200 shadow-[0_0_8px_#34C4FF] pointer-events-none z-30"
           style={{ transform: "translateZ(42px)" }}
         />
         <motion.div
@@ -417,7 +426,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
             y: [3, -3, 3],
           }}
           transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
-          className="absolute bottom-6 -left-1 w-1.5 h-1.5 rounded-full bg-purple-300 dark:bg-purple-200 shadow-[0_0_8px_#c084fc] pointer-events-none z-30"
+          className="absolute bottom-6 -left-1 w-1.5 h-1.5 rounded-full bg-blue-400 dark:bg-blue-300 shadow-[0_0_8px_#5A92FF] pointer-events-none z-30"
           style={{ transform: "translateZ(32px)" }}
         />
         <motion.div
@@ -427,7 +436,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
             x: [-2, 2, -2],
           }}
           transition={{ duration: 2.9, repeat: Infinity, ease: "easeInOut", delay: 1.1 }}
-          className="absolute top-9 -right-2 w-1.5 h-1.5 rounded-full bg-amber-200 shadow-[0_0_7px_#fde047] pointer-events-none z-30"
+          className="absolute top-9 -right-2 w-1.5 h-1.5 rounded-full bg-sky-200 shadow-[0_0_7px_#63DDFF] pointer-events-none z-30"
           style={{ transform: "translateZ(38px)" }}
         />
         <motion.div
@@ -436,7 +445,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
             scale: [0.8, 1.2, 0.8],
           }}
           transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut", delay: 0.8 }}
-          className="absolute -bottom-1 right-4 w-1 h-1 rounded-full bg-sky-200 shadow-[0_0_6px_#38bdf8] pointer-events-none z-30"
+          className="absolute -bottom-1 right-4 w-1 h-1 rounded-full bg-cyan-200 shadow-[0_0_6px_#34C4FF] pointer-events-none z-30"
           style={{ transform: "translateZ(28px)" }}
         />
       </motion.div>
@@ -463,7 +472,7 @@ export const HolographicBrandLogo: React.FC<HolographicBrandLogoProps> = ({
               duration: 0.75,
               ease: [0.16, 1, 0.3, 1], // 精细的指数衰减曲线
             }}
-            className="absolute rounded-full pointer-events-none z-40 border-2 border-cyan-400 dark:border-cyan-300 shadow-[0_0_16px_rgba(56,189,248,0.7)]"
+            className="absolute rounded-full pointer-events-none z-40 border-2 border-cyan-400 dark:border-cyan-300 shadow-[0_0_16px_rgba(52,196,255,0.7)]"
             style={{
               left: "50%",
               top: "50%",

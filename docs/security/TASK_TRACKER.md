@@ -37,7 +37,7 @@
 | --- | --- |
 | SEC-01 更新信任 | 签名、摘要、防重放、平台绑定与 DMG 版本/架构检查；TODO：旧版升级、macOS 两架构真实安装 |
 | SEC-02 凭据出口 | Managed/External/Unknown、显式确认、精确 origin、Managed 优先和坏库阻断；官方转发固定 HTTPS origin |
-| SEC-03 分组修改 | 客户端 group-only PATCH，无完整 PUT 回退；TODO（服务端）：接口契约、对象授权、并发字段保护 |
+| SEC-03 分组修改 | 客户端优先 group-only PATCH，服务端返回非 HTML 404/405 时 fail-closed 回退完整 `GET -> PUT`（拒绝列表合成覆盖）；TODO（服务端）：group-only PATCH 契约、对象授权、并发字段保护 |
 | SEC-04 配置保留 | Claude/Codex 同锁恢复与读改写；Codex URL 与 Key 同一私有 TOML 原子替换，跨 origin 拒绝残留未知请求头/参数；WorkBuddy 检查全部合并输入，v2 事务保留只读依赖，恢复前阻断缺失来源，Committed 不覆盖后续修改 |
 | SEC-05 Bridge 鉴权 | 实例凭据、读取 body 前鉴权、失败不冒用其他端口；TODO：Accio 受支持版本实机矩阵 |
 | SEC-06 付费请求 | 已发送或结果未知不跨供应商补单；未决占用持久化，生成与取图分离；TODO：服务端操作 ID、幂等与查询契约 |

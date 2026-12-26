@@ -1,113 +1,262 @@
-import { Bell, ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Bell,
+  CheckCheck,
+  ChevronRight,
+  ExternalLink,
+  Pin,
+  RefreshCw,
+  Clock3,
+  ArrowLeft,
+} from "lucide-react";
+import {
+  types,
+  important,
+  markdown,
+} from "../../server/announcement-admin/shared.js";
+import { type Notice, type useAnnouncements } from "../lib/useAnnouncements";
 import { openUrl } from "../lib/api";
+import { Button } from "./ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
 } from "./ui/dialog";
-import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
+import { cn } from "../lib/utils";
 
-interface AnnouncementModalProps {
-  open: boolean;
-  onClose: () => void;
-  appVersion: string;
+type Center = ReturnType<typeof useAnnouncements>;
+const date = (t: number) =>
+  new Date(t).toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+function Meta({ item }: { item: Notice }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+      <span
+        className={cn(
+          "rounded-md px-2 py-0.5 font-semibold",
+          item.type === "urgent"
+            ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+            : important(item.type)
+              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+              : "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+        )}
+      >
+        {types[item.type]}
+      </span>
+      {item.pinned && (
+        <span className="flex items-center gap-1">
+          <Pin size={11} />
+          置顶
+        </span>
+      )}
+      {date(item.publishAt)}
+    </span>
+  );
 }
 
-export const LATEST_ANNOUNCEMENT_ID = "v1.0.65";
-
-const ANNOUNCEMENTS = [
-  {
-    id: "v1.0.65",
-    title: "AI Helper v1.0.65 全新工作台与设置中心上线",
-    date: "2026-10-16",
-    content:
-      "本次版本全面升级了客户端左侧导航栏：引入一体化工作台将四大工具（Codex、Claude Code、WorkBuddy、Accio Work）整合展示；新增独立设置中心，支持 Windows 开机自动启动、最小化至托盘与多语言切换设置；优化了各工具间的配置流转体验。",
-    tag: "重大更新",
-  },
-  {
-    id: "v1.0.62",
-    title: "Accio Work Bridge 智能反代与通道多分组健康监控发布",
-    date: "2026-10-10",
-    content:
-      "支持本地自动化唤起 Accio Work 专属网关 Bridge，并引入多维度通道监控大盘，支持实时观测 API 请求成功率与延迟响应。",
-    tag: "功能升级",
-  },
-];
-
-export function AnnouncementModal({
-  open,
-  onClose,
-  appVersion,
-}: AnnouncementModalProps) {
+function Body({ item }: { item: Notice }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref.current) markdown(ref.current, item.body);
+  }, [item.body]);
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col p-6 gap-0">
-        {/* 头部 */}
-        <DialogHeader className="pb-4 border-b border-slate-100 dark:border-white/5 flex flex-row items-center justify-between text-left pr-6">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Bell size={16} />
-            </div>
-            <div>
-              <DialogTitle className="text-sm font-bold text-slate-900 dark:text-white">
-                公告中心与更新历史
-              </DialogTitle>
-              <DialogDescription className="text-[11px] text-slate-400 dark:text-gray-500 mt-0.5">
-                当前运行版本: v{appVersion}
-              </DialogDescription>
-            </div>
+    <div className="min-h-0 overflow-y-auto px-6 py-4">
+      {item.image && (
+        <img
+          className="mb-4 max-h-[30vh] w-full rounded-xl object-contain"
+          src={item.image}
+          referrerPolicy="no-referrer"
+          alt="公告封面"
+        />
+      )}
+      <div
+        ref={ref}
+        className="select-text whitespace-pre-wrap break-words text-sm leading-7 text-slate-600 dark:text-slate-300 [&_h3]:font-bold [&_h3]:my-2 [&_a]:text-blue-500 [&_a]:underline [&_code]:bg-slate-500/10 [&_pre]:whitespace-pre-wrap [&_pre]:bg-slate-500/10 [&_pre]:rounded-xl [&_pre]:p-3"
+      />
+      {item.url && (
+        <Button
+          className="mt-4 max-w-full"
+          size="sm"
+          onClick={() => void openUrl(item.url)}
+        >
+          <span className="truncate">{item.button}</span>
+          <ExternalLink size={14} />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function AnnouncementModal({ center: c }: { center: Center }) {
+  const [filter, setFilter] = useState("全部");
+  const [selected, setSelected] = useState("");
+  const item = c.popup || c.items.find((a) => a.id === selected);
+  useEffect(() => {
+    if (!c.open) {
+      setSelected("");
+      setFilter("全部");
+    }
+  }, [c.open]);
+  const back = () => (c.popup ? c.close() : setSelected(""));
+  const list = c.items.filter((a) =>
+    filter === "未读"
+      ? !c.read(a)
+      : filter === "重要"
+        ? important(a.type)
+        : true,
+  );
+  return (
+    <Dialog
+      open={c.open}
+      onOpenChange={(open) => {
+        if (!open) c.close();
+      }}
+    >
+      <DialogContent className="flex max-h-[85vh] w-[92vw] max-w-xl flex-col gap-0 overflow-hidden p-0">
+        <div className="flex shrink-0 items-start gap-3 border-b border-slate-200/70 bg-gradient-to-r from-blue-500/[.07] to-transparent p-5 pr-12 dark:border-white/10">
+          <span
+            className={cn(
+              "grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-white shadow-sm",
+              item?.type === "urgent" ? "bg-rose-500" : "bg-blue-600",
+            )}
+          >
+            <Bell size={19} />
+          </span>
+          <div className="min-w-0 space-y-1.5">
+            <DialogTitle className="break-words text-base font-bold leading-snug">
+              {item?.title || "公告中心"}
+            </DialogTitle>
+            <DialogDescription asChild>
+              <div className="text-xs">
+                {item ? (
+                  <Meta item={item} />
+                ) : (
+                  <span>
+                    {c.unread} 条未读 ·{" "}
+                    {c.cached && "本地缓存 · "}
+                    {c.checked ? "上次同步 " + date(c.checked) : "历史公告"}
+                  </span>
+                )}
+              </div>
+            </DialogDescription>
           </div>
-        </DialogHeader>
-
-        {/* 公告列表 */}
-        <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1 my-1">
-          {ANNOUNCEMENTS.map((item) => (
-            <div
-              key={item.id}
-              className="p-4 rounded-2xl border border-slate-200/70 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.02]"
-            >
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-bold text-slate-900 dark:text-white">
-                  {item.title}
-                </span>
-                <Badge variant="default" className="text-[10px] px-2 py-0.2 shrink-0">
-                  {item.tag}
-                </Badge>
-              </div>
-              <p className="text-xs text-slate-600 dark:text-gray-300 leading-relaxed">
-                {item.content}
-              </p>
-              <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-200/40 dark:border-white/5 text-[10px] text-slate-400 dark:text-gray-500">
-                <span>发布日期: {item.date}</span>
-                <span>版本: {item.id}</span>
-              </div>
+        </div>
+        {item ? (
+          <>
+            <Body item={item} />
+            <div className="flex items-center justify-end gap-2 border-t border-slate-200/70 p-4 dark:border-white/10">
+              {!c.popup && (
+                <Button
+                  variant="ghost"
+                  className="mr-auto"
+                  size="sm"
+                  onClick={back}
+                >
+                  <ArrowLeft size={14} />
+                  返回列表
+                </Button>
+              )}
+              {!c.read(item) && item.auto && item.later && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => c.later(item)}
+                >
+                  <Clock3 size={14} />1 小时后提醒
+                </Button>
+              )}
+              <Button
+                size="sm"
+                onClick={() => {
+                  c.mark([item]);
+                  back();
+                }}
+              >
+                {c.read(item) ? "我知道了" : "标记已读"}
+              </Button>
             </div>
-          ))}
-        </div>
-
-        {/* 底部关闭与官网跳转 */}
-        <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-white/5">
-          <button
-            type="button"
-            onClick={() => void openUrl("https://bob-api.com")}
-            className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 cursor-pointer"
-          >
-            <span>访问官网查看更多</span>
-            <ExternalLink size={12} />
-          </button>
-
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={onClose}
-          >
-            我知道了
-          </Button>
-        </div>
+          </>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-1 px-5 py-3">
+              {["全部", "未读", "重要"].map((t) => (
+                <Button
+                  key={t}
+                  size="sm"
+                  variant={filter === t ? "default" : "ghost"}
+                  aria-pressed={filter === t}
+                  onClick={() => setFilter(t)}
+                >
+                  {t}
+                </Button>
+              ))}
+              <Button
+                className="ml-auto"
+                size="sm"
+                variant="ghost"
+                disabled={!c.unread}
+                onClick={() => c.mark(c.items)}
+              >
+                <CheckCheck size={15} />
+                全部已读
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={c.refreshing}
+                title="刷新公告"
+                aria-label="刷新公告"
+                onClick={c.refresh}
+              >
+                <RefreshCw
+                  size={14}
+                  className={c.refreshing ? "animate-spin" : ""}
+                />
+              </Button>
+            </div>
+            <div className="min-h-0 space-y-2 overflow-y-auto px-5 pb-5">
+              {!list.length && (
+                <p className="py-12 text-center text-sm text-slate-500">
+                  {filter === "未读" ? "已读完全部公告" : "暂无重要公告"}
+                </p>
+              )}
+              {list.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => setSelected(a.id)}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-slate-200/80 p-4 text-left transition-colors hover:bg-blue-500/5 dark:border-white/10"
+                >
+                  <span className="min-w-0 flex-1 space-y-2">
+                    <span className="block break-words text-sm font-semibold">
+                      {a.title}
+                    </span>
+                    <Meta item={a} />
+                  </span>
+                  <span
+                    className={cn(
+                      "flex items-center gap-1 text-xs",
+                      c.read(a) ? "text-slate-400" : "text-rose-500",
+                    )}
+                  >
+                    {!c.read(a) && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                    )}
+                    {c.read(a) ? "已读" : "未读"}
+                  </span>
+                  <ChevronRight size={14} className="text-slate-400" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -7,7 +7,9 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>AI-Helper 内部开发者诊断监控中心 (Internal Dev Telemetry Hub)</title>
-  <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=1.0.92-brand">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=1.0.92-brand">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=1.0.92-brand">
 
   <style>
     :root {
@@ -970,7 +972,7 @@
     <!-- 顶部导航栏 (内部开发者标识) -->
     <header class="top-nav">
       <div class="nav-brand">
-        <img src="assets/favicon.ico" alt="Logo" class="brand-logo" onerror="this.style.display='none'">
+        <img src="assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" class="brand-logo" onerror="this.style.display='none'">
         <div>
           <div class="brand-title">
             <span>AI-Helper 内部开发者诊断监控中心</span>
@@ -1031,6 +1033,7 @@
       <button class="tab-btn" data-tab="settings">
         ⚙️ 监控服务与上报配置
       </button>
+      <a class="tab-btn" href="/announcement-admin/" style="text-decoration: none">公告管理</a>
       <a class="tab-btn" href="community-config.html" style="text-decoration: none">
         📣 社群二维码配置
       </a>
@@ -1369,7 +1372,7 @@
     <div class="login-card">
       <div class="login-card-header">
         <div class="login-logo-wrap">
-          <img src="assets/favicon.ico" alt="Logo" class="login-logo" onerror="this.style.display='none'">
+          <img src="assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" class="login-logo" onerror="this.style.display='none'">
         </div>
         <h2 class="login-title">内部开发者诊断监控中心</h2>
         <p class="login-subtitle">请使用管理员账号密码登录以访问全网监控大盘</p>
@@ -1515,7 +1518,7 @@
   <div id="toast" class="toast"></div>
 
   <!-- 引入客户端诊断核心引擎 -->
-  <script src="assets/diagnostics-core.js?v=1.0.88"></script>
+  <script src="assets/diagnostics-core.js?v=1.0.94"></script>
 
   <!-- 页面主控制逻辑 (100% 真实数据交互) -->
   <script>
@@ -2381,8 +2384,8 @@
             error_details: {
               errorType: 'InternalDevSimulatedError',
               message: 'AI-Helper Simulated Test Error: Gateway connection timeout during diagnostic probe',
-              stack: 'Error: Gateway timeout\n    at DiagnosticProbe.run (website/assets/diagnostics-core.js?v=1.0.88    at HTMLButtonElement.dispatch (website/diagnostics.html:120)',
-              source_file: 'diagnostics-core.js?v=1.0.88',
+              stack: 'Error: Gateway timeout\n    at DiagnosticProbe.run (website/assets/diagnostics-core.js?v=1.0.94    at HTMLButtonElement.dispatch (website/diagnostics.html:120)',
+              source_file: 'diagnostics-core.js?v=1.0.94',
             },
             breadcrumbs: window.DiagnosticsCore?.breadcrumbs || [],
           }),

@@ -43,7 +43,7 @@ import {
   showFileInFolder,
   openSystemUri,
 } from "../lib/api";
-import { cn } from "../lib/utils";
+import { cn, isChatgptKeyRestoreWarning } from "../lib/utils";
 import type { AppPathsConfig, DetectedPathInfo, AppDownloadEvent } from "../types";
 import { SpotlightCard } from "./react-bits/SpotlightCard";
 import { ButtonToLoaderToSuccess } from "./ui/ButtonToLoaderToSuccess";
@@ -446,7 +446,11 @@ export function AppPathsPanel() {
                     : chatgptPath;
 
       const result = await restartTargetApp(type, custom || undefined);
-      toast.success(result);
+      if (isChatgptKeyRestoreWarning(result)) {
+        toast.warning(result);
+      } else {
+        toast.success(result);
+      }
 
       // 清理旧计时器并稍后刷新运行状态
       if (refreshTimersRef.current[type]) {

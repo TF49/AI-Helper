@@ -33,7 +33,7 @@ In scope / 范围内：
 - the update chain (signed manifests, minisign signatures, SHA-256 checks, rollback protection)
 - the website at `helper.bob-api.com` and the code in `website/`
 
-Out of scope / 范围外：third-party AI clients themselves (Cursor, Claude Code, Codex CLI, etc.) and the Bob API service itself (report those to Bob API directly).
+Out of scope / 范围外：third-party AI clients themselves (Cursor, Claude Code, ChatGPT, etc.) and the Bob API service itself (report those to Bob API directly).
 
 ## Design notes and past reviews / 设计说明与历史审查
 

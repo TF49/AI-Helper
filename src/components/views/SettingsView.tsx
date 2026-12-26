@@ -21,7 +21,12 @@ import { toast } from "sonner";
 import { useSettings } from "../../lib/useSettings";
 import { useTheme } from "../theme-provider";
 import { BrandLogo } from "../BrandIcons";
-import { isTauri, openUrl, previewClientReset, resetAllClientConfigs } from "../../lib/api";
+import {
+  isTauri,
+  openUrl,
+  previewClientReset,
+  resetAllClientConfigs,
+} from "../../lib/api";
 import { cn } from "../../lib/utils";
 import type { MainNav } from "../../types";
 import type { ResetPreview, ResetResult } from "../../types";
@@ -38,6 +43,7 @@ import {
 type SettingsTab = "general" | "appearance" | "about";
 
 interface SettingsViewProps {
+  preferences: ReturnType<typeof useSettings>;
   appVersion: string;
   onOpenFeedback: () => void;
   onCheckUpdates: () => void | Promise<unknown>;
@@ -62,13 +68,14 @@ const STARTUP_PAGES: { id: MainNav; label: string }[] = [
 ];
 
 export function SettingsView({
+  preferences,
   appVersion,
   onOpenFeedback,
   onCheckUpdates,
   isCheckingUpdates,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
-  const { settings, loadingAutoStart, updateSetting } = useSettings();
+  const { settings, loadingAutoStart, updateSetting } = preferences;
   const { theme, resolvedTheme, setTheme } = useTheme();
 
   const [langMenuOpen, setLangMenuOpen] = useState(false);
@@ -317,7 +324,7 @@ export function SettingsView({
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                        新公告弹窗框
+                        重要及紧急公告弹窗
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-gray-400 mt-0.5">
                         关闭后，您仍可通过小铃铛查看公告历史。
@@ -328,6 +335,7 @@ export function SettingsView({
                   <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
                     <input
                       type="checkbox"
+                      aria-label="新公告弹窗"
                       checked={settings.showAnnouncementModal}
                       onChange={(e) =>
                         void updateSetting(
@@ -340,6 +348,17 @@ export function SettingsView({
                     <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-white/10 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
                   </label>
                 </div>
+
+                <label className="flex items-center justify-between gap-2 px-4 py-3 text-xs">
+                  公告检查间隔
+                  <select
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-white/10 dark:bg-slate-900"
+                    value={settings.announcementInterval}
+                    onChange={(e) => void updateSetting("announcementInterval", Number(e.target.value))}
+                  >
+                    {[5, 10, 15, 30, 60].map((n) => <option key={n} value={n}>{n} 分钟</option>)}
+                  </select>
+                </label>
 
                 {/* 5. 界面语言 (复刻图二下拉列表) */}
                 <div className="flex items-center justify-between p-4 hover:bg-slate-50/50 dark:hover:bg-white/[0.02] transition-colors relative">
@@ -480,8 +499,8 @@ export function SettingsView({
         {activeTab === "about" && (
           <div className="space-y-6 animate-in fade-in-50 duration-200">
             <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-[#121626]/70 backdrop-blur-md p-6 flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-500/20 to-purple-500/20 border border-blue-500/30 flex items-center justify-center mb-3 shadow-sm">
-                <BrandLogo size={36} />
+              <div className="mb-3 flex items-center justify-center">
+                <BrandLogo size={60} className="drop-shadow-[0_8px_20px_rgba(20,41,94,0.28)]" />
               </div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 AI Helper

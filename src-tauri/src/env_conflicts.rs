@@ -23,9 +23,8 @@ const CLAUDE_VARS: [&str; 11] = [
     "CLAUDE_CODE_USE_VERTEX",
 ];
 
-/// Codex 的托管线路把地址和密钥都写在 `config.toml` 的 provider 里，`OPENAI_BASE_URL` /
-/// `OPENAI_API_KEY` 只影响内置的 openai 线路，盖不过它；而且这两个变量别的工具也在用，
-/// 不能替用户停掉。真正会让 Codex 读不到这份配置的只有换配置目录的 `CODEX_HOME`。
+/// 托管线路使用专用凭据，保留其他工具共用的 OPENAI_BASE_URL、OPENAI_API_KEY。
+/// CODEX_HOME 会让命令行改读另一个目录中的配置。
 const CODEX_VARS: [&str; 1] = ["CODEX_HOME"];
 
 const COMMENT_MARKER: &str = "# [AI Helper 已停用] ";

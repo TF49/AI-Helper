@@ -4,9 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bob AI Helper 使用教程：Cursor、Claude Code、Codex 配置指南</title>
+  <title>Bob AI Helper 使用教程：Cursor、Claude Code、ChatGPT 配置指南</title>
   <meta name="description"
-    content="Bob AI Helper 使用教程合集：Cursor、Claude Code、Codex CLI、WorkBuddy、Accio Work、DeepSeek Harness 配置自定义 API 与模型的步骤，AI 编程客户端配置文件路径大全，以及 Cursor 自定义模型不生效、Claude Code 401 / 超时、Codex config.toml 不生效等常见问题排查。">
+    content="Bob AI Helper 使用教程合集：Cursor、Claude Code、ChatGPT 桌面端、WorkBuddy、Accio Work、DeepSeek Harness 配置自定义 API 与模型的步骤，AI 编程客户端配置文件路径大全，以及 Cursor 自定义模型不生效、Claude Code 401 / 超时、ChatGPT 桌面端 config.toml 不生效等常见问题排查。">
   <link rel="canonical" href="https://helper.bob-api.com/guides/">
   <link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/guides/">
   <link rel="alternate" hreflang="en" href="https://helper.bob-api.com/en/guides/">
@@ -15,11 +15,13 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Bob AI Helper">
   <meta property="og:title" content="Bob AI Helper 使用教程">
-  <meta property="og:description" content="Cursor、Claude Code、Codex CLI、WorkBuddy、Accio Work、DeepSeek Harness 的 API 配置教程、配置文件路径大全与常见问题排查。">
+  <meta property="og:description" content="Cursor、Claude Code、ChatGPT 桌面端、WorkBuddy、Accio Work、DeepSeek Harness 的 API 配置教程、配置文件路径大全与常见问题排查。">
   <meta property="og:url" content="https://helper.bob-api.com/guides/">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
-  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.88-1">
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=a51dee98c054">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -29,19 +31,19 @@
         "name": "Bob AI Helper 使用教程",
         "url": "https://helper.bob-api.com/guides/",
         "inLanguage": "zh-CN",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-12-23",
         "isPartOf": { "@id": "https://helper.bob-api.com/#website" },
         "hasPart": [
           { "@type": "HowTo", "name": "如何给 Cursor 配置 glm-5.3 等第三方模型", "url": "https://helper.bob-api.com/guides/cursor-custom-model.html" },
           { "@type": "HowTo", "name": "Claude Code 如何切换 API 地址与模型", "url": "https://helper.bob-api.com/guides/claude-code-custom-api.html" },
-          { "@type": "HowTo", "name": "OpenAI Codex CLI 如何配置自定义 API 地址", "url": "https://helper.bob-api.com/guides/codex-cli-custom-api.html" },
+          { "@type": "HowTo", "name": "ChatGPT 桌面端如何配置自定义 API 地址", "url": "https://helper.bob-api.com/guides/codex-cli-custom-api.html" },
           { "@type": "HowTo", "name": "DeepSeek Harness 怎么接入 Claude、GPT 和国产模型", "url": "https://helper.bob-api.com/guides/deepseek-harness-custom-api.html" },
           { "@type": "HowTo", "name": "WorkBuddy 如何配置自定义 API 与多个模型", "url": "https://helper.bob-api.com/guides/workbuddy-custom-api.html" },
           { "@type": "HowTo", "name": "Accio Work 如何接入第三方模型（本地 Bridge）", "url": "https://helper.bob-api.com/guides/accio-work-custom-api.html" },
           { "@type": "TechArticle", "name": "AI 编程客户端配置文件路径与环境变量大全（Windows & macOS）", "url": "https://helper.bob-api.com/guides/ai-coding-config-paths.html" },
           { "@type": "TechArticle", "name": "Cursor 自定义模型不生效 / 第三方模型连不上怎么排查", "url": "https://helper.bob-api.com/guides/cursor-custom-model-not-working.html" },
           { "@type": "TechArticle", "name": "Claude Code 报 401 / 超时 / 连不上自定义 API 怎么办", "url": "https://helper.bob-api.com/guides/claude-code-401-timeout.html" },
-          { "@type": "TechArticle", "name": "Codex CLI 修改 config.toml 不生效怎么排查", "url": "https://helper.bob-api.com/guides/codex-config-not-working.html" },
+          { "@type": "TechArticle", "name": "ChatGPT 桌面端修改 config.toml 不生效怎么排查", "url": "https://helper.bob-api.com/guides/codex-config-not-working.html" },
           { "@type": "HowTo", "name": "macOS 打开 AI Helper 提示“已损坏”怎么办", "url": "https://helper.bob-api.com/guides/macos-app-damaged.html" }
         ]
       },
@@ -55,77 +57,102 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=fce8ca38b6e3"></script>
 </head>
 
 <body>
   <header class="doc-nav">
     <div class="doc-nav-inner">
-      <a class="doc-brand" href="/"><img src="/assets/logo.png" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
+      <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
-    <p class="breadcrumb"><a href="/">Bob AI Helper</a> / 教程</p>
-    <h1>Bob AI Helper 使用教程</h1>
-    <p class="doc-meta">最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time></p>
-    <p>Bob AI Helper（简称 AI Helper）是一款 MIT 开源、本地运行的桌面工具，用于在 Windows 和 macOS 上一键配置 Cursor、Claude Code、OpenAI Codex CLI、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。AI Helper 配合 Bob API 服务使用，可选 BobAPI 官方节点或 TaijiAI 备用节点。下面每篇教程回答一个具体问题。English guides: <a href="/en/guides/" hreflang="en">helper.bob-api.com/en/guides</a>.</p>
-
-    <h2>配置教程</h2>
+  <main class="doc-main library">
+    <header class="library-intro">
+      <span>BOB AI HELPER</span>
+      <h1>使用教程</h1>
+      <label class="guide-search" hidden>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" aria-label="搜索客户端、错误码或配置文件" placeholder="搜索客户端、错误码或配置文件">
+      </label>
+    </header>
+    <div class="guide-filters" hidden>
+      <button type="button" data-filter="all" aria-pressed="true">全部</button><button type="button" data-filter="setup" aria-pressed="false">配置接入</button><button type="button" data-filter="help" aria-pressed="false">参考与排错</button>
+      <span role="status"></span>
+    </div>
     <ul class="guide-list">
-      <li>
-        <a href="/guides/cursor-custom-model.html">如何给 Cursor 配置 glm-5.3 等第三方模型</a>
-        <p>为什么只改 OpenAI Base URL 不够，以及如何通过本地 Bridge（127.0.0.1:8969）接入 BobAPI 上的 glm-5.3 等模型。</p>
+      <li data-category="setup" data-keywords="glm-5.3 Bridge 8969 Connect-RPC">
+        <a href="/guides/cursor-custom-model.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-cursor"/></svg>
+          <span><strong>Cursor</strong><small>接入第三方模型</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/guides/claude-code-custom-api.html">Claude Code 如何切换 API 地址与模型</a>
-        <p>修改 <code>~/.claude/settings.json</code> 中的 <code>ANTHROPIC_BASE_URL</code>、<code>ANTHROPIC_AUTH_TOKEN</code> 与 <code>ANTHROPIC_MODEL</code>。</p>
+      <li data-category="setup" data-keywords="ANTHROPIC_BASE_URL settings.json token">
+        <a href="/guides/claude-code-custom-api.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-claude"/></svg>
+          <span><strong>Claude Code</strong><small>切换 API 地址与模型</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/guides/codex-cli-custom-api.html">OpenAI Codex CLI 如何配置自定义 API 地址</a>
-        <p>在 <code>~/.codex/config.toml</code> 中声明自定义 <code>model_providers</code>，并设置 API Key 环境变量。</p>
+      <li data-category="setup" data-keywords="Codex config.toml provider">
+        <a href="/guides/codex-cli-custom-api.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-chatgpt"/></svg>
+          <span><strong>ChatGPT Desktop</strong><small>配置自定义 API</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/guides/deepseek-harness-custom-api.html">DeepSeek Harness 怎么接入 Claude、GPT 和国产模型</a>
-        <p>一个 API Key 按协议自动写入 <code>aihelper-claude</code>、<code>aihelper-codex</code>、<code>aihelper-cn</code> 三条路由，自建路由与 DeepSeek 官方账号原样保留。</p>
+      <li data-category="setup" data-keywords="DSH Claude GPT cordis.patch.yml">
+        <a href="/guides/deepseek-harness-custom-api.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-dsh"/></svg>
+          <span><strong>DeepSeek Harness</strong><small>按协议分配模型</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/guides/workbuddy-custom-api.html">WorkBuddy 如何配置自定义 API 与多个模型</a>
-        <p>在 <code>~/.workbuddy/models.json</code> 中维护多个模型，推荐模型排在最前，已有模型原样保留。</p>
+      <li data-category="setup" data-keywords="models.json">
+        <a href="/guides/workbuddy-custom-api.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-workbuddy"/></svg>
+          <span><strong>WorkBuddy</strong><small>管理多模型配置</small></span>
+        </a>
       </li>
-      <li>
-        <a href="/guides/accio-work-custom-api.html">Accio Work 如何接入第三方模型（本地 Bridge）</a>
-        <p>通过本地 Bridge（默认 <code>127.0.0.1:8787</code>）注入模型列表，把请求转换为 OpenAI / Anthropic 兼容接口。</p>
+      <li data-category="setup" data-keywords="8787 ADK">
+        <a href="/guides/accio-work-custom-api.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-acciowork"/></svg>
+          <span><strong>Accio Work</strong><small>通过本地 Bridge 接入</small></span>
+        </a>
+      </li>
+      <li data-category="help" data-keywords="Windows macOS Claude Cursor ChatGPT Codex DeepSeek WorkBuddy Accio">
+        <a href="/guides/ai-coding-config-paths.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#icon-code"/></svg>
+          <span><strong>配置路径速查</strong><small>文件、环境变量与端口</small></span>
+        </a>
+      </li>
+      <li data-category="help" data-keywords="8969 Agent">
+        <a href="/guides/cursor-custom-model-not-working.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-cursor"/></svg>
+          <span><strong>Cursor</strong><small>排查自定义模型连接失败</small></span>
+        </a>
+      </li>
+      <li data-category="help" data-keywords="403 404 ANTHROPIC_BASE_URL">
+        <a href="/guides/claude-code-401-timeout.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-claude"/></svg>
+          <span><strong>Claude Code</strong><small>排查 401、超时与断连</small></span>
+        </a>
+      </li>
+      <li data-category="help" data-keywords="Codex TOML profile provider">
+        <a href="/guides/codex-config-not-working.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#client-chatgpt"/></svg>
+          <span><strong>ChatGPT Desktop</strong><small>排查 config.toml 不生效</small></span>
+        </a>
+      </li>
+      <li data-category="help" data-keywords="Gatekeeper Apple Silicon Intel xattr">
+        <a href="/guides/macos-app-damaged.html">
+          <svg aria-hidden="true"><use href="/assets/guide-icons.svg#icon-apple"/></svg>
+          <span><strong>macOS</strong><small>处理“已损坏”提示</small></span>
+        </a>
       </li>
     </ul>
-
-    <h2>参考与排错</h2>
-    <ul class="guide-list">
-      <li>
-        <a href="/guides/ai-coding-config-paths.html">AI 编程客户端配置文件路径与环境变量大全（Windows &amp; macOS）</a>
-        <p>7 款客户端与 AI Helper 自身的配置文件路径、关键字段、环境变量和 Bridge 端口速查表。</p>
-      </li>
-      <li>
-        <a href="/guides/cursor-custom-model-not-working.html">Cursor 自定义模型不生效 / 第三方模型连不上怎么排查</a>
-        <p>按 Bridge 运行状态、端口占用、补丁被 Cursor 更新覆盖、模型工具调用能力逐项排查。</p>
-      </li>
-      <li>
-        <a href="/guides/claude-code-401-timeout.html">Claude Code 报 401 / 超时 / 连不上自定义 API 怎么办</a>
-        <p>区分 401、403、404 与超时；检查 <code>ANTHROPIC_BASE_URL</code> 末尾 <code>/v1</code>、认证变量冲突与系统环境变量。</p>
-      </li>
-      <li>
-        <a href="/guides/codex-config-not-working.html">Codex CLI 修改 config.toml 不生效怎么排查</a>
-        <p>检查 <code>model_provider</code> 与 <code>model_providers</code>、<code>base_url</code>、<code>env_key</code> 环境变量、profile 覆盖与 TOML 语法。</p>
-      </li>
-      <li>
-        <a href="/guides/macos-app-damaged.html">macOS 打开 AI Helper 提示“已损坏”怎么办</a>
-        <p>用 <code>xattr -cr</code> 清除 Gatekeeper 隔离标记，或右键选择「打开」。</p>
-      </li>
-    </ul>
-
-    <p>没有找到答案？可以查看 <a href="/#faq">首页常见问题</a>，或到 <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a> 提问。</p>
+    <p class="empty" hidden>没有符合条件的教程。 <button type="button">清除筛选</button></p>
+    <p class="support-links">还需要帮助？ <a href="/#faq">常见问题</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues ↗</a></p>
   </main>
 
   <footer class="doc-footer">

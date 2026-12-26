@@ -18,6 +18,9 @@ pub enum AppError {
     Toml(String),
     #[error("配置文件未找到: {0}")]
     ConfigNotFound(String),
+    #[error("凭据格式、用途或完整性校验失败，请重新登录")]
+    InvalidCredential,
+    #[cfg(any(not(target_os = "macos"), test))]
     #[error("注册表操作错误: {0}")]
     Registry(String),
     #[allow(dead_code)]

@@ -25,6 +25,9 @@ export function classifyTestFailure(result: {
   const code = result.statusCode ?? null;
   const message = (result.message ?? "").trim();
   const lower = `${message} ${result.detail ?? ""}`.toLowerCase();
+  if (/没有有效订阅|subscription_not_found|no active subscription found for this group/.test(lower)) {
+    return { text: "密钥所属分组没有有效订阅。请检查分组或更换密钥后重试，已保存的设置不受影响" };
+  }
   if (/凭据来源未知|密钥尚未获准用于当前节点/.test(message)) {
     return { text: "这个密钥尚未确认用于当前服务地址。请在高级设置中核对地址，并在密钥输入处确认后再试" };
   }

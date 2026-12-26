@@ -17,6 +17,7 @@ pub const CLIENTS: [&str; 6] = [
     "Cursor",
     crate::deepseek_harness::CLIENT,
 ];
+
 const CODEX_ENV: &str = "CUSTOM_OPENAI_API_KEY";
 /// Clients whose configuration files belong to AI Helper and are deleted on
 /// reset instead of being restored from a snapshot.
@@ -389,6 +390,7 @@ fn capture_at(
     })
 }
 
+#[cfg(any(not(target_os = "macos"), test))]
 pub fn capture_environment(receipt: &mut CaptureReceipt, name: &str) -> Result<(), AppError> {
     let baseline_path = state_path()?;
     crate::safe_fs::with_file_lock(&baseline_path, || {
@@ -406,13 +408,8 @@ pub fn capture_environment(receipt: &mut CaptureReceipt, name: &str) -> Result<(
             let legacy_managed_codex_key = if receipt.client == "Codex / ChatGPT" {
                 let path = crate::codex::codex_config_path()?;
                 let mut managed = false;
-                for target in [&path, &crate::safe_fs::backup_path(&path)] {
-                    if let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(target)? {
-                        if clean_legacy_codex(&raw)?.is_some() {
-                            managed = true;
-                            break;
-                        }
-                    }
+                if let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(&path)? {
+                    managed = clean_legacy_codex(&raw)?.is_some();
                 }
                 managed
             } else {
@@ -423,11 +420,7 @@ pub fn capture_environment(receipt: &mut CaptureReceipt, name: &str) -> Result<(
                 _ => Err(AppError::Other("原环境变量无法无损记录，已停止写入".into())),
             })?;
             #[cfg(target_os = "windows")]
-            let user = if legacy_managed_codex_key {
-                None
-            } else {
-                crate::codex::read_registry_env_optional(name)?
-            };
+            let user = crate::codex::read_registry_env_optional(name)?;
             #[cfg(not(target_os = "windows"))]
             let user = None;
 
@@ -607,6 +600,10 @@ fn restore_baseline(baseline: &ClientBaseline, client: &str) -> Result<BaselineR
             };
             // DeepSeek Harness also writes these files (e.g. refreshing the
             // official account token) under its own lock.
+            #[cfg(all(target_os = "macos", not(test)))]
+            if client == "Codex / ChatGPT" && primary == crate::codex::codex_config_path()? {
+                return crate::codex_login::reset_locked(&crate::codex_login::home()?, restore);
+            }
             if client == crate::deepseek_harness::CLIENT {
                 crate::deepseek_harness::with_dsh_locks(&[primary.as_path()], restore)
             } else {
@@ -921,6 +918,14 @@ fn reconcile_codex(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec
             .cloned()
     };
 
+    // Only a switch outside the managed origins opts out. TaijiAI remains a preset.
+    if toml_lookup(&doc, &["model_providers", "custom", "base_url"])
+        .and_then(Item::as_str)
+        .is_some_and(|url| !managed_url(url))
+    {
+        return Ok(None);
+    }
+
     // model_providers.custom
     match snapshot_value(&["model_providers", "custom"]) {
         Some(custom) => {
@@ -950,8 +955,65 @@ fn reconcile_codex(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec
         }
     }
 
+    // Restore removed entries and generated names without overwriting later edits.
+    if let Some(original) = snapshot_value(&["model_providers"]) {
+        if let (Some(old), Some(current)) = (
+            original.as_table_like(),
+            doc.get_mut("model_providers")
+                .and_then(Item::as_table_like_mut),
+        ) {
+            for (id, item) in old.iter() {
+                if crate::codex::incompatible_provider(id, item) {
+                    if !current.contains_key(id) {
+                        current.insert(id, item.clone());
+                    }
+                } else if id != "custom" && crate::codex::needs_provider_name(item) {
+                    if let Some(provider) = current.get_mut(id).and_then(Item::as_table_like_mut) {
+                        if provider.get("name").and_then(Item::as_str) == Some(id) {
+                            match item.get("name") {
+                                Some(name) => {
+                                    provider.insert("name", name.clone());
+                                }
+                                None => {
+                                    provider.remove("name");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Top-level selection, only while it points at the managed provider.
     if doc.get("model_provider").and_then(Item::as_str) == Some("custom") {
+        if doc.get("model_catalog_json").is_none() {
+            if let Some(value) = snapshot_value(&["model_catalog_json"]) {
+                doc.insert("model_catalog_json", value);
+            }
+        }
+        if doc.get("profile").is_none() {
+            if let (Some(selector), Some(mut migrated)) =
+                (snapshot_value(&["profile"]), snapshot.clone())
+            {
+                // Restoring the selector would also reactivate its overrides.
+                // Only do that when neither the profile nor its policies changed.
+                let name = selector.as_str().unwrap_or_default();
+                let profile = ["profiles", name];
+                let unchanged = crate::codex::migrate_legacy_profile(&mut migrated).is_ok()
+                    && toml_lookup(&doc, &profile).map(Item::to_string)
+                        == toml_lookup(&migrated, &profile).map(Item::to_string)
+                    && crate::codex::PROFILE_POLICIES.iter().all(|&key| {
+                        doc.get(key).map(Item::to_string) == migrated.get(key).map(Item::to_string)
+                    });
+                if unchanged {
+                    for &key in crate::codex::PROFILE_POLICIES {
+                        set_toml_entry(doc.as_table_mut(), key, snapshot_value(&[key]));
+                    }
+                    doc.insert("profile", selector);
+                }
+            }
+        }
         for key in ["model_provider", "model", crate::codex::CONTEXT_WINDOW_KEY] {
             set_toml_entry(doc.as_table_mut(), key, snapshot_value(&[key]));
         }
@@ -972,7 +1034,7 @@ fn reconcile_codex(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec
         })
         .unwrap_or_default();
     for name in custom_profiles {
-        let values = ["model_provider", "model"]
+        let values = ["model_provider", "model", crate::codex::CONTEXT_WINDOW_KEY]
             .map(|key| (key, snapshot_value(&["profiles", name.as_str(), key])));
         if let Some(profile) = doc
             .get_mut("profiles")
@@ -1045,6 +1107,8 @@ fn reconcile_workbuddy(
     Ok(Some(serde_json::to_vec_pretty(&root)?))
 }
 
+/// Configuration ownership only. TaijiAI still needs a separately confirmed key.
+/// Account credentials remain limited to credential_policy::default_managed_origins.
 pub fn managed_url(url: &str) -> bool {
     crate::credential_policy::parse_origin(url).is_ok_and(|origin| {
         crate::credential_policy::default_managed_origins().contains(&origin)
@@ -1306,6 +1370,16 @@ fn remove_owned_file(path: &Path) -> Result<bool, AppError> {
 fn legacy_cleanup(client: &str) -> Result<bool, AppError> {
     match client {
         "Codex / ChatGPT" => {
+            #[cfg(all(target_os = "macos", not(test)))]
+            let changed = {
+                let path = crate::codex::codex_config_path()?;
+                crate::safe_fs::with_file_lock(&path, || {
+                    crate::codex_login::reset_locked(&crate::codex_login::home()?, || {
+                        clean_legacy_file_locked(&path, clean_legacy_codex)
+                    })
+                })?
+            };
+            #[cfg(any(not(target_os = "macos"), test))]
             let changed =
                 clean_legacy_file(&crate::codex::codex_config_path()?, clean_legacy_codex)?;
             let env_removed = cleanup_legacy_codex_env(
@@ -2283,12 +2357,97 @@ mod tests {
     }
 
     #[test]
+    fn codex_reset_undoes_generated_names_and_keeps_user_changes() {
+        let original = r#"[model_providers]
+unnamed = { base_url = "https://example.invalid" }
+blank = { name = " " }
+edited = {}
+removed = {}
+"#;
+        let mut doc = original.parse::<toml_edit::DocumentMut>().unwrap();
+        crate::codex::merge_codex_managed_fields(&mut doc, "https://bob-api.com/v1", Some("new"))
+            .unwrap();
+        let providers = &mut doc["model_providers"];
+        assert_eq!(providers["unnamed"]["name"].as_str(), Some("unnamed"));
+        providers["unnamed"]["base_url"] = toml_edit::value("https://changed.example");
+        providers["edited"]["name"] = toml_edit::value("My provider");
+        providers.as_table_like_mut().unwrap().remove("removed");
+        let output = reconcile_codex(doc.to_string().as_bytes(), Some(original.as_bytes()))
+            .unwrap()
+            .unwrap();
+        let clean = String::from_utf8(output)
+            .unwrap()
+            .parse::<toml_edit::DocumentMut>()
+            .unwrap();
+        let providers = &clean["model_providers"];
+        assert!(providers["unnamed"].get("name").is_none());
+        assert_eq!(
+            providers["unnamed"]["base_url"].as_str(),
+            Some("https://changed.example")
+        );
+        assert_eq!(providers["blank"]["name"].as_str(), Some(" "));
+        assert_eq!(providers["edited"]["name"].as_str(), Some("My provider"));
+        assert!(providers.get("removed").is_none());
+    }
+
+    #[test]
+    fn codex_migration_merges_nested_policy_and_reset_respects_manual_changes() {
+        let original = r#"profile = "work"
+[sandbox_workspace_write]
+network_access = false
+[profiles.work.sandbox_workspace_write]
+writable_roots = ["project"]
+[model_providers.old]
+env_http_headers = { X-Key = "CUSTOM_OPENAI_API_KEY" }
+"#;
+        let mut doc = original.parse::<toml_edit::DocumentMut>().unwrap();
+        crate::codex::merge_codex_managed_fields(&mut doc, "https://bob-api.com/v1", Some("new"))
+            .unwrap();
+        assert_eq!(
+            doc["sandbox_workspace_write"]["network_access"].as_bool(),
+            Some(false)
+        );
+        assert!(doc["sandbox_workspace_write"]
+            .get("writable_roots")
+            .is_some());
+        let reset = |doc: &toml_edit::DocumentMut| {
+            let output = reconcile_codex(doc.to_string().as_bytes(), Some(original.as_bytes()))
+                .unwrap()
+                .unwrap();
+            String::from_utf8(output)
+                .unwrap()
+                .parse::<toml_edit::DocumentMut>()
+                .unwrap()
+        };
+        let clean = reset(&doc);
+        assert_eq!(clean["profile"].as_str(), Some("work"));
+        assert!(clean["sandbox_workspace_write"]
+            .get("writable_roots")
+            .is_none());
+        assert!(clean["model_providers"].get("old").is_some());
+        doc["sandbox_mode"] = toml_edit::value("read-only");
+        let clean = reset(&doc);
+        assert_eq!(clean["sandbox_mode"].as_str(), Some("read-only"));
+        assert!(clean.get("profile").is_none());
+        doc["model_providers"]["custom"]["base_url"] =
+            toml_edit::value("https://taijiai.online/v1");
+        assert!(reset(&doc)["model_providers"].get("custom").is_none());
+        doc["model_providers"]["custom"]["base_url"] = toml_edit::value("https://user.example/v1");
+        assert!(
+            reconcile_codex(doc.to_string().as_bytes(), Some(original.as_bytes()))
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
     fn codex_field_cleanup_restores_snapshot_selections_and_keeps_other_tables() {
         let snapshot = br#"model = "gpt-user"
 model_provider = "openai"
 
 [profiles.work]
 model = "w"
+model_context_window = 4096
 "#;
         let current = br#"model = "m"
 model_provider = "custom"
@@ -2301,6 +2460,7 @@ env_key = "CUSTOM_OPENAI_API_KEY"
 [profiles.work]
 model_provider = "custom"
 model = "m"
+model_context_window = 65536
 
 [profiles.other]
 model_provider = "custom"
@@ -2319,6 +2479,10 @@ command = "y"
         assert_eq!(doc["model_provider"].as_str(), Some("openai"));
         assert!(doc.get("model_providers").is_none());
         assert_eq!(doc["profiles"]["work"]["model"].as_str(), Some("w"));
+        assert_eq!(
+            doc["profiles"]["work"]["model_context_window"].as_integer(),
+            Some(4096)
+        );
         assert!(doc["profiles"]["work"].get("model_provider").is_none());
         assert!(doc["profiles"]["other"].get("model_provider").is_none());
         assert!(doc["profiles"]["other"].get("model").is_none());

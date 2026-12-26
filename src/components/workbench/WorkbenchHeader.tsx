@@ -29,7 +29,7 @@ const TOOLS_CONFIG: Array<{
 }> = [
   {
     id: "chatgpt",
-    name: "Codex",
+    name: "ChatGPT",
     icon: OpenAIIcon,
     color: "text-blue-500",
     activeBg: "bg-blue-500/15 text-blue-600 dark:text-blue-400",

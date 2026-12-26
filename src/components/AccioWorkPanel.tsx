@@ -404,6 +404,7 @@ export function AccioWorkPanel() {
                 badgeText="accio_config.json"
                 value={apiKey}
                 destinationUrl={url}
+                onDestinationChange={setUrl}
                 onChange={setApiKey}
                 placeholder="sk-... (填入所选服务商的 API 密钥)"
                 storageLocation="~/.ai-helper/accio_config.json"
@@ -411,6 +412,7 @@ export function AccioWorkPanel() {
                 toolName="Accio Work"
                 toolId="acciowork"
                 onBoundTokenChange={onBoundTokenChange}
+                resolvedGroup={apiKeyGroup}
               />
             </SpotlightCard>
           </div>
@@ -624,6 +626,8 @@ export function AccioWorkPanel() {
             <ConfigConfirmStep
               spotlightColor="rgba(255, 255, 255, 0.08)"
               totalSteps={TOTAL_STEPS}
+              targetToolId="acciowork"
+              targetToolName="Accio Work"
               confirmed={configConfirmed}
               onConfirmedChange={setConfigConfirmed}
               onEditStep={goToStep}
@@ -1075,6 +1079,7 @@ export function AccioWorkPanel() {
         type="acciowork"
         url={url}
         apiKey={apiKey}
+        apiKeyGroup={apiKeyGroup}
         model={model}
         accioPayload={currentPayload}
         onSuccess={() => {

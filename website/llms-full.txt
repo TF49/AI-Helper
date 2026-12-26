@@ -1,10 +1,10 @@
 # Bob AI Helper — full context (llms-full.txt)
 
-> Bob AI Helper (shown in the app as "AI Helper") is a free, MIT-licensed desktop app for Windows and macOS that configures the API endpoint, API key and model for AI coding clients — Cursor, Claude Code, OpenAI Codex CLI, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness — from one place. It detects installed clients, runs a real streaming connection test, writes their local config files once it passes, and restarts the client. Cursor and Accio Work are connected to third-party models through a built-in local bridge; DeepSeek Harness gets one API key split across Claude, GPT and Chinese-model routes by protocol.
+> Bob AI Helper (shown in the app as "AI Helper") is a free, MIT-licensed desktop app for Windows and macOS that configures the API endpoint, API key and model for AI coding clients — Cursor, Claude Code, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness — from one place. It detects installed clients, writes local configuration, supports streaming connection tests and restarts the client. Cursor and Accio Work are connected to third-party models through a built-in local bridge; DeepSeek Harness gets one API key split across Claude, GPT and Chinese-model routes by protocol.
 >
-> Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上一键配置 Cursor、Claude Code、OpenAI Codex CLI、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。
+> Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上一键配置 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。
 
-- Current version: v1.0.88 (last updated: 2026-11-24)
+- Current version: v1.0.94 (last updated: 2026-12-23)
 - Platforms: Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon (aarch64) and Intel (x64)
 - License: MIT. The client is free; model usage is billed by Bob API.
 - Source code: https://github.com/TF49/AI-Helper
@@ -13,43 +13,44 @@
 - API service: AI Helper is built for the Bob API service (https://bob-api.com). Every client panel offers two built-in nodes — the BobAPI official node (https://bob-api.com) and the TaijiAI accelerated node (https://taijiai.online, backup line). It does not provide a field for entering other API providers. Everything runs locally on your machine.
 - Not to be confused with other products named "AI Helper" (e.g. the Discourse plugin or browser extensions). Bob AI Helper is the desktop configuration tool published at helper.bob-api.com and github.com/TF49/AI-Helper.
 
+The Apple Silicon fork retains Codex CLI launch and path detection alongside ChatGPT Desktop. In builds with a Test connection button, saving and testing are separate. Testing a saved configuration needs network access to the API but does not require a Bob API account session. Older builds run a connection test as part of setup.
+
 ## Supported clients and the files AI Helper writes
 
 | Client | What AI Helper does | Config location |
 | --- | --- | --- |
 | Claude Code | Detect CLI, set `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`, streaming test, launch/restart | `~/.claude/settings.json` (`env` block) |
-| OpenAI Codex CLI | Detect CLI, set custom `model_provider` base URL, API key and model, streaming test, launch/restart | `~/.codex/config.toml` |
+| ChatGPT Desktop | Detect the app, set custom `model_provider` base URL, API key and model (GPT models only; Claude models are rejected), streaming test, launch/restart. The key goes in the user environment variable `CUSTOM_OPENAI_API_KEY` (`env_key`) on Windows and is restored from Keychain at login on macOS | `~/.codex/config.toml` |
 | Cursor | Custom models via a local Connect-RPC / HTTP2 bridge (default `127.0.0.1:8969`), reversible client patch | `~/.ai-helper/cursor_config.json` |
 | WorkBuddy | Maintain multiple models, put the recommended model first, keep user-added models | `~/.workbuddy/models.json` |
 | Accio Work | Custom models via a local bridge (default `127.0.0.1:8787`), model list injection | `~/.ai-helper/accio_config.json` |
 | DeepSeek Harness (desktop) | Fetch every chat model of a key and write it by protocol to `aihelper-claude` (Anthropic Messages), `aihelper-codex` (OpenAI Responses) or `aihelper-cn` (Chat Completions); multiple keys side by side; launch/restart | `~/.dsh/profiles/desktop/cordis.patch.yml` and `.credentials.yaml` (`refs.AIHELPER_*`); `DSH_HOME` overrides `~/.dsh` |
-| ChatGPT Desktop | Install detection, launch, device management (no API configuration) | system install directory |
 
 ## Key facts
 
 - Manual configuration: choose one of the two built-in nodes, enter an API key and pick a model; the model list can be fetched from the node. HTTPS only. Keys taken from a signed-in Bob API account (including every one-click setup) are only ever sent to Bob API domains, so they work with the BobAPI official node but not with the TaijiAI node. A hand-entered key must be confirmed once per node ("确认用于此节点") before it can be tested, used to fetch models or saved.
-- One-click configuration (requires a Bob API account): Claude Code → `claude-sonnet-5-5`; Codex / ChatGPT → `gpt-5.6-sol`; Cursor / WorkBuddy / Accio Work → `glm-5.3`; DeepSeek Harness → all chat models of the 国产Token计划 key, default `deepseek-v4.1-flash`. A missing API key for a group is created automatically.
-- Key groups: a "group" (分组) is the name of an API-key group inside a Bob API account, not a model name. `CC-Kiro-Max` is the key group for Claude Code; `Codex-不降质` is the key group for Codex CLI and ChatGPT Desktop; `国产Token计划` is the key group for Chinese models, used by Cursor, WorkBuddy, Accio Work and DeepSeek Harness. Groups only matter for one-click configuration; for manual configuration you paste a key yourself.
-- Existing settings: only endpoint, key and model fields are changed; other fields in Claude Code, Codex and WorkBuddy configs are preserved. For DeepSeek Harness only `aihelper-*` routes and `AIHELPER_*` key refs are managed; user routes, `records`, comments, `!!js` tags and the official DeepSeek account / API-key routes are kept byte for byte, and only the `desktop` profile is touched. A snapshot is taken before the first change and can be restored from Settings.
-- Credentials: written locally only; session credentials are protected with DPAPI on Windows and Keychain on macOS. Keys are sent only to the selected BobAPI node.
+- One-click configuration (requires a Bob API account): Claude Code / Cursor → `claude-sonnet-5-5`; ChatGPT Desktop → `gpt-5.6-sol`; WorkBuddy / Accio Work → `glm-5.3`; DeepSeek Harness → all chat models of the 国产Token计划 key, default `deepseek-v4.1-flash`. A missing API key for a group is created automatically.
+- Key groups: a "group" (分组) is the name of an API-key group inside a Bob API account, not a model name. `Claude code Max` is the key group for Claude Code and Cursor; `Codex-不降质` is the key group for ChatGPT Desktop; `国产Token计划` is the key group for Chinese models, used by WorkBuddy, Accio Work and DeepSeek Harness. Groups only matter for one-click configuration; for manual configuration you paste a key yourself.
+- Existing settings: only endpoint, key and model fields are changed; other fields in Claude Code, ChatGPT Desktop and WorkBuddy configs are preserved. For DeepSeek Harness only `aihelper-*` routes and `AIHELPER_*` key refs are managed; user routes, `records`, comments, `!!js` tags and the official DeepSeek account / API-key routes are kept byte for byte, and only the `desktop` profile is touched. A snapshot is taken before the first change and can be restored from Settings.
+- Credentials: written locally only; session credentials are protected with DPAPI on Windows and Keychain on macOS. Account keys use BobAPI. The TaijiAI preset requires a separately confirmed manual key. The Codex backup `config.toml.bak` holds only the previous version and may contain an old key. Reset uses a separate snapshot taken before the first change.
 - Why Cursor needs a bridge: Cursor uses Connect-RPC / HTTP2 and internal message formats, so changing an OpenAI base URL alone cannot connect every third-party model.
 - macOS "app is damaged" warning: run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose Open.
-- Updates: signed update manifests, SHA-256 checks and rollback protection; sources are the official site, a China mirror and GitHub Releases.
+- Updates: Apple Silicon builds use signed manifests and app archives from https://github.com/d100000/AI-Helper/releases. Windows and Intel builds use upstream releases.
 
 ## Download
 
 - [Official download page](https://helper.bob-api.com/#downloads)
 - [GitHub Releases (latest)](https://github.com/TF49/AI-Helper/releases/latest)
-- [Windows x64 installer](https://github.com/TF49/AI-Helper/releases/download/v1.0.88/AI-Helper-v1.0.88-Windows-x64-Setup.exe)
-- [Windows x64 portable ZIP](https://github.com/TF49/AI-Helper/releases/download/v1.0.88/AI-Helper-v1.0.88-Windows-x64-Standalone.zip)
-- [macOS Apple Silicon DMG](https://github.com/TF49/AI-Helper/releases/download/v1.0.88/AI-Helper-v1.0.88-macOS-aarch64.dmg)
-- [macOS Intel DMG](https://github.com/TF49/AI-Helper/releases/download/v1.0.88/AI-Helper-v1.0.88-macOS-x64.dmg)
+- [Windows x64 installer](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Setup.exe)
+- [Windows x64 portable ZIP](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Standalone.zip)
+- [macOS Apple Silicon DMG](https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg)
+- [macOS Intel DMG](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-macOS-x64.dmg)
 
 ## Guides (English)
 
 - [Use glm-5.3 and other third-party models in Cursor (local bridge)](https://helper.bob-api.com/en/guides/cursor-custom-model.html)
 - [Change the API endpoint and model in Claude Code (ANTHROPIC_BASE_URL)](https://helper.bob-api.com/en/guides/claude-code-custom-api.html)
-- [Use a custom API endpoint with OpenAI Codex CLI (config.toml model_providers)](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html)
+- [Use a custom API endpoint with the ChatGPT desktop app (~/.codex/config.toml model_providers)](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html)
 - [Connect DeepSeek Harness to Claude, GPT and Chinese models](https://helper.bob-api.com/en/guides/deepseek-harness-custom-api.html)
 - [Fix "AI Helper is damaged" on macOS](https://helper.bob-api.com/en/guides/macos-app-damaged.html)
 - [All English guides](https://helper.bob-api.com/en/guides/)
@@ -58,14 +59,14 @@
 
 - [Configure Cursor to use a third-party model such as glm-5.3](https://helper.bob-api.com/guides/cursor-custom-model.html): 如何给 Cursor 配置 glm-5.3 等第三方模型
 - [Point Claude Code at a custom API endpoint](https://helper.bob-api.com/guides/claude-code-custom-api.html): Claude Code 如何切换 API 地址与模型
-- [Configure OpenAI Codex CLI with a custom provider](https://helper.bob-api.com/guides/codex-cli-custom-api.html): Codex CLI 如何配置自定义 API 地址
+- [Configure the ChatGPT desktop app with a custom provider](https://helper.bob-api.com/guides/codex-cli-custom-api.html): ChatGPT 桌面端如何配置自定义 API 地址
 - [Configure WorkBuddy with a custom API and multiple models](https://helper.bob-api.com/guides/workbuddy-custom-api.html): WorkBuddy 如何配置自定义 API 与多个模型（~/.workbuddy/models.json）
 - [Connect Accio Work to third-party models via the local bridge](https://helper.bob-api.com/guides/accio-work-custom-api.html): Accio Work 如何接入第三方模型（本地 Bridge 127.0.0.1:8787）
 - [Connect DeepSeek Harness to Claude, GPT and Chinese models](https://helper.bob-api.com/guides/deepseek-harness-custom-api.html): DeepSeek Harness 怎么接入 Claude、GPT 和国产模型
 - [Config file paths and environment variables of AI coding clients (Windows & macOS)](https://helper.bob-api.com/guides/ai-coding-config-paths.html): AI 编程客户端配置文件路径与环境变量大全
 - [Troubleshoot Cursor custom models that do not work](https://helper.bob-api.com/guides/cursor-custom-model-not-working.html): Cursor 自定义模型不生效 / 第三方模型连不上怎么排查
 - [Troubleshoot Claude Code 401 / timeout with a custom API](https://helper.bob-api.com/guides/claude-code-401-timeout.html): Claude Code 报 401 / 超时 / 连不上自定义 API 怎么办
-- [Troubleshoot Codex CLI config.toml changes not taking effect](https://helper.bob-api.com/guides/codex-config-not-working.html): Codex CLI 修改 config.toml 不生效怎么排查
+- [Troubleshoot ChatGPT Desktop config.toml changes not taking effect](https://helper.bob-api.com/guides/codex-config-not-working.html): ChatGPT 桌面端修改 config.toml 不生效怎么排查
 - [Fix "app is damaged" on macOS](https://helper.bob-api.com/guides/macos-app-damaged.html): macOS 提示“已损坏”怎么办
 - [All guides](https://helper.bob-api.com/guides/)
 
@@ -83,109 +84,125 @@
 
 ## Homepage FAQ (English)
 
-### What is Bob AI Helper?
+### What does Bob AI Helper do?
 
-Bob AI Helper (shown in the app as AI Helper) is a free, MIT-licensed desktop app for Windows and macOS that sets the API endpoint, API key and model for AI coding clients: Cursor, Claude Code, OpenAI Codex CLI, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness. It finds the clients installed on your machine, runs a streaming connection test, writes their local config files once it passes, and launches or restarts the client when needed.
+Set up Cursor, Claude Code, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness on Windows or macOS. The desktop app currently uses Chinese.
 
-### Which AI coding clients are supported, and where does each config go?
+### Where are my settings saved?
 
-Seven clients: Claude Code (~/.claude/settings.json), OpenAI Codex CLI (~/.codex/config.toml), Cursor (~/.ai-helper/cursor_config.json, connected through a local bridge), WorkBuddy (~/.workbuddy/models.json), Accio Work (~/.ai-helper/accio_config.json, connected through a local bridge), DeepSeek Harness desktop (~/.dsh/profiles/desktop/cordis.patch.yml, or under DSH_HOME if it is set), and ChatGPT Desktop (install detection, launch and device management only).
+AI Helper writes to each client’s own files, including ~/.claude/settings.json and ~/.codex/config.toml. See all paths (Chinese).
 
 ### Which API endpoints can I use?
 
-AI Helper works with the BobAPI service. Every client panel offers two built-in nodes: the BobAPI official node (https://bob-api.com/, recommended) and the TaijiAI accelerated node (https://taijiai.online/, a backup line). Choose a node, then enter your API key and model by hand, or sign in to a Bob API account and use one-click setup. You can also fetch the model list from the selected node. There is no field for other URLs, and HTTPS is required. Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node. The first time you use a hand-entered key with a node, AI Helper asks you to confirm it for that node (确认用于此节点) before it can test, fetch models or save.
+Choose the official BobAPI node or the TaijiAI backup. Confirm the destination before using a manually entered key for the first time.
 
-### What does one-click setup configure, and what are the "groups"?
+### How does one-click setup work?
 
-One-click setup requires signing in to a Bob API account (Bob API is the related API service). For each client it picks an API key from the matching key group and a recommended model: Claude Code uses the CC-Kiro-Max group with claude-sonnet-5-5; Codex CLI and ChatGPT use the Codex-不降质 group with gpt-5.6-sol; Cursor, WorkBuddy and Accio Work use the 国产Token计划 (Chinese models) group with glm-5.3; DeepSeek Harness uses the 国产Token计划 key and writes every chat model available to it, with deepseek-v4.1-flash as the default. A group is simply the name of an API-key group inside a Bob API account, not a model name. If a group has no key yet, AI Helper creates one. With manual setup you don't need to sign in: type your API key and model yourself.
+Sign in to Bob API on the official node. Claude Code and Cursor share a key group, as do WorkBuddy and Accio Work. AI Helper creates missing keys for you.
 
-### Will AI Helper overwrite my existing configuration?
+### Will I lose my existing settings?
 
-No. AI Helper only changes the fields it needs: API endpoint, key and model. Other settings in Claude Code, Codex and WorkBuddy are kept, and models you added to WorkBuddy yourself are not removed. For DeepSeek Harness it only writes aihelper-* routes and AIHELPER_* key references; your own routes, comments and official-account routes are kept byte for byte. A snapshot is saved before the first change and can be restored from Settings. Backing up important configs yourself is still a good idea.
+Only connection settings change. Restore the original snapshot from Settings at any time.
 
-### Is my API key uploaded anywhere?
+### Where does my key go?
 
-No. All configuration is written locally, and session credentials are protected with DPAPI on Windows and the Keychain on macOS. Your API key is only sent to the BobAPI node you selected, when you run a connection test or when the AI coding client makes model requests.
+Configuration stays on your device. Tests and model requests send the key to your chosen API node.
 
-### Why does Cursor need a local bridge?
+### Why does Cursor need a bridge?
 
-Part of Cursor's traffic uses Connect-RPC / HTTP2 and internal message formats, so changing an OpenAI base URL alone cannot fully connect a third-party model. AI Helper runs a bridge on your machine (127.0.0.1:8969 by default) that translates between Cursor's requests and the OpenAI-style API of the BobAPI node, with support for streaming, reasoning output and image input. The patch to the Cursor client can be reverted at any time.
+The local bridge at 127.0.0.1:8969 translates Connect-RPC requests for your model API. You can undo the client patch.
 
-### Does configuring DeepSeek Harness touch my official DeepSeek account?
+### Can I keep my DeepSeek account?
 
-No. AI Helper only configures the DeepSeek Harness desktop profile (~/.dsh/profiles/desktop/cordis.patch.yml, or under DSH_HOME if it is set) and only writes aihelper-* routes and AIHELPER_* key references. Your official DeepSeek account sign-in, the official API-key route (api.deepseek.com) and your own routes are left as they are, and a default model that points at an official model is kept. Launch DeepSeek Harness once before first use so it can initialize, and restart it after saving to see the new routes.
+Yes. Your official login and custom routes stay intact. Launch the desktop app once before setup, then restart it. Read the guide.
 
-### Is AI Helper free and open source?
+### Do I need an account?
 
-Yes. AI Helper is open source under the MIT license, with its source code on GitHub (TF49/AI-Helper), and free for both individuals and companies. The app itself costs nothing; model usage is billed by your BobAPI account.
+One-click setup requires a Bob API account. You can also enter a key manually without signing in.
 
-### Which macOS build should I download, and what if macOS says the app is damaged?
+### Is AI Helper free?
 
-Download the aarch64 DMG for Apple Silicon Macs (M1 to M5 series, including Pro, Max and Ultra) and the x64 DMG for Intel Macs; macOS 11 or later is required. If macOS says the app is damaged or that the developer cannot be verified, that is Gatekeeper quarantining an app that is not notarized by Apple. Run xattr -cr /Applications/AI\ Helper.app in Terminal, or Control-click the app in Finder and choose Open.
+The desktop app is free under the MIT license. Bob API charges separately for model usage.
+
+### Which Mac build should I use?
+
+Check About This Mac. Choose ARM64 for Apple Silicon or x64 for Intel. Both require macOS 11 or later.
+
+### What if macOS says the app is damaged?
+
+Verify the download source and checksum, then follow the macOS guide.
+
+### Can it find tools installed with Homebrew or NVM?
+
+Yes. AI Helper checks common Homebrew paths and Node.js installations managed by NVM.
 
 ## 首页常见问题（中文）
 
-### Bob AI Helper 是什么？
+### AI Helper 有什么用？
 
-Bob AI Helper（简称 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上统一配置 AI 编程客户端的 API 地址、API Key 和模型。它支持 Cursor、Claude Code、OpenAI Codex CLI、ChatGPT Desktop、WorkBuddy、Accio Work 和 DeepSeek Harness，会自动探测这些客户端、写入它们的本地配置文件、做流式连通性测试，并在需要时启动或重启客户端。
+在 Windows 和 macOS 上统一配置 AI 客户端的 API 地址、密钥和模型。
 
-### AI Helper 支持哪些 AI 编程客户端？各自的配置写到哪里？
+### 配置文件在哪里？
 
-目前支持 7 款：Claude Code（~/.claude/settings.json）、OpenAI Codex CLI（~/.codex/config.toml）、Cursor（~/.ai-helper/cursor_config.json，经本地 Bridge 接入）、WorkBuddy（~/.workbuddy/models.json）、Accio Work（~/.ai-helper/accio_config.json，经本地 Bridge 接入）、DeepSeek Harness 桌面版（~/.dsh/profiles/desktop/cordis.patch.yml，设置了 DSH_HOME 时以其为准），以及 ChatGPT Desktop（仅做安装探测、启动和设备管理）。
+查看 6 款客户端的配置路径。设置了 DSH_HOME 时，DeepSeek Harness 使用该目录。
 
-### 可以连接哪些 API 节点？API Key 从哪里来？
+### API Key 从哪里来？
 
-AI Helper 配合 Bob API 服务使用。每个客户端面板都可以选择 BobAPI 官方节点（https://bob-api.com）或 TaijiAI 加速节点（备用线路），然后手动填写 API Key 并选择模型，也可以读取节点的模型列表；登录 Bob API 账号后可以一键配置，自动选用对应分组的 Key。所有请求仅走 HTTPS。从账号获取的 Key 和一键配置只能用于 BobAPI 官方节点；手动填写的 Key 首次用于某个节点时，需要点一次「确认用于此节点」，之后才能测试、获取模型或保存。
+登录 Bob API 可在官方节点一键配置。官方和 TaijiAI 节点也支持手填密钥，首次使用前请确认目标节点。
 
-### 一键配置会给每个客户端设置什么模型？
+### 默认使用哪些模型？
 
-一键配置需要登录 Bob API 账号，并按客户端分组写入 API Key 和推荐模型：Claude Code 使用 claude-sonnet-5-5；Codex 与 ChatGPT 使用 gpt-5.6-sol；Cursor、WorkBuddy 与 Accio Work 使用 glm-5.3；DeepSeek Harness 使用「国产Token计划」分组（Bob API 账号下国产模型专用的令牌分组）的 Key，写入该 Key 下全部可对话模型，默认模型为 deepseek-v4.1-flash。如果账号下没有对应分组的 API Key，AI Helper 会自动创建一个。手动配置时可以改用节点上的其他模型。
+Claude Code 和 Cursor 用 claude-sonnet-5-5，ChatGPT 用 gpt-5.6-sol，WorkBuddy 和 Accio Work 用 glm-5.3。DeepSeek Harness 导入所有可对话模型，默认用 deepseek-v4.1-flash。
 
-### 一键配置会覆盖我原有的配置吗？
+### 会覆盖已有设置吗？
 
-AI Helper 只修改与接入相关的字段（API 地址、Key、模型），Claude Code、Codex 和 WorkBuddy 的其他配置会被保留；WorkBuddy 中你手动添加的其他模型不会被删除；DeepSeek Harness 只写入 aihelper-* 路由和 AIHELPER_* 密钥引用，你的自建路由、注释和官方账号路由逐字节保留。首次修改前会保存原配置快照，可在设置页一键恢复。重要配置仍建议自行备份。
+只更新接入相关字段。首次修改前会备份，可在设置中恢复。
 
-### API Key 会上传到云端服务器吗？
+### 密钥会发往哪里？
 
-不会。配置写入全部在本机完成，会话凭据在 Windows 上由 DPAPI、在 macOS 上由钥匙串保护。只有在你执行连通性测试，或 AI 编程客户端发起模型请求时，API Key 才会发送到你配置的那个 API 地址。
+配置保存在本机。测试连接或调用模型时，密钥会发往你选择的 API 节点。
 
-### Cursor 为什么需要本地 Bridge？
+### Cursor 为什么需要 Bridge？
 
-Cursor 的部分通信使用 Connect-RPC / HTTP2 和内部消息格式，只改一个 OpenAI Base URL 无法完整接入第三方模型。AI Helper 在本机运行一个 Bridge（默认监听 127.0.0.1:8969），负责在 Cursor 请求与 OpenAI 兼容接口之间做协议转换，并支持流式响应、思考内容和图片输入。对 Cursor 客户端的修补可以随时还原。
+本地 Bridge 将 Cursor 请求转成模型接口支持的格式。默认地址为 127.0.0.1:8969，可还原客户端修改。
 
-### 配置 DeepSeek Harness 会影响我的 DeepSeek 官方账号吗？
+### 会影响 DeepSeek 官方账号吗？
 
-不会。AI Helper 只配置 DeepSeek Harness 桌面版（~/.dsh/profiles/desktop/cordis.patch.yml，设置了 DSH_HOME 时以其为准），只写入 aihelper-* 路由和 AIHELPER_* 密钥引用。DeepSeek 官方账号登录、官方 API Key 路由（api.deepseek.com）和你自建的路由都原样保留；如果默认模型指向官方模型，保存时也保持不变。首次使用前请先启动一次 DeepSeek Harness 完成初始化，保存后重启 DeepSeek Harness 即可看到新路由。
+不会。官方登录和已有路由都保留。先启动一次桌面版，配置后重启。接入教程
 
-### 未登录时点击“一键配置”会怎样？
+### 一键配置需要登录吗？
 
-AI Helper 会先弹出登录引导，并记住你刚才要执行的配置操作。登录成功后会自动继续执行，不需要再点一次按钮。
+需要。登录 Bob API 后会自动继续。
 
-### AI Helper 是免费开源的吗？
+### 如何收费？
 
-是。AI Helper 以 MIT 许可证开源，源码托管在 GitHub（TF49/AI-Helper），个人和企业都可以免费使用。客户端本身不收费，调用模型产生的费用按 Bob API 的用量计费。
+客户端免费，采用 MIT 许可。模型调用由 Bob API 按量计费。
 
-### macOS 应该下载哪个 DMG 安装包？
+### Mac 选哪个安装包？
 
-Apple Silicon 芯片（M1 至 M5 系列，含 Pro / Max / Ultra）的 Mac 请下载 aarch64 版 DMG；Intel 处理器的 Mac 请下载 x64 版 DMG。可以在「关于本机」中查看芯片类型。macOS 需要 11 或更高版本。
+在「关于本机」查看芯片。M 系列选 ARM64，Intel 选 x64。需要 macOS 11 或更高版本。
 
-### macOS 首次打开提示“已损坏”或“无法验证开发者”怎么办？
+### Mac 提示“已损坏”怎么办？
 
-这是 macOS Gatekeeper 对未经 Apple 公证的应用的默认隔离。在「终端」执行 xattr -cr /Applications/AI\ Helper.app 清除隔离标记即可；也可以在「访达」中右键点击 AI Helper，选择「打开」并确认。详细步骤见 macOS 提示“已损坏”的解决方法。
+先核对来源和校验值，再按安装指引操作。
 
-### AI Helper 能识别 Homebrew 和 NVM 安装的 CLI 吗？
+### 能识别 Homebrew 和 NVM 吗？
 
-能。macOS 上的图形应用不会继承终端的环境变量，所以 AI Helper 会主动检查 /opt/homebrew/bin、/usr/local/bin，并遍历 ~/.nvm/versions/node 选取最高版本的 Node.js，以找到通过 npm 全局安装的 Claude Code 和 Codex CLI。
+能。AI Helper 会自动查找这些环境中的命令行工具。
 
 ---
 
-## How to change the API endpoint and model in Claude Code
+## Claude Code — Change the API and model
 
 Source: https://helper.bob-api.com/en/guides/claude-code-custom-api.html
 
-For AI Helper v1.0.88 · Windows & macOS · Last updated 2026-11-24 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.94 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
 
-**Short answer:** Claude Code reads its API settings from the `env` block in `~/.claude/settings.json`: set `ANTHROPIC_BASE_URL` to the new endpoint, `ANTHROPIC_AUTH_TOKEN` to your API key and `ANTHROPIC_MODEL` to the model name, then restart `claude`. AI Helper — MIT-licensed and running locally — can write all three for you after a streaming test: pick the BobAPI official node, enter your API key and choose a model.
+Set the endpoint, key and model in the env block of settings.json, then restart Claude Code.
+
+- Edit JSON
+- Use AI Helper
+- Restore
 
 ### Option 1: edit settings.json by hand
 
@@ -219,7 +236,7 @@ Save the file, then quit and run `claude` again. Make sure the file is still val
 | `ANTHROPIC_MODEL` / `model` | `env` / top level | Written when you choose a model |
 | Other `env` variables, `permissions`, `hooks`, etc. | Anywhere | Left untouched |
 
-> With one-click setup (which requires signing in to a Bob API account), Claude Code uses the API key from the `CC-Kiro-Max` group — the key group in a Bob API account reserved for Claude Code (see [key groups](https://helper.bob-api.com/about.html#groups), in Chinese). The recommended model is `claude-sonnet-5-5`. With manual setup you type your API key yourself, without signing in or choosing a group.
+> With one-click setup (which requires signing in to a Bob API account), Claude Code uses the API key from the `Claude code Max` group — the key group in a Bob API account shared by Claude Code and Cursor (see [key groups](https://helper.bob-api.com/about.html#groups), in Chinese). The recommended model is `claude-sonnet-5-5`. With manual setup you type your API key yourself, without signing in or choosing a group.
 
 ### How to restore your original settings
 
@@ -248,79 +265,115 @@ No. If the existing `~/.claude/settings.json` can't be parsed as JSON, AI Helper
 - [Settings files and precedence (settings.json and the env block)](https://code.claude.com/docs/en/settings)
 - [Connecting to an LLM gateway (ANTHROPIC_BASE_URL)](https://code.claude.com/docs/en/llm-gateway)
 
-Related guides: [Custom API provider for Codex CLI](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html) · [Third-party models in Cursor](https://helper.bob-api.com/en/guides/cursor-custom-model.html)
+Related guides: [Custom API provider for ChatGPT Desktop](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html) · [Third-party models in Cursor](https://helper.bob-api.com/en/guides/cursor-custom-model.html)
 
 Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues)
 
 ---
 
-## How to use a custom API endpoint with OpenAI Codex CLI
+## ChatGPT Desktop — Use a custom endpoint
 
 Source: https://helper.bob-api.com/en/guides/codex-cli-custom-api.html
 
-For AI Helper v1.0.88 · Windows & macOS · Last updated 2026-11-24 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.94 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
 
-**Short answer:** Declare a `[model_providers.custom]` table in `~/.codex/config.toml` (with a `base_url` and an `env_key`), point the top-level `model_provider` at it, set `model` to the model name, and put your key in `CUSTOM_OPENAI_API_KEY`. AI Helper, an MIT-licensed open-source app, can write these fields on your machine: pick the BobAPI official node, enter your API key and choose a model.
+Select a provider and GPT model in config.toml. The key comes from the environment.
+
+- Edit TOML
+- Use AI Helper
+- Verify
 
 ### Option 1: edit config.toml by hand
 
-Open (or create) `~/.codex/config.toml` — on Windows that is `C:\Users\<your-username>\.codex\config.toml`:
+Open (or create) `~/.codex/config.toml` — on Windows that is `C:\Users\<your-username>\.codex\config.toml`.
+
+#### Windows
 
 ```
 model = "gpt-5.6-sol"
 model_provider = "custom"
 
 [model_providers.custom]
+name = "Custom"
 base_url = "https://bob-api.com/v1"
 env_key = "CUSTOM_OPENAI_API_KEY"
+wire_api = "responses"
 ```
 
-Then put your API key in the `CUSTOM_OPENAI_API_KEY` environment variable (on Windows, add a user variable under *System Properties → Environment Variables*; on macOS or Linux, export it from your shell profile). Open a new terminal and run `codex`.
+Then add a user variable named `CUSTOM_OPENAI_API_KEY` with your API key under *System Properties → Environment Variables*. Quit ChatGPT Desktop completely (including the tray process) and open it again.
+
+#### macOS
+
+```
+model = "gpt-5.6-sol"
+model_provider = "custom"
+
+[model_providers.custom]
+name = "Custom"
+base_url = "https://bob-api.com/v1"
+env_key = "CUSTOM_OPENAI_API_KEY"
+wire_api = "responses"
+```
+
+AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock. A shell profile alone does not set the environment for Dock launches. If ChatGPT reopened automatically before the login task finished, quit it and reopen it after login. Other applications in your session may also inherit this variable.
+
+> ChatGPT Desktop only works with GPT models (for example `gpt-5.6-sol`) and cannot be configured with Claude models; AI Helper refuses to write a Claude model to the ChatGPT config. Use Claude models in Claude Code or Cursor.
 
 ### Option 2: configure it in one step with AI Helper
 
-1. Launch AI Helper and open the **Codex** panel. AI Helper locates the `codex` CLI automatically.
-2. Choose a node: the **BobAPI official node** (BobAPI 官方节点, `https://bob-api.com/`, recommended) or the **TaijiAI accelerated node** (TaijiAI 加速节点, `https://taijiai.online/`, a backup line). Enter your API key (or sign in to a Bob API account for one-click setup) and choose a model (for example `gpt-5.6-sol`). The first time you use a hand-entered key with a node, click *Confirm for this node* (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node.
-3. Click *Confirm and save Codex config* (确认并保存 Codex 配置); AI Helper writes once the streaming connection test passes. It writes the fields shown in the example above. On Windows it also stores the key in the current user's `CUSTOM_OPENAI_API_KEY` environment variable and tells the system to refresh its environment. On macOS it does not touch your shell profile, so you need to set that variable yourself (see the FAQ below).
-4. Open a new terminal and run `codex`, or launch Codex straight from AI Helper.
+The Apple Silicon fork can detect and launch Codex CLI and ChatGPT Desktop separately. If the client card offers Test connection, save first and test when ready. A saved configuration can be tested without signing in to Bob API. The API needs to be reachable. Older builds test during setup.
+
+1. Launch AI Helper and open the **ChatGPT** panel.
+2. Choose a node: the **BobAPI official node** (BobAPI 官方节点, `https://bob-api.com/`, recommended) or the **TaijiAI accelerated node** (TaijiAI 加速节点, `https://taijiai.online/`, a backup line). Enter your API key (or sign in to a Bob API account for one-click setup) and choose a GPT model (for example `gpt-5.6-sol`). The first time you use a hand-entered key with a node, click *Confirm for this node* (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node.
+3. Click *Confirm and save ChatGPT config* (确认并保存 ChatGPT 配置); AI Helper writes the configuration. On Windows it stores the key in the current user's `CUSTOM_OPENAI_API_KEY` environment variable and tells the system to refresh its environment. On macOS it saves the key to Keychain and sets the GUI session variable.
+4. Quit ChatGPT Desktop completely, then reopen it from the Dock, the Start menu or AI Helper.
 
 | In config.toml | What AI Helper does |
 | --- | --- |
-| `model` | Writes the model you chose |
+| `model` | Writes the model you chose (Claude models are rejected) |
 | `model_provider` | Sets it to `"custom"` |
 | `base_url` in `[model_providers.custom]` | Writes the selected node's URL, adding `/v1` if it's missing |
-| `env_key` in `[model_providers.custom]` | Always `CUSTOM_OPENAI_API_KEY` |
-| Credential headers in `custom`, such as `experimental_bearer_token` or `Authorization` | Removed — the key is only read from the environment variable |
-| Other providers, profiles, sandbox settings, etc. | Left untouched |
+| Where the key lives | Both platforms use `env_key = "CUSTOM_OPENAI_API_KEY"`. Windows uses a user variable. macOS restores it from Keychain at login. |
+| Other credential headers in `custom`, such as `Authorization` | Removed, so there is exactly one key source |
+| Legacy profile and other providers | Preserves approval and sandbox settings and compatible providers. Removes conflicting providers and the legacy selector when switching to BobAPI. |
 
-> AI Helper only manages the provider named `custom`. Any other providers, profiles and sandbox settings you have in `config.toml` are kept. With one-click setup (which requires signing in to a Bob API account), Codex uses the key from the `Codex-不降质` group — the key group in a Bob API account reserved for Codex CLI and ChatGPT Desktop (see [key groups](https://helper.bob-api.com/about.html#groups), in Chinese). The recommended model is `gpt-5.6-sol`.
+> AI Helper removes previous routing headers, query parameters and model catalog overrides when switching to BobAPI. Backups can contain old credentials. Keep them private. With one-click setup (which requires signing in to a Bob API account), ChatGPT uses the key from the `Codex-不降质` group — the key group in a Bob API account reserved for ChatGPT Desktop (see [key groups](https://helper.bob-api.com/about.html#groups), in Chinese). The recommended model is `gpt-5.6-sol`.
+
+### Verify that BobAPI received the request
+
+Restart ChatGPT, open a new local Codex task, check the selected model and ask it to reply with just `gateway-ok`. Follow [OpenAI’s verification steps](https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway#verify-the-connection) and match the time, model and key group in the BobAPI request log. A reply alone cannot identify the route.
 
 ### How to restore your original settings
 
-Before AI Helper changes your Codex settings for the first time, it saves a snapshot that covers both `config.toml` and the related environment variable. Use one-click restore on the Settings page to roll it back.
+Use one-click restore on the Settings page to restore the original configuration from the first snapshot. On macOS, AI Helper also removes its login task and restores the previous value from Keychain if the session variable still contains the managed key.
 
 ### FAQ
 
-#### Codex says it cannot find the API key. What's wrong?
+#### On Windows, ChatGPT Desktop says it cannot find the API key. What's wrong?
 
-Codex reads the key from the environment variable named in `env_key`. Terminals that were already open do not see newly set environment variables, so close them and open a new one.
+On Windows, ChatGPT Desktop reads the key from the user environment variable named in `env_key`, `CUSTOM_OPENAI_API_KEY`. A ChatGPT window that was already running does not see a newly set variable, so quit ChatGPT completely (including the tray process) and open it again.
+
+#### How does AI Helper restore the macOS environment at login?
+
+AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock. Other applications in the same session may inherit this variable.
+
+Each time AI Helper overwrites an existing configuration, `config.toml.bak` keeps only the previous version. Keep it private because it may contain an old key. Reset uses a separate snapshot taken before the first change.
+
+#### Can I use a Claude model in ChatGPT Desktop?
+
+No. ChatGPT Desktop only works with GPT models, and AI Helper refuses to save a Claude model for it. Use Claude models in Claude Code or Cursor instead.
 
 #### Why do I get model_not_found?
 
 The group your API key belongs to does not offer that model. Pick a model again from the list AI Helper fetched from the selected node.
 
-#### On macOS, why can't codex find the key when I run it in Terminal?
+#### What happens to my old provider and profile when I switch to BobAPI?
 
-AI Helper only stores the key persistently in the current user's `CUSTOM_OPENAI_API_KEY` environment variable on Windows. On macOS it does not modify your shell profile, so add `export CUSTOM_OPENAI_API_KEY="your-api-key"` to `~/.zshrc` (or your shell's equivalent) yourself, then open a new terminal.
+AI Helper backs up the existing file, carries over approval and sandbox settings from the active legacy profile, removes the old profile selector and sets custom as the provider. It keeps compatible providers and removes entries with reserved names, incompatible protocols or references to the same key variable. It creates the configuration if the file is missing or empty.
 
-#### Saving fails with "the active Codex profile uses another provider". What does that mean?
+### Reference: OpenAI documentation
 
-The top-level `profile` in `config.toml` points at a profile that uses a different `model_provider`. To avoid showing one configuration in the app while Codex actually runs another, AI Helper stops saving. Switch to a profile that uses `custom`, or remove the top-level `profile` setting, then save again.
-
-### Reference: Codex documentation
-
-- [Advanced configuration: custom model_providers](https://developers.openai.com/codex/config-advanced)
-- [config.toml reference (GitHub repository)](https://github.com/openai/codex/blob/main/docs/config.md)
+- [Advanced configuration: custom model_providers (config.toml format)](https://developers.openai.com/codex/config-advanced)
 
 Related guides: [Point Claude Code at a custom API](https://helper.bob-api.com/en/guides/claude-code-custom-api.html) · [Third-party models in Cursor](https://helper.bob-api.com/en/guides/cursor-custom-model.html)
 
@@ -328,13 +381,17 @@ Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [Gi
 
 ---
 
-## How to use glm-5.3 and other third-party models in Cursor
+## Cursor — Connect third-party models
 
 Source: https://helper.bob-api.com/en/guides/cursor-custom-model.html
 
-For AI Helper v1.0.88 · Windows & macOS · Last updated 2026-11-24 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.94 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
 
-**Short answer:** Changing the OpenAI base URL isn't enough, because Cursor talks over Connect-RPC / HTTP2. AI Helper, an MIT-licensed open-source app, runs a bridge on your machine (`127.0.0.1:8969` by default) that translates Cursor's requests and forwards them to the BobAPI node with your API key — so Cursor can use glm-5.3 and other models available on BobAPI.
+The local bridge translates Cursor Agent requests on port 8969.
+
+- Prepare
+- Configure
+- Check bridge
 
 > AI Helper's interface is currently in Chinese. Button names in this guide are translated, with the original label in parentheses.
 
@@ -361,7 +418,7 @@ For AI Helper v1.0.88 · Windows & macOS · Last updated 2026-11-24 · By [TF49]
 | Models | Third-party models can't be fully connected | `glm-5.3` and other models available on BobAPI, with streaming, reasoning output and image input |
 | What's written locally | Cursor's settings | `~/.ai-helper/cursor_config.json`, plus a reversible patch to the Cursor client (backed up before patching) |
 
-> If you sign in to AI Helper with a Bob API account and use one-click setup, Cursor automatically gets an API key from the `国产Token计划` group — the key group in a Bob API account reserved for Chinese models (see [key groups](https://helper.bob-api.com/about.html#groups), in Chinese). The recommended model is `glm-5.3`. If your account has no key in that group yet, AI Helper creates one.
+> If you sign in to AI Helper with a Bob API account and use one-click setup, Cursor automatically gets an API key from the `Claude code Max` group — the key group in a Bob API account shared by Claude Code and Cursor (see [key groups](https://helper.bob-api.com/about.html#groups), in Chinese). The recommended model is `claude-sonnet-5-5`. If your account has no key in that group yet, AI Helper creates one. With manual setup you can still pick `glm-5.3` or any other model.
 
 ### What the bridge supports
 
@@ -402,19 +459,23 @@ The bridge only lets Cursor Agent write or delete files in workspaces you have a
 
 - [API keys in Cursor (Cursor's own settings)](https://cursor.com/help/models-and-usage/api-keys)
 
-Related guides: [Change the API endpoint in Claude Code](https://helper.bob-api.com/en/guides/claude-code-custom-api.html) · [Custom API provider for Codex CLI](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html)
+Related guides: [Change the API endpoint in Claude Code](https://helper.bob-api.com/en/guides/claude-code-custom-api.html) · [Custom API provider for ChatGPT Desktop](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html)
 
 Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues)
 
 ---
 
-## How to connect DeepSeek Harness to Claude, GPT and Chinese models
+## DeepSeek Harness — Route models by protocol
 
 Source: https://helper.bob-api.com/en/guides/deepseek-harness-custom-api.html
 
-For AI Helper v1.0.88 · Windows & macOS · Last updated 2026-11-24 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.94 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
 
-**Short answer:** DeepSeek Harness (DSH) desktop keeps its model routes in `~/.dsh/profiles/desktop/cordis.patch.yml` and its keys in `~/.dsh/.credentials.yaml`. Claude, GPT and Chinese models speak different protocols, so they need three separate routes. AI Helper, an MIT-licensed open-source app running on your machine, takes one BobAPI API key, fetches every chat model it can use and writes each model to the matching `aihelper-*` route by protocol — your own routes and your official DeepSeek account stay exactly as they were.
+Launch the desktop app once, then import models with one key. Existing routes and your official account stay in place.
+
+- Prepare
+- Quick setup
+- Manual setup
 
 > AI Helper's interface is currently in Chinese. Menu and button names in this guide are translated, with the original label in parentheses where it helps.
 
@@ -486,19 +547,23 @@ Launch DeepSeek Harness desktop once to finish its first-run setup. It then crea
 
 No. AI Helper only writes `aihelper-*` routes and `AIHELPER_*` key references. Your official DeepSeek account sign-in, the official API-key route and the routes you created yourself are kept exactly as they are, and a default model that points at an official model is left unchanged when you save.
 
-Related guides: [Change the API endpoint in Claude Code](https://helper.bob-api.com/en/guides/claude-code-custom-api.html) · [Custom API provider for Codex CLI](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html) · [Third-party models in Cursor](https://helper.bob-api.com/en/guides/cursor-custom-model.html)
+Related guides: [Change the API endpoint in Claude Code](https://helper.bob-api.com/en/guides/claude-code-custom-api.html) · [Custom API provider for ChatGPT Desktop](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html) · [Third-party models in Cursor](https://helper.bob-api.com/en/guides/cursor-custom-model.html)
 
 Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues)
 
 ---
 
-## macOS says AI Helper “is damaged and can't be opened” — how to fix it
+## macOS — Resolve the “damaged app” warning
 
 Source: https://helper.bob-api.com/en/guides/macos-app-damaged.html
 
-For AI Helper v1.0.88 · macOS 11 and later · Apple Silicon & Intel · Last updated 2026-11-24 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.94 · macOS 11 and later · Apple Silicon & Intel · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
 
-**Short answer:** The download isn't actually damaged. AI Helper is MIT-licensed open-source software that is not notarized by Apple, so macOS Gatekeeper flags anything downloaded from the internet as quarantined and refuses to open it. Open Terminal, run the command below to clear the flag, then double-click the app again:
+Verify the source, checksum and build for your Mac. Keep the app quarantined if you cannot verify it.
+
+- Check build
+- Read warning
+- Open app
 
 ```
 xattr -cr /Applications/AI\ Helper.app
@@ -557,17 +622,21 @@ Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [Gi
 
 ---
 
-## Accio Work 如何接入第三方模型（本地 Bridge）
+## Accio Work · 通过本地 Bridge 接入
 
 Source: https://helper.bob-api.com/guides/accio-work-custom-api.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**Accio Work 桌面端通过官方网关和专有的 ADK 接口通信，设置里没有填写第三方 API 的地方。AI Helper 在本机运行一个 Bridge（默认 `127.0.0.1:8787`），启动 Accio Work 时把网关地址指向它，再把模型请求转换成 OpenAI / Anthropic 兼容接口，发到你在面板中选择的 BobAPI 节点。配置保存在 `~/.ai-helper/accio_config.json`。
+AI Helper 在本机 8787 端口运行 Bridge，转发 Accio Work 的模型请求。
+
+- 了解原理
+- 接入模型
+- 排查问题
 
 ### 为什么需要本地 Bridge
 
-Accio Work 的模型推理、向量嵌入和模型目录都走官方网关 `https://phoenix-gw.alibaba.com` 上的专有接口（例如 `/api/adk/llm`、`/api/llm/config/v2`），请求和响应格式都不是 OpenAI 格式。因此不能像 Claude Code 或 Codex 那样只改一个 Base URL。AI Helper 的做法是：
+Accio Work 的模型推理、向量嵌入和模型目录都走官方网关 `https://phoenix-gw.alibaba.com` 上的专有接口（例如 `/api/adk/llm`、`/api/llm/config/v2`），请求和响应格式都不是 OpenAI 格式。因此不能像 Claude Code 或 ChatGPT 桌面端那样只改一个 Base URL。AI Helper 的做法是：
 
 1. 在本机回环地址启动 Bridge，默认端口 `8787`。
 2. 启动 Accio Work 时设置环境变量 `GATEWAY_BASE_URL=http://127.0.0.1:<端口>/i/<实例凭据>`，让 Accio Work 把网关请求发给 Bridge。在 Windows 上还会同时设置 `ADK_BASE_URL`、`ADK_MODEL`、`EMBEDDING_BASE_URL` 和 `EMBEDDING_MODEL`。
@@ -677,13 +746,17 @@ Bridge 通过所选节点的 `/v1/models` 接口读取当前 Key 可用的模型
 
 ---
 
-## AI 编程客户端配置文件路径与环境变量大全（Windows & macOS）
+## 配置路径速查 · 文件、环境变量与端口
 
 Source: https://helper.bob-api.com/guides/ai-coding-config-paths.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**Claude Code 读 `~/.claude/settings.json`，Codex CLI 读 `~/.codex/config.toml`，WorkBuddy 读 `~/.workbuddy/models.json`，DeepSeek Harness 读 `~/.dsh/profiles/desktop/cordis.patch.yml` 和 `~/.dsh/.credentials.yaml`。Cursor 和 Accio Work 不能直接填第三方 API，AI Helper 把它们的配置放在 `~/.ai-helper/` 下，并通过本地 Bridge（`127.0.0.1:8969` / `127.0.0.1:8787`）接入。Windows 上 `~` 即 `C:\Users\<用户名>`。
+从总览定位客户端，再按需查看环境变量和本地 Bridge 端口。
+
+- 文件位置
+- 环境变量
+- 本地端口
 
 本页按 AI Helper 源码中实际读写的路径整理，适合查找配置文件位置、手动修改或排查问题。AI Helper 是 MIT 开源的本地桌面工具，下表中「AI Helper 修改 / 保留」两列说明它在你保存配置时动哪些字段、不动哪些内容。在 AI Helper 面板中，接入节点可选「BobAPI 官方节点」（`https://bob-api.com/`）或「TaijiAI 加速节点」（`https://taijiai.online/`）。
 
@@ -700,12 +773,11 @@ Source: https://helper.bob-api.com/guides/ai-coding-config-paths.html
 | 客户端 | Windows 配置路径 | macOS 配置路径 | 接入方式 |
 | --- | --- | --- | --- |
 | Claude Code | `C:\Users\<用户名>\.claude\settings.json` | `/Users/<用户名>/.claude/settings.json` | 直连，`env` 字段 |
-| OpenAI Codex CLI | `C:\Users\<用户名>\.codex\config.toml` | `/Users/<用户名>/.codex/config.toml` | 直连，自定义 provider + 环境变量 |
+| ChatGPT Desktop | `C:\Users\<用户名>\.codex\config.toml` | `/Users/<用户名>/.codex/config.toml` | 直连，自定义 provider；Key 在 Windows 上放环境变量，在 macOS 上写入 provider |
 | Cursor | `C:\Users\<用户名>\.ai-helper\cursor_config.json`（AI Helper 专用） | `/Users/<用户名>/.ai-helper/cursor_config.json` | 本地 Bridge `127.0.0.1:8969` + 客户端补丁 |
 | WorkBuddy | `C:\Users\<用户名>\.workbuddy\models.json` | `/Users/<用户名>/.workbuddy/models.json` | 直连，模型数组 |
 | Accio Work | `C:\Users\<用户名>\.ai-helper\accio_config.json`（AI Helper 专用） | `/Users/<用户名>/.ai-helper/accio_config.json` | 本地 Bridge `127.0.0.1:8787` + 启动时注入环境变量 |
 | DeepSeek Harness（桌面版） | `C:\Users\<用户名>\.dsh\profiles\desktop\cordis.patch.yml` `C:\Users\<用户名>\.dsh\.credentials.yaml` | `/Users/<用户名>/.dsh/profiles/desktop/cordis.patch.yml` `/Users/<用户名>/.dsh/.credentials.yaml` | 直连，按协议分三条路由 |
-| ChatGPT Desktop | AI Helper 不写入其配置，只做安装探测与启动 | — |  |
 
 ### Claude Code
 
@@ -717,16 +789,18 @@ Source: https://helper.bob-api.com/guides/ai-coding-config-paths.html
 | 备份 / 快照 | 每次写入前备份为 `settings.json.bak`；首次修改前的快照记录在 `~/.ai-helper/reset_state.json` |
 | CLI 探测位置 | Windows：`C:\Users\<用户名>\AppData\Roaming\npm\claude.cmd`；macOS：`/opt/homebrew/bin`、`/usr/local/bin`、`~/.npm-global/bin`、`~/.local/bin`、`~/.bun/bin`、`~/.nvm/versions/node/*/bin` 等 |
 
-### OpenAI Codex CLI
+### ChatGPT Desktop
 
 | 配置文件 | Windows：`C:\Users\<用户名>\.codex\config.toml` macOS：`/Users/<用户名>/.codex/config.toml` |
 | --- | --- |
-| 关键字段 | 顶层 `model`、`model_provider = "custom"`；`[model_providers.custom]` 中的 `base_url`（以 `/v1` 结尾）和 `env_key = "CUSTOM_OPENAI_API_KEY"` |
-| 环境变量 | `CUSTOM_OPENAI_API_KEY`：存放 API Key。Windows 上 AI Helper 写入当前用户环境变量（注册表 `HKEY_CURRENT_USER\Environment`）；macOS 上不写入持久环境变量，需要自行在 shell 配置文件中 `export` |
-| AI Helper 修改 | 上述字段；`custom` provider 缺少 `name` 时补为 `Custom`；移除 `custom` provider 中的 `experimental_bearer_token`、`env_key_instructions`、`auth`、`requires_openai_auth` 以及 `http_headers` / `env_http_headers` 中的鉴权类请求头；当前活动 profile 使用 `custom` 且覆盖了模型时，同步更新该 profile 的 `model` |
+| 关键字段 | 顶层 `model`、`model_provider = "custom"`；`[model_providers.custom]` 中的 `base_url`（以 `/v1` 结尾），以及 `env_key = "CUSTOM_OPENAI_API_KEY"` |
+| API Key 存放 | 两个平台都使用 `env_key = "CUSTOM_OPENAI_API_KEY"`。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。 |
+| 模型限制 | 只接受 GPT 系列模型；AI Helper 拒绝把 Claude 模型写入 ChatGPT 配置 |
+| AI Helper 修改 | 上述字段；`custom` provider 缺少 `name` 时补为 `Custom`、缺少 `wire_api` 时补为 `responses`；移除 `custom` provider 中的 `env_key_instructions`、`auth`、`requires_openai_auth` 以及 `http_headers` / `env_http_headers` 中的鉴权类请求头；当前活动 profile 使用 `custom` 且覆盖了模型时，同步更新该 profile 的 `model` |
 | AI Helper 保留 | 其他 provider、其他 profile、sandbox 与审批设置等全部内容 |
-| 备份 / 快照 | 写入前备份为 `config.toml.bak`；快照同时记录 `config.toml` 和 `CUSTOM_OPENAI_API_KEY` 的原值 |
-| CLI 探测位置 | Windows：`C:\Users\<用户名>\AppData\Roaming\npm\codex.cmd`；macOS：与 Claude Code 相同的目录 |
+| 备份 / 快照 | `config.toml.bak` 只保留最近一次覆盖前的版本，可能含旧密钥，请妥善保管。一键恢复使用首次修改前的独立快照。 |
+| Windows 安装探测 | Microsoft Store 应用包；`C:\Users\<用户名>\AppData\Local\Programs\ChatGPT\ChatGPT.exe`；`C:\Users\<用户名>\AppData\Local\ChatGPT\ChatGPT.exe`；`C:\Program Files\ChatGPT\ChatGPT.exe` |
+| macOS 安装探测 | `/Applications/ChatGPT.app`、`~/Applications/ChatGPT.app` |
 
 ### Cursor
 
@@ -774,13 +848,6 @@ Source: https://helper.bob-api.com/guides/ai-coding-config-paths.html
 
 详细说明见 [DeepSeek Harness 怎么接入 Claude、GPT 和国产模型](https://helper.bob-api.com/guides/deepseek-harness-custom-api.html)。
 
-### ChatGPT Desktop
-
-| AI Helper 做什么 | 安装探测、启动；不写入 ChatGPT Desktop 的任何配置。AI Helper 中标为「ChatGPT (Codex)」的面板写入的是 Codex 的 `~/.codex/config.toml`，与 Codex CLI 相同 |
-| --- | --- |
-| Windows 安装探测 | Microsoft Store 应用包；`C:\Users\<用户名>\AppData\Local\Programs\ChatGPT\ChatGPT.exe`；`C:\Users\<用户名>\AppData\Local\ChatGPT\ChatGPT.exe`；`C:\Program Files\ChatGPT\ChatGPT.exe` |
-| macOS 安装探测 | `/Applications/ChatGPT.app`、`~/Applications/ChatGPT.app` |
-
 ### AI Helper 自身的文件（~/.ai-helper）
 
 Windows：`C:\Users\<用户名>\.ai-helper\`；macOS：`/Users/<用户名>/.ai-helper/`。
@@ -804,7 +871,7 @@ Windows：`C:\Users\<用户名>\.ai-helper\`；macOS：`/Users/<用户名>/.ai-h
 | 变量 | 相关客户端 | 说明 |
 | --- | --- | --- |
 | `ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_MODEL` | Claude Code | AI Helper 写在 `settings.json` 的 `env` 字段中，不修改系统环境变量 |
-| `CUSTOM_OPENAI_API_KEY` | Codex CLI | `env_key` 指向的 Key 变量；Windows 上写入当前用户环境变量 |
+| `CUSTOM_OPENAI_API_KEY` | ChatGPT Desktop | Windows 使用用户环境变量，macOS 使用登录任务恢复同名变量。 |
 | `WORKBUDDY_CONFIG_DIR` / `CODEBUDDY_CONFIG_DIR` | WorkBuddy | 设置后 AI Helper 改用该目录下的 `models.json` |
 | `DSH_HOME` | DeepSeek Harness | 覆盖默认配置目录 `~/.dsh` |
 | `GATEWAY_BASE_URL`、`ADK_BASE_URL`、`ADK_MODEL`、`EMBEDDING_BASE_URL`、`EMBEDDING_MODEL` | Accio Work | AI Helper 启动 Accio Work 时注入，指向本地 Bridge（macOS 仅 `GATEWAY_BASE_URL`） |
@@ -826,35 +893,39 @@ Windows：`C:\Users\<用户名>\.ai-helper\`；macOS：`/Users/<用户名>/.ai-h
 
 #### 哪些客户端需要本地 Bridge？端口是多少？
 
-Cursor 和 Accio Work 需要。Cursor 的 Bridge 默认监听 `127.0.0.1:8969`，Accio Work 的 Bridge 默认监听 `127.0.0.1:8787`。首选端口被占用时，AI Helper 会依次尝试后面 20 个端口，并把实际端口写回配置。Claude Code、Codex CLI、WorkBuddy 和 DeepSeek Harness 直接连接配置文件中写入的 API 地址，不经过 Bridge。
+Cursor 和 Accio Work 需要。Cursor 的 Bridge 默认监听 `127.0.0.1:8969`，Accio Work 的 Bridge 默认监听 `127.0.0.1:8787`。首选端口被占用时，AI Helper 会依次尝试后面 20 个端口，并把实际端口写回配置。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 直接连接配置文件中写入的 API 地址，不经过 Bridge。
 
-#### macOS 上 Codex 提示找不到 CUSTOM_OPENAI_API_KEY？
+#### ChatGPT Desktop 的 API Key 存在哪里？
 
-在 Windows 上，AI Helper 会把 Key 写入当前用户的 `CUSTOM_OPENAI_API_KEY` 环境变量；在 macOS 上不会写入持久的系统环境变量。请在 shell 配置文件（如 `~/.zshrc`）中加入 `export CUSTOM_OPENAI_API_KEY=你的 Key`，然后重新打开终端。
+两个平台都使用 `env_key = "CUSTOM_OPENAI_API_KEY"`。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。
 
 #### 如何把所有客户端恢复到 AI Helper 修改前的状态？
 
-在 AI Helper 的设置 → 客户端配置 → 恢复所有客户端原生配置中点击「清除配置」。Claude Code、Codex、WorkBuddy 和 DeepSeek Harness 会按 `~/.ai-helper/reset_state.json` 中的快照恢复，文件在接管后被改动过的只清理受管字段；Cursor 和 Accio Work 会停止 Bridge、删除 AI Helper 专用配置，Cursor 的客户端补丁也会被还原。
+在 AI Helper 的设置 → 客户端配置 → 恢复所有客户端原生配置中点击「清除配置」。Claude Code、ChatGPT Desktop、WorkBuddy 和 DeepSeek Harness 会按 `~/.ai-helper/reset_state.json` 中的快照恢复，文件在接管后被改动过的只清理受管字段；Cursor 和 Accio Work 会停止 Bridge、删除 AI Helper 专用配置，Cursor 的客户端补丁也会被还原。
 
 ### 参考：官方文档
 
 - [Claude Code：设置文件和优先级（settings.json 与 env 字段）](https://code.claude.com/docs/zh-CN/settings)
-- [Codex：高级配置与自定义 model_providers](https://developers.openai.com/codex/config-advanced)
+- [OpenAI：config.toml 高级配置与自定义 model_providers](https://developers.openai.com/codex/config-advanced)
 - [Cursor：Bring your own API key](https://cursor.com/help/models-and-usage/api-keys)
 
-相关教程：[Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [Codex CLI 配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html) · [Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html) · [WorkBuddy 配置自定义 API](https://helper.bob-api.com/guides/workbuddy-custom-api.html) · [Accio Work 接入第三方模型](https://helper.bob-api.com/guides/accio-work-custom-api.html) · [DeepSeek Harness 接入多种模型](https://helper.bob-api.com/guides/deepseek-harness-custom-api.html)
+相关教程：[Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [ChatGPT 桌面端配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html) · [Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html) · [WorkBuddy 配置自定义 API](https://helper.bob-api.com/guides/workbuddy-custom-api.html) · [Accio Work 接入第三方模型](https://helper.bob-api.com/guides/accio-work-custom-api.html) · [DeepSeek Harness 接入多种模型](https://helper.bob-api.com/guides/deepseek-harness-custom-api.html)
 
 源码与问题反馈：[GitHub 仓库（MIT 开源）](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues)
 
 ---
 
-## Claude Code 报 401 / 超时 / 连不上自定义 API 怎么办
+## Claude Code · 排查 401、超时与断连
 
 Source: https://helper.bob-api.com/guides/claude-code-401-timeout.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**先看状态码：401 是 Key 不对或被另一组环境变量覆盖；403 是账号无权访问该模型或被访问管控；404 多半是 `ANTHROPIC_BASE_URL` 多写了 `/v1` 或模型名不对；超时和连接失败是网络或代理问题。Claude Code 的 `ANTHROPIC_BASE_URL` 应填服务根地址（不带 `/v1`），Key 只保留 `ANTHROPIC_AUTH_TOKEN` 或 `ANTHROPIC_API_KEY` 其中一个。用 AI Helper 的连通性测试可以先排除 Key、地址和模型的问题，剩下的就是本机环境变量与网络。
+401 先查密钥，403 查权限，404 查地址和模型。超时则检查网络和代理。
+
+- 测试连接
+- 核对状态码
+- 检查网络
 
 ### 症状、原因与处理速查
 
@@ -961,19 +1032,23 @@ AI Helper 的测试用 `x-api-key` 请求头发送 Key，而 Claude Code 使用 
 - [设置文件和优先级（settings.json 与 env 字段）](https://code.claude.com/docs/zh-CN/settings)
 - [接入其他 LLM 网关（ANTHROPIC_BASE_URL 与认证变量）](https://code.claude.com/docs/zh-CN/llm-gateway)
 
-相关教程：[Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [Codex config.toml 不生效排查](https://helper.bob-api.com/guides/codex-config-not-working.html) · [Cursor 自定义模型不生效排查](https://helper.bob-api.com/guides/cursor-custom-model-not-working.html)
+相关教程：[Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [ChatGPT 桌面端 config.toml 不生效排查](https://helper.bob-api.com/guides/codex-config-not-working.html) · [Cursor 自定义模型不生效排查](https://helper.bob-api.com/guides/cursor-custom-model-not-working.html)
 
 源码与问题反馈：[GitHub 仓库（MIT 开源）](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues)
 
 ---
 
-## Claude Code 如何切换 API 地址与模型
+## Claude Code · 切换 API 地址与模型
 
 Source: https://helper.bob-api.com/guides/claude-code-custom-api.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**Claude Code 从 `~/.claude/settings.json` 的 `env` 字段读取 API 配置：把 `ANTHROPIC_BASE_URL` 设为新地址、`ANTHROPIC_AUTH_TOKEN` 设为 API Key、`ANTHROPIC_MODEL` 设为模型名，重启 `claude` 即可。MIT 开源、在本机运行的 AI Helper 可以在选择 BobAPI 官方节点（或 TaijiAI 备用节点）并填入 API Key 和模型后，自动写入这三项，写入前先做流式连通性测试。
+在 settings.json 的 env 中设置地址、密钥和模型，保存后重启 Claude Code。
+
+- 手动编辑
+- 一键配置
+- 恢复设置
 
 ### 方法一：手动修改 settings.json
 
@@ -1007,7 +1082,7 @@ Source: https://helper.bob-api.com/guides/claude-code-custom-api.html
 | `ANTHROPIC_MODEL` / `model` | `env` / 顶层 | 填写了模型时写入 |
 | `env` 中的其他变量、`permissions`、`hooks` 等 | 任意 | 原样保留 |
 
-> 登录 Bob API 账号后使用「一键配置」时，Claude Code 会使用「CC-Kiro-Max」分组（Bob API 账号下 Claude Code 专用的令牌分组，[分组说明](https://helper.bob-api.com/about.html#groups)）的 API Key，推荐模型为 `claude-sonnet-5-5`。
+> 登录 Bob API 账号后使用「一键配置」时，Claude Code 会使用「Claude code Max」分组（Bob API 账号下 Claude Code 与 Cursor 共用的令牌分组，[分组说明](https://helper.bob-api.com/about.html#groups)）的 API Key，推荐模型为 `claude-sonnet-5-5`。
 
 ### 如何恢复原来的配置
 
@@ -1017,7 +1092,7 @@ AI Helper 首次修改 Claude Code 配置前会保存快照（位于 `~/.ai-help
 
 #### 测试时返回 401 怎么办？
 
-说明身份认证失败，请检查 API Key 是否完整复制、是否已过期或被禁用。登录 Bob API 账号后也可以使用一键配置，由 AI Helper 从 CC-Kiro-Max 分组中选取 Key。
+说明身份认证失败，请检查 API Key 是否完整复制、是否已过期或被禁用。登录 Bob API 账号后也可以使用一键配置，由 AI Helper 从 Claude code Max 分组中选取 Key。
 
 #### 改了配置但 Claude Code 仍连旧地址？
 
@@ -1036,121 +1111,152 @@ macOS 上的图形应用不会继承终端的环境变量，所以 AI Helper 会
 - [设置文件和优先级（settings.json 与 env 字段）](https://code.claude.com/docs/zh-CN/settings)
 - [接入其他 LLM 网关（ANTHROPIC_BASE_URL）](https://code.claude.com/docs/zh-CN/llm-gateway)
 
-相关教程：[Claude Code 401/超时排查](https://helper.bob-api.com/guides/claude-code-401-timeout.html) · [AI 编程客户端配置文件路径大全](https://helper.bob-api.com/guides/ai-coding-config-paths.html) · [Codex CLI 配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html) · [Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html)
+相关教程：[Claude Code 401/超时排查](https://helper.bob-api.com/guides/claude-code-401-timeout.html) · [AI 编程客户端配置文件路径大全](https://helper.bob-api.com/guides/ai-coding-config-paths.html) · [ChatGPT 桌面端配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html) · [Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html)
 
 源码与问题反馈：[GitHub 仓库（MIT 开源）](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues) · [English version](https://helper.bob-api.com/en/guides/claude-code-custom-api.html)
 
 ---
 
-## OpenAI Codex CLI 如何配置自定义 API 地址
+## ChatGPT Desktop · 配置自定义 API
 
 Source: https://helper.bob-api.com/guides/codex-cli-custom-api.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**在 `~/.codex/config.toml` 中声明 `[model_providers.custom]`（写入 `base_url` 和 `env_key`），把顶层 `model_provider` 指向它、`model` 设为模型名，Key 放进 `CUSTOM_OPENAI_API_KEY`。MIT 开源的 AI Helper 可以在选择 BobAPI 官方节点（或 TaijiAI 备用节点）并填入 API Key 和模型后，在本机自动写入这些字段。
+在 config.toml 中选择服务商和 GPT 模型，密钥由环境变量提供。
+
+- 手动配置
+- 一键配置
+- 验证请求
 
 ### 方法一：手动修改 config.toml
 
-打开（或新建）`~/.codex/config.toml`，Windows 上对应 `C:\Users\你的用户名\.codex\config.toml`：
+打开（或新建）`~/.codex/config.toml`，Windows 上对应 `C:\Users\你的用户名\.codex\config.toml`。
+
+#### Windows
 
 ```
 model = "gpt-5.6-sol"
 model_provider = "custom"
 
 [model_providers.custom]
+name = "Custom"
 base_url = "https://bob-api.com/v1"
 env_key = "CUSTOM_OPENAI_API_KEY"
+wire_api = "responses"
 ```
 
-然后把 API Key 设到环境变量 `CUSTOM_OPENAI_API_KEY` 中（Windows 可在「系统属性 → 环境变量」中添加用户变量；macOS / Linux 可写入 shell 配置文件），重新打开终端后运行 `codex`。
+然后在「系统属性 → 环境变量」中添加用户变量 `CUSTOM_OPENAI_API_KEY`，值为你的 API Key。保存后彻底退出 ChatGPT 桌面端（包括托盘中的进程）再重新打开。
+
+#### macOS
+
+```
+model = "gpt-5.6-sol"
+model_provider = "custom"
+
+[model_providers.custom]
+name = "Custom"
+base_url = "https://bob-api.com/v1"
+env_key = "CUSTOM_OPENAI_API_KEY"
+wire_api = "responses"
+```
+
+macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。单独修改 `~/.zshrc` 无法保证程序坞启动的应用读到变量。
+
+> ChatGPT 桌面端只能使用 GPT 系列模型（例如 `gpt-5.6-sol`），不能配置 Claude 模型；AI Helper 会拒绝把 Claude 模型写入 ChatGPT 配置。Claude 模型请在 Claude Code 或 Cursor 中使用。
 
 ### 方法二：用 AI Helper 一键配置
 
-1. 启动 AI Helper，进入 **Codex** 面板，AI Helper 会自动探测 `codex` CLI 的位置。
-2. 选择接入节点：「BobAPI 官方节点」（`https://bob-api.com/`，推荐首选）或「TaijiAI 加速节点」（`https://taijiai.online/`，备用专线），输入 API Key，选择模型（例如 `gpt-5.6-sol`）。手动填写的 Key 首次用于某个节点时，需点击「确认用于此节点」；从 Bob API 账号选择的 Key 和一键配置只能用于 BobAPI 官方节点。
-3. 点击「确认并保存 Codex 配置」，流式连通性测试通过后写入。AI Helper 会写入上面示例中的字段；在 Windows 上，它还会把 Key 写入当前用户的 `CUSTOM_OPENAI_API_KEY` 环境变量并通知系统刷新。macOS 上不会修改 shell 配置文件，需要自行设置该环境变量（见下方常见问题）。
-4. 重新打开终端并运行 `codex`，或直接在 AI Helper 中启动 Codex。
+Apple 芯片分支仍支持分别检测和启动 Codex CLI 与 ChatGPT 桌面端。若首页卡片有「测试接口」，可先保存配置，再按需测试。测试已保存的配置需要连接 API，无需登录 Bob API 账号。旧版会在保存时测试。
+
+1. 登录 Bob API 账号，在工作台选择 **ChatGPT → 一键配置**。如果想手动选择节点或模型，可以进入 ChatGPT 面板，按下面的步骤操作。
+2. 选择接入节点：「BobAPI 官方节点」（`https://bob-api.com/`，推荐首选）或「TaijiAI 加速节点」（`https://taijiai.online/`，备用专线），输入 API Key，选择 GPT 系列模型（例如 `gpt-5.6-sol`）。手动填写的 Key 首次用于某个节点时，需点击「确认用于此节点」；从 Bob API 账号选择的 Key 和一键配置只能用于 BobAPI 官方节点。
+3. 点击「确认并保存 ChatGPT 配置」。AI Helper 会写入配置并校验密钥。两个平台都使用 `env_key = "CUSTOM_OPENAI_API_KEY"`。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。
+4. 完全退出 ChatGPT 桌面端后重新打开，或直接在 AI Helper 中启动 ChatGPT。
 
 | config.toml 中的内容 | AI Helper 的处理 |
 | --- | --- |
-| `model` | 写入所选模型 |
+| `model` | 写入所选模型（不接受 Claude 模型） |
 | `model_provider` | 设为 `"custom"` |
 | `[model_providers.custom]` 的 `base_url` | 写入所选节点的地址，自动补上 `/v1` |
-| `[model_providers.custom]` 的 `env_key` | 固定为 `CUSTOM_OPENAI_API_KEY` |
-| `custom` 中的 `experimental_bearer_token`、`Authorization` 等凭据请求头 | 移除，Key 只从环境变量读取 |
-| 其他 provider、profile、sandbox 等设置 | 原样保留 |
+| Key 的存放位置 | 两个平台都使用 `env_key = "CUSTOM_OPENAI_API_KEY"`。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。 |
+| `custom` 中的 `Authorization` 等其他凭据请求头 | 移除，保证只有一个 Key 来源 |
+| BobAPI 节点的请求参数 | 使用 `wire_api = "responses"`，清除旧请求头和查询参数，请求发往 `https://bob-api.com/v1/responses` |
+| 旧版 profile 和其他 provider | 切换到 BobAPI 时，迁移旧版活动 profile 的审批和沙箱设置，移除旧的顶层选择器。保留兼容的 provider，移除冲突的内置名称、不兼容的协议及引用同一密钥变量的其他 provider。 |
 
-> AI Helper 只管理名为 `custom` 的 provider。你在 `config.toml` 中定义的其他 provider、profile、sandbox 设置都会保留。登录 Bob API 账号使用「一键配置」时，Codex 会使用「Codex-不降质」分组（Bob API 账号下 Codex 专用的令牌分组，[分组说明](https://helper.bob-api.com/about.html#groups)）的 Key，推荐模型为 `gpt-5.6-sol`。
+> 登录 Bob API 账号使用「一键配置」时，ChatGPT 会使用「Codex-不降质」分组（Bob API 账号下 ChatGPT 桌面端专用的令牌分组，[分组说明](https://helper.bob-api.com/about.html#groups)）的 Key，推荐模型为 `gpt-5.6-sol`。
+
+### 如何确认请求到了 BobAPI
+
+重启 ChatGPT 后，新建一个本地 Codex 任务，确认选中目标模型，发送“只回复 gateway-ok”。按照 [OpenAI 的验证步骤](https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway#verify-the-connection)，在 BobAPI 请求记录中核对时间、模型和令牌分组。仅收到回复无法确定经过了哪个站点。
 
 ### 如何恢复原来的配置
 
-AI Helper 首次修改 Codex 配置前会保存快照，包括 `config.toml` 和相关环境变量。在设置页使用一键恢复即可还原。
+在设置页使用一键恢复。AI Helper 根据首次修改前的快照还原配置，macOS 还会移除登录任务，并在当前变量仍由 AI Helper 管理时从钥匙串还原原值。
 
 ### 常见问题
 
-#### Codex 提示找不到 API Key？
+#### Windows 上 ChatGPT 桌面端提示找不到 API Key？
 
-Codex 从 `env_key` 指定的环境变量读取 Key。已打开的终端不会自动获得新设置的环境变量，请关闭后重新打开终端。
+Windows 上 ChatGPT 桌面端从 `env_key` 指定的用户环境变量 `CUSTOM_OPENAI_API_KEY` 读取 Key。已经在运行的 ChatGPT 不会自动获得新设置的环境变量，请彻底退出 ChatGPT（包括托盘中的进程）后重新打开。
+
+#### macOS 上如何在登录后恢复环境变量？
+
+macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。如果登录时系统先自动打开了 ChatGPT，请等登录任务完成后退出并重开。当前用户的其他应用也可能继承该变量。
+
+#### 可以给 ChatGPT 桌面端配置 Claude 模型吗？
+
+不可以。ChatGPT 桌面端只支持 GPT 系列模型，AI Helper 会拒绝保存 Claude 模型。Claude 模型请在 Claude Code 或 Cursor 中配置。
 
 #### 返回 model_not_found？
 
 说明当前 API Key 所在的分组不提供该模型。请从 AI Helper 读取到的模型列表中重新选择模型。
 
-#### macOS 上在终端运行 codex，为什么读不到 Key？
+#### 以前用过其他中转站，或者没有 config.toml，怎么切换到 BobAPI？
 
-只有在 Windows 上，AI Helper 才会把 Key 持久写入当前用户的 `CUSTOM_OPENAI_API_KEY` 环境变量。macOS 上 AI Helper 不会修改你的 shell 配置文件，请自行在 `~/.zshrc` 等文件中加入 `export CUSTOM_OPENAI_API_KEY="你的 API Key"`，然后重新打开终端。
+在工作台选择 ChatGPT 一键配置。文件不存在时会自动创建，空文件会补齐配置。每次覆盖已有配置时，`config.toml.bak` 只保留本次写入前的版本，可能含旧密钥，请勿分享。一键恢复使用首次修改前单独保存的快照。切换到 BobAPI 时会迁移旧版活动 profile 的审批和沙箱设置。保存后请完全退出并重新打开 ChatGPT。如果原文件有 TOML 语法错误，AI Helper 会保留原文件并提示修复。
 
-#### 保存时提示“Codex 活动 profile 使用其他 provider”？
+### 参考：OpenAI 官方文档
 
-说明 `config.toml` 顶层的 `profile` 指向了一个使用其他 `model_provider` 的 profile。为避免界面显示的配置与 Codex 实际运行的目标不一致，AI Helper 会停止保存。请先切换到使用 `custom` 的 profile，或移除顶层 `profile` 设置后再保存。
+- [高级配置：自定义 model_providers（config.toml 格式说明）](https://developers.openai.com/codex/config-advanced)
 
-### 参考：Codex 官方文档
-
-- [高级配置：自定义 model_providers](https://developers.openai.com/codex/config-advanced)
-- [config.toml 配置说明（GitHub 仓库）](https://github.com/openai/codex/blob/main/docs/config.md)
-
-相关教程：[Codex config.toml 不生效排查](https://helper.bob-api.com/guides/codex-config-not-working.html) · [AI 编程客户端配置文件路径大全](https://helper.bob-api.com/guides/ai-coding-config-paths.html) · [Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html)
+相关教程：[ChatGPT 桌面端 config.toml 不生效排查](https://helper.bob-api.com/guides/codex-config-not-working.html) · [AI 编程客户端配置文件路径大全](https://helper.bob-api.com/guides/ai-coding-config-paths.html) · [Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html)
 
 源码与问题反馈：[GitHub 仓库（MIT 开源）](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues) · [English version](https://helper.bob-api.com/en/guides/codex-cli-custom-api.html)
 
 ---
 
-## Codex CLI 修改 config.toml 不生效怎么排查
+## ChatGPT Desktop · 排查 config.toml 不生效
 
 Source: https://helper.bob-api.com/guides/codex-config-not-working.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**Codex 只在启动时读取 `~/.codex/config.toml`。改了不生效时依次检查：文件是否就是 Codex 实际读取的那一份（Windows 为 `%USERPROFILE%\.codex\config.toml`，设置了 `CODEX_HOME` 时以它为准）；顶层 `model_provider` 是否指向你在 `[model_providers.xxx]` 中定义的 provider；`base_url` 是否以 `/v1` 结尾；`env_key` 指定的环境变量在当前终端里是否有值；是否有 profile 覆盖了顶层设置；TOML 语法是否正确。最后关闭并重新打开终端，再运行 `codex`。
+客户端只在启动时读取配置。确认文件位置、服务商和密钥后，完全退出并重启。
+
+- 确认文件
+- 核对服务商
+- 检查密钥
 
 ### 症状、原因与处理速查
 
 | 症状 | 常见原因 | 处理方法 |
 | --- | --- | --- |
-| 改了 `[model_providers.custom]`，Codex 仍连官方或旧地址 | 顶层没有 `model_provider = "custom"`，或该行写在了某个 `[表]` 下面 | 把 `model_provider` 放在文件开头、所有表头之前 |
-| 提示缺少环境变量 / 找不到 API Key | `env_key` 指定的变量在当前终端中没有值 | 设置变量后重新打开终端；macOS 需自行写入 shell 配置文件 |
-| HTTP 404 | `base_url` 少了或多了 `/v1`；服务不支持 Codex 使用的接口 | `base_url` 写成 `https://bob-api.com/v1`，或在 AI Helper 中选择节点重新保存 |
-| HTTP 401 | Key 错误或被吊销，或环境变量里是另一服务的 Key | 核对 `env_key` 对应变量的值 |
+| 改了 `[model_providers.custom]`，ChatGPT 仍连官方或旧地址 | 顶层没有 `model_provider = "custom"`，或该行写在了某个 `[表]` 下面；ChatGPT 没有重启 | 把 `model_provider` 放在文件开头、所有表头之前，然后彻底退出 ChatGPT 再打开 |
+| 提示缺少环境变量或 API Key | 应用早于环境变量启动，或登录任务未运行 | 确认钥匙串已解锁，并在系统设置的登录项中允许 AI Helper 后台运行。重新配置并完全退出 ChatGPT 后重开。 |
+| HTTP 404 | `base_url` 少了或多了 `/v1`；服务不支持 Responses 接口 | `base_url` 写成 `https://bob-api.com/v1`，或在 AI Helper 中选择节点重新保存 |
+| HTTP 401 | Key 错误或被吊销，或填的是另一服务的 Key | 在 AI Helper 中重新选择有效的密钥并保存 |
 | 模型不对或 `model_not_found` | 活动 profile 覆盖了 `model`；模型不在该 Key 可用范围内 | 检查 `profile` 与 `[profiles.xxx]`；从可用模型中重新选择 |
-| Codex 启动时报配置解析错误 | TOML 语法错误：中文引号、重复的表、Windows 路径反斜杠未转义 | 按第五节修正语法 |
-| 改的文件没有被读取 | 设置了 `CODEX_HOME`，或改的不是当前用户目录下的文件 | 确认 Codex 实际使用的配置目录 |
+| AI Helper 提示“ChatGPT 不支持配置 Claude 模型” | 选择了 Claude 模型 | 改用 GPT 系列模型，例如 `gpt-5.6-sol` |
+| ChatGPT 启动时报配置解析错误 | TOML 语法错误：中文引号、重复的表、Windows 路径反斜杠未转义 | 按第五节修正语法 |
 | AI Helper 提示“现有 Codex 配置损坏，已停止写入以免丢失安全规则” | 现有 `config.toml` 不是合法 TOML | 先修复语法，再重新保存 |
-| AI Helper 提示“Codex 活动 profile 使用其他 provider” | 当前 profile 选择的不是 `custom` | 切换 profile 或修改其 `model_provider` 后再保存 |
+| 旧站返回 `SUBSCRIPTION_NOT_FOUND` | 请求仍发往旧节点，或密钥所属分组缺少有效订阅 | 在工作台对 ChatGPT 执行一键配置，重启后确认请求发往 `https://bob-api.com/v1/responses`。若该地址仍返回相同错误，请检查订阅和分组。 |
 
-### 一、确认改的是 Codex 实际读取的文件
+### 一、确认改的是 ChatGPT 实际读取的文件
 
-- macOS / Linux：`~/.codex/config.toml`。
+- macOS：`~/.codex/config.toml`。
 - Windows：`C:\Users\你的用户名\.codex\config.toml`（即 `%USERPROFILE%\.codex\config.toml`）。注意文件扩展名必须是 `.toml`，资源管理器隐藏扩展名时容易存成 `config.toml.txt`。
-- 如果设置了环境变量 `CODEX_HOME`，Codex 会从该目录读取配置。AI Helper 始终写入用户目录下的 `~/.codex/config.toml`，因此使用 `CODEX_HOME` 时，AI Helper 写入的配置不会被 Codex 读取。
-
-```
-# Windows（PowerShell）：查看是否设置了 CODEX_HOME
-echo $env:CODEX_HOME
-
-# macOS
-echo $CODEX_HOME
-```
+- AI Helper 始终写入当前用户目录下的 `~/.codex/config.toml`。如果你在其他目录下改了一份同名文件，ChatGPT 桌面端不会读取它。
 
 ### 二、model_provider 与 model_providers 不要混淆
 
@@ -1159,7 +1265,7 @@ echo $CODEX_HOME
 - `[model_providers.custom]`（复数，表）：定义一个名为 `custom` 的 provider 的连接参数，如 `base_url`、`env_key`。
 - `model_provider = "custom"`（单数，顶层字符串）：选择当前使用哪个 provider。
 
-只定义 provider 而不选择它，Codex 仍会使用默认 provider。另外 TOML 中写在某个 `[表头]` 之后的键都属于这张表，所以顶层的 `model` 和 `model_provider` 必须写在文件开头、第一个表头之前：
+只定义 provider 而不选择它，ChatGPT 仍会使用默认 provider。另外 TOML 中写在某个 `[表头]` 之后的键都属于这张表，所以顶层的 `model` 和 `model_provider` 必须写在文件开头、第一个表头之前：
 
 ```
 model = "gpt-5.6-sol"
@@ -1169,31 +1275,28 @@ model_provider = "custom"          # 必须在所有 [表头] 之前
 name = "Custom"
 base_url = "https://bob-api.com/v1"
 env_key = "CUSTOM_OPENAI_API_KEY"
+wire_api = "responses"
 ```
 
 ### 三、base_url 与 wire_api
 
-Codex 会直接在 `base_url` 后面拼接接口路径，因此 `base_url` 需要以 `/v1` 结尾，手动编辑时容易漏掉。AI Helper 保存时会写入所选节点的地址并自动补上 `/v1`，例如选择 BobAPI 官方节点时写入 `https://bob-api.com/v1`。
+客户端会直接在 `base_url` 后面拼接接口路径，因此 `base_url` 需要以 `/v1` 结尾，手动编辑时容易漏掉。AI Helper 保存时会写入所选节点的地址并自动补上 `/v1`，例如选择 BobAPI 官方节点时写入 `https://bob-api.com/v1`。
 
-`wire_api` 用于指定 Codex 以哪种协议（Responses 或 Chat Completions）请求该 provider，可选值与默认值会随 Codex 版本变化，请以官方配置文档为准。AI Helper 不写入 `wire_api`；它的连通性测试向 `/v1/responses` 发送请求，测试通过说明所选节点和模型可以通过 OpenAI Responses API 调用。测试返回 404 时，请从读取到的模型列表中重新选择模型，或切换到另一个节点重试。
+`wire_api` 指定以哪种协议请求该 provider。切换到 BobAPI 时，AI Helper 会在 `custom` 中设置 `wire_api = "responses"`，并移除旧版本写入的无效字段 `api = "openai-responses"`。它的连通性测试向 `/v1/responses` 发送请求，测试通过说明所选节点和模型可以通过 OpenAI Responses API 调用。测试返回 404 时，请从读取到的模型列表中重新选择模型，或切换到另一个节点重试。
 
-### 四、env_key：Key 放在环境变量里
+### 四、Key 放在哪里：Windows 与 macOS 不同
 
-Codex 从 `env_key` 指定名称的环境变量中读取 API Key，而不是从 `config.toml` 中读取。AI Helper 使用的变量名是 `CUSTOM_OPENAI_API_KEY`，并会移除 `custom` provider 中的 `experimental_bearer_token`、带凭据的请求头等字段，让 Key 只来自环境变量。
+- **Windows：**provider 中写 `env_key = "CUSTOM_OPENAI_API_KEY"`，Key 放在同名的用户环境变量中。AI Helper 会把 Key 写入当前用户的环境变量并通知系统刷新。已经在运行的 ChatGPT 不会获得新值，请彻底退出 ChatGPT（包括托盘中的进程）后重新打开。
+- **macOS** 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。
 
-- **Windows：**AI Helper 把 Key 写入当前用户的环境变量 `CUSTOM_OPENAI_API_KEY`，并通知系统刷新。已经打开的终端不会获得新值，请关闭后重新打开；在 VS Code、Cursor 等编辑器的内置终端中运行 Codex 时，需要重启编辑器。
-- **macOS：**AI Helper 不会修改 shell 配置文件，需要自己在 `~/.zshrc`（或你使用的 shell 配置文件）中加入 `export CUSTOM_OPENAI_API_KEY="你的 API Key"`，然后重新打开终端。
+无论哪个平台，AI Helper 都会移除 `custom` 中其他带凭据的请求头（如 `Authorization`），保证 Key 只有一个来源。
 
 ```
-# 检查当前终端里是否有值
-# Windows（PowerShell）
-if ($env:CUSTOM_OPENAI_API_KEY) { "已设置" } else { "未设置" }
-
-# macOS
-[ -n "$CUSTOM_OPENAI_API_KEY" ] && echo 已设置 || echo 未设置
+# Windows（PowerShell）：检查用户环境变量是否已设置
+if ([Environment]::GetEnvironmentVariable("CUSTOM_OPENAI_API_KEY", "User")) { "已设置" } else { "未设置" }
 ```
 
-> 如果你手动把 `custom` provider 的 `env_key` 改成了其他变量名，AI Helper 会提示“Codex env_key 无效，请先修复配置”并停止保存，以免 Key 与地址对不上。
+> 切换到 BobAPI 时会替换旧变量名。请勿把密钥或包含旧密钥的备份文件发给他人。
 
 ### 五、TOML 语法错误
 
@@ -1208,68 +1311,75 @@ if ($env:CUSTOM_OPENAI_API_KEY) { "已设置" } else { "未设置" }
 python -c "import tomllib, pathlib; tomllib.loads((pathlib.Path.home()/'.codex'/'config.toml').read_text(encoding='utf-8')); print('OK')"
 ```
 
-### 六、profile 覆盖了顶层设置
+### 六、旧版 profile 影响了节点选择
 
-顶层的 `profile = "名称"` 或启动时的 `codex --profile 名称` 会启用 `[profiles.名称]` 中的设置，其中的 `model`、`model_provider` 会覆盖顶层同名字段。改了顶层却不生效时，先看是否有活动 profile。
+旧版 profile 可以覆盖顶层模型和节点，部分新版 Codex 不再接受顶层 profile 选择器。使用 BobAPI 一键配置时，AI Helper 会迁移审批和沙箱设置，移除旧选择器，写入新的模型和节点。
 
-AI Helper 会读取当前活动 profile：如果它选择的是其他 provider，会拒绝保存并提示“Codex 活动 profile 使用其他 provider；请先切换到 custom profile 再保存，避免配置显示与实际运行目标不一致”；如果它选择的就是 `custom` 并单独设置了 `model`，AI Helper 会同步更新该 profile 的 `model`，其他 profile 和设置保持不变。
+AI Helper 保留原有的 `[profiles]` 表。若你在启动命令中显式指定了额外的配置文件或模型，请同时检查启动参数。
 
 ### 七、AI Helper 写入了什么
 
-AI Helper（MIT 开源、在本机运行）在连通性测试通过后才会写入，测试失败时不修改本地配置。它只管理名为 `custom` 的 provider：
+工作台的 ChatGPT 一键配置会先测试 BobAPI 节点，测试通过后才写入本地配置。保存后，AI Helper 会重新读取文件并核对节点、模型、协议和密钥。
 
 | 位置 | AI Helper 的处理 |
 | --- | --- |
-| 顶层 `model` | 写入所选模型 |
+| 顶层 `model` | 写入所选模型（拒绝 Claude 模型） |
 | 顶层 `model_provider` | 设为 `"custom"` |
 | `[model_providers.custom]` 的 `base_url` | 写入所选节点的地址，自动补齐 `/v1` |
-| `[model_providers.custom]` 的 `env_key` | 设为 `"CUSTOM_OPENAI_API_KEY"` |
-| `[model_providers.custom]` 的 `name`、`api` | 缺少时补上 `name = "Custom"`、`api = "openai-responses"`，已有值不改 |
-| `custom` 中的 `experimental_bearer_token`、`requires_openai_auth` 及带凭据的请求头 | 移除 |
-| 其他 provider、profile、sandbox 等设置 | 保持不变 |
+| Key 的存放位置 | 两个平台都使用 `env_key = "CUSTOM_OPENAI_API_KEY"`。Windows 使用用户环境变量，macOS 通过钥匙串和登录任务恢复图形会话变量。 |
+| `[model_providers.custom]` 的 `name`、`wire_api` | 补齐名称，使用 BobAPI 时设为 `wire_api = "responses"` |
+| `custom` 中的 `requires_openai_auth`、`env_key_instructions`、`auth` 及带凭据的请求头 | 移除 |
+| 其他 provider | 切换到 BobAPI 时保留兼容的 provider，移除与内置名称冲突、协议不兼容或引用同一密钥变量的其他 provider |
 
-写入前，原文件会备份为同目录下的 `config.toml.bak`；首次修改前 AI Helper 还会保存快照（包括 `config.toml` 和 `CUSTOM_OPENAI_API_KEY` 环境变量），可在设置页通过「恢复所有客户端原生配置」还原。切换到不同域名的节点时，如果 `custom` 中仍有自定义的 `query_params`，AI Helper 会提示先清理，避免把旧节点的参数发到新节点。
+同目录下的 `config.toml.bak` 只保留最近一次覆盖前的版本。首次修改前 AI Helper 还会单独保存快照，可在设置页通过「恢复所有客户端原生配置」还原。切换到 BobAPI 时，AI Helper 会清理旧模型目录设置和 `custom` 中的旧请求头、查询参数、用量查询地址和认证方式。
 
 ### 常见问题
 
 #### model_provider 和 model_providers 有什么区别？
 
-`model_providers`（复数）是一组表，用来定义各个 provider 的 `base_url`、`env_key` 等连接参数，例如 `[model_providers.custom]`；`model_provider`（单数）是顶层的一个字符串，用来选择当前使用哪个 provider，例如 `model_provider = "custom"`。只定义了 `[model_providers.custom]` 而没有把 `model_provider` 指向它，Codex 仍会使用默认 provider。
+`model_providers`（复数）是一组表，用来定义各个 provider 的 `base_url`、`env_key` 等连接参数，例如 `[model_providers.custom]`；`model_provider`（单数）是顶层的一个字符串，用来选择当前使用哪个 provider，例如 `model_provider = "custom"`。只定义了 `[model_providers.custom]` 而没有把 `model_provider` 指向它，ChatGPT 桌面端仍会使用默认 provider。
 
 #### base_url 要不要带 /v1？
 
-需要带。Codex 会直接在 `base_url` 后面拼接接口路径（如 `/responses`），所以手动编辑时 `base_url` 一般写成 `https://bob-api.com/v1`。用 AI Helper 保存时，它会写入所选节点的地址并自动补上 `/v1`，无需手动处理。
+需要带。客户端会直接在 `base_url` 后面拼接接口路径（如 `/responses`），所以手动编辑时 `base_url` 一般写成 `https://bob-api.com/v1`。用 AI Helper 保存时，它会写入所选节点的地址并自动补上 `/v1`，无需手动处理。
 
-#### Codex 提示缺少环境变量或找不到 API Key 怎么办？
+#### ChatGPT 桌面端提示缺少环境变量或找不到 API Key 怎么办？
 
-Codex 从 `env_key` 指定的环境变量读取 Key，AI Helper 使用的变量名是 `CUSTOM_OPENAI_API_KEY`。Windows 上 AI Helper 会把它写入当前用户的环境变量，但已经打开的终端不会自动获得新值，需要重新打开终端（在编辑器内置终端中使用时要重启编辑器）。macOS 上 AI Helper 不会修改 shell 配置文件，需要自己在 `~/.zshrc` 等文件中 `export CUSTOM_OPENAI_API_KEY`。
+两个平台都使用 `env_key = "CUSTOM_OPENAI_API_KEY"`。Windows 使用用户环境变量，macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。如果系统自动打开 ChatGPT 的时间早于登录任务完成时间，请在登录后彻底退出并重开 ChatGPT。
 
 #### 设置了 profile 后为什么顶层配置不生效？
 
-当前生效的 profile 中的 `model`、`model_provider` 会覆盖顶层同名字段。如果活动 profile 选择的是其他 provider，AI Helper 会拒绝保存并提示“Codex 活动 profile 使用其他 provider；请先切换到 custom profile 再保存，避免配置显示与实际运行目标不一致”。请切换或修改 profile 后再保存。
+旧版 profile 可以覆盖顶层模型和节点，部分新版 Codex 不再接受顶层 profile 选择器。使用 BobAPI 一键配置时，AI Helper 会迁移审批和沙箱设置，移除旧选择器，写入新的模型和节点。
+
+#### 为什么 AI Helper 不让我给 ChatGPT 选 Claude 模型？
+
+ChatGPT 桌面端只支持 GPT 系列模型，配置 Claude 模型无法正常使用，所以 AI Helper 会拒绝保存并提示“ChatGPT 不支持配置 Claude 模型”。Claude 模型请在 Claude Code 或 Cursor 中配置。
 
 #### AI Helper 会覆盖我的 config.toml 吗？
 
-不会整体覆盖。AI Helper 只修改顶层 `model`、`model_provider` 和 `[model_providers.custom]` 中与连接相关的字段，其他 provider、profile、sandbox 等设置保持不变；写入前会把原文件备份为 `config.toml.bak`，并在首次修改前保存快照，可在设置页一键恢复。现有文件无法解析时，它会停止写入而不是覆盖。
+AI Helper 会保留无关设置，在修改前备份已有文件。切换到 BobAPI 时会清理旧路由参数、协议冲突和重复的密钥引用。文件缺失或为空时会自动初始化，TOML 语法错误时会停止写入并保留原文件。
 
-### 参考：Codex 官方文档
+### 参考：OpenAI 官方文档
 
-- [高级配置：自定义 model_providers 与 profiles](https://developers.openai.com/codex/config-advanced)
-- [config.toml 配置说明（GitHub 仓库）](https://github.com/openai/codex/blob/main/docs/config.md)
+- [高级配置：自定义 model_providers 与 profiles（config.toml 格式说明）](https://developers.openai.com/codex/config-advanced)
 
-相关教程：[Codex CLI 配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html) · [Claude Code 401/超时排查](https://helper.bob-api.com/guides/claude-code-401-timeout.html) · [Cursor 自定义模型不生效排查](https://helper.bob-api.com/guides/cursor-custom-model-not-working.html)
+相关教程：[ChatGPT 桌面端配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html) · [Claude Code 401/超时排查](https://helper.bob-api.com/guides/claude-code-401-timeout.html) · [Cursor 自定义模型不生效排查](https://helper.bob-api.com/guides/cursor-custom-model-not-working.html)
 
 源码与问题反馈：[GitHub 仓库（MIT 开源）](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues)
 
 ---
 
-## Cursor 自定义模型不生效 / 第三方模型连不上怎么排查
+## Cursor · 排查自定义模型连接失败
 
 Source: https://helper.bob-api.com/guides/cursor-custom-model-not-working.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**Cursor 的 Agent 等功能走 Cursor 自己的 Connect-RPC 接口，只改 OpenAI Base URL 接不全第三方模型。使用 AI Helper 的本地 Bridge 时，按顺序检查四件事：Bridge 是否在 `127.0.0.1:8969`（或自动切换后的端口）运行；Cursor 面板是否显示「已挂接 Bridge」且端口一致；Cursor 是否已重启；所选模型是否支持工具调用、API Key 与所选节点是否通过连通性测试。Cursor 升级后补丁会被覆盖，需要重新「接入 AI Helper」。
+先检查 Bridge 和客户端补丁，再确认模型名与密钥。
+
+- 检查端口
+- 确认补丁
+- 测试连接
 
 ### 症状、原因与处理速查
 
@@ -1403,19 +1513,23 @@ Cursor 更新会用新版本文件替换被修补的文件，Cursor 面板的状
 
 - [Bring your own API key（Cursor 官方的自带 Key 方式）](https://cursor.com/help/models-and-usage/api-keys)
 
-相关教程：[Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html) · [Claude Code 401/超时排查](https://helper.bob-api.com/guides/claude-code-401-timeout.html) · [Codex config.toml 不生效排查](https://helper.bob-api.com/guides/codex-config-not-working.html)
+相关教程：[Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html) · [Claude Code 401/超时排查](https://helper.bob-api.com/guides/claude-code-401-timeout.html) · [ChatGPT 桌面端 config.toml 不生效排查](https://helper.bob-api.com/guides/codex-config-not-working.html)
 
 源码与问题反馈：[GitHub 仓库（MIT 开源）](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues)
 
 ---
 
-## 如何给 Cursor 配置 glm-5.3 等第三方模型
+## Cursor · 接入第三方模型
 
 Source: https://helper.bob-api.com/guides/cursor-custom-model.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**只改 OpenAI Base URL 不够，因为 Cursor 使用 Connect-RPC / HTTP2 通信。MIT 开源的 AI Helper 在本机运行 Bridge（默认 `127.0.0.1:8969`），把 Cursor 请求转换后转发到你在面板中选择的 BobAPI 节点，填入 API Key 和模型后即可使用 BobAPI 上的 glm-5.3 等模型。
+Cursor 的 Agent 请求需要本地 Bridge 转换协议，默认端口为 8969。
+
+- 准备客户端
+- 设置模型
+- 检查连接
 
 ### 准备工作
 
@@ -1440,7 +1554,7 @@ Source: https://helper.bob-api.com/guides/cursor-custom-model.html
 | 可用模型 | 无法完整接入第三方模型 | BobAPI 节点上的模型，例如 `glm-5.3`；支持流式响应、思考内容和图片输入 |
 | 本机写入内容 | Cursor 设置 | `~/.ai-helper/cursor_config.json`，以及可还原的 Cursor 客户端补丁（修补前自动备份） |
 
-> 如果你使用 Bob API 账号登录 AI Helper 并执行「一键配置」，Cursor 会自动使用「国产Token计划」分组（Bob API 账号下国产模型专用的令牌分组，[分组说明](https://helper.bob-api.com/about.html#groups)）的 API Key，推荐模型为 `glm-5.3`；账号下没有该分组的 Key 时会自动创建。
+> 如果你使用 Bob API 账号登录 AI Helper 并执行「一键配置」，Cursor 会自动使用「Claude code Max」分组（Bob API 账号下 Claude Code 与 Cursor 共用的令牌分组，[分组说明](https://helper.bob-api.com/about.html#groups)）的 API Key，推荐模型为 `claude-sonnet-5-5`；账号下没有该分组的 Key 时会自动创建。手动配置时仍可选择 `glm-5.3` 等其他模型。
 
 ### Bridge 支持哪些能力
 
@@ -1481,19 +1595,23 @@ Bridge 只允许 Cursor Agent 在已授权的工作区内写入或删除文件�
 
 - [Bring your own API key（Cursor 官方的自带 Key 方式）](https://cursor.com/help/models-and-usage/api-keys)
 
-相关教程：[Cursor 自定义模型不生效排查](https://helper.bob-api.com/guides/cursor-custom-model-not-working.html) · [Accio Work 接入第三方模型](https://helper.bob-api.com/guides/accio-work-custom-api.html) · [AI 编程客户端配置文件路径大全](https://helper.bob-api.com/guides/ai-coding-config-paths.html) · [Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [Codex CLI 配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html)
+相关教程：[Cursor 自定义模型不生效排查](https://helper.bob-api.com/guides/cursor-custom-model-not-working.html) · [Accio Work 接入第三方模型](https://helper.bob-api.com/guides/accio-work-custom-api.html) · [AI 编程客户端配置文件路径大全](https://helper.bob-api.com/guides/ai-coding-config-paths.html) · [Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [ChatGPT 桌面端配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html)
 
 源码与问题反馈：[GitHub 仓库（MIT 开源）](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues) · [English version](https://helper.bob-api.com/en/guides/cursor-custom-model.html)
 
 ---
 
-## DeepSeek Harness 怎么接入 Claude、GPT 和国产模型
+## DeepSeek Harness · 按协议分配模型
 
 Source: https://helper.bob-api.com/guides/deepseek-harness-custom-api.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**DeepSeek Harness（DSH）桌面版的模型路由写在 `~/.dsh/profiles/desktop/cordis.patch.yml`，Key 写在 `~/.dsh/.credentials.yaml`。Claude、GPT 和国产模型协议不同，需分三条路由。MIT 开源的 AI Helper 在本机用一个 Bob API 的 API Key 拉取全部可对话模型，按协议写入 `aihelper-*` 路由，自建路由和官方账号原样保留。
+先启动一次桌面版，再用一个密钥导入可用模型。已有路由和官方账号会保留。
+
+- 准备环境
+- 一键配置
+- 手动配置
 
 ### 为什么不同模型要写进不同路由
 
@@ -1563,19 +1681,23 @@ DeepSeek Harness 在启动时读取配置，保存后需要重启客户端才能
 
 不会。官方账号登录、官方 API Key 路由以及你自建的路由都原样保留，AI Helper 只写入它自己托管的 `aihelper-*` 路由和 `AIHELPER_*` 密钥引用；如果默认模型指向官方模型，保存时也保持不变。
 
-相关教程：[Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [Codex CLI 配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html) · [Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html) · [WorkBuddy 配置自定义 API](https://helper.bob-api.com/guides/workbuddy-custom-api.html) · [AI 编程客户端配置文件路径大全](https://helper.bob-api.com/guides/ai-coding-config-paths.html)
+相关教程：[Claude Code 切换 API 地址](https://helper.bob-api.com/guides/claude-code-custom-api.html) · [ChatGPT 桌面端配置自定义 API](https://helper.bob-api.com/guides/codex-cli-custom-api.html) · [Cursor 配置第三方模型](https://helper.bob-api.com/guides/cursor-custom-model.html) · [WorkBuddy 配置自定义 API](https://helper.bob-api.com/guides/workbuddy-custom-api.html) · [AI 编程客户端配置文件路径大全](https://helper.bob-api.com/guides/ai-coding-config-paths.html)
 
 源码与问题反馈：[GitHub 仓库（MIT 开源）](https://github.com/TF49/AI-Helper) · [GitHub Issues](https://github.com/TF49/AI-Helper/issues) · [English version](https://helper.bob-api.com/en/guides/deepseek-harness-custom-api.html)
 
 ---
 
-## macOS 打开 AI Helper 提示“已损坏，无法打开”怎么办
+## macOS · 处理“已损坏”提示
 
 Source: https://helper.bob-api.com/guides/macos-app-damaged.html
 
-适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**安装包本身没有损坏。AI Helper 是 MIT 开源软件，没有经过 Apple 公证，macOS Gatekeeper 会给从网上下载的文件加上隔离标记并阻止打开。打开「终端」执行下面这条命令清除标记，再双击打开即可：
+先确认下载来源、校验值和芯片版本。若无法确认来源，请勿解除隔离。
+
+- 核对版本
+- 查看提示
+- 打开方式
 
 ```
 xattr -cr /Applications/AI\ Helper.app
@@ -1634,13 +1756,17 @@ Apple Silicon 芯片（M1 至 M5 系列）的 Mac 请下载 `aarch64` 版 DMG，
 
 ---
 
-## WorkBuddy 如何配置自定义 API 与多个模型
+## WorkBuddy · 管理多模型配置
 
 Source: https://helper.bob-api.com/guides/workbuddy-custom-api.html
 
-适用于 AI Helper v1.0.88 · Windows 与 macOS · 最后更新 2026-11-24 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.94 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
-**简短回答：**WorkBuddy 的自定义模型保存在 `~/.workbuddy/models.json`，文件是一个 JSON 数组，每个元素就是一个模型（`id`、`url`、`apiKey` 等字段）。往数组里追加记录即可同时使用多个模型。AI Helper 可以写入这些字段，并保留你已有的其他模型。
+模型保存在 ~/.workbuddy/models.json。每条记录对应一个模型，推荐模型排在最前。
+
+- 找到文件
+- 添加模型
+- 调整排序
 
 ### 配置文件在哪里
 
@@ -1747,7 +1873,7 @@ AI Helper 首次修改 WorkBuddy 配置前，会把原始的 models.json（以�
 - 如果文件在 AI Helper 最后一次写入后没有被改动，整个文件恢复为首次接管前的快照。
 - 如果文件之后又被你或 WorkBuddy 修改过，只清理 AI Helper 受管的模型（`vendor` 为 `Custom` 且 `url` 指向 bob-api.com 相关地址的记录），其他内容保留。
 
-注意这个操作会同时处理所有客户端（Claude Code、Codex、Cursor 等），不是只恢复 WorkBuddy。
+注意这个操作会同时处理所有客户端（Claude Code、ChatGPT 桌面端、Cursor 等），不是只恢复 WorkBuddy。
 
 ### 常见问题
 

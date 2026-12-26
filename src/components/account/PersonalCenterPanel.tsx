@@ -571,7 +571,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                       <span>工具与运行环境</span>
                     </h4>
                     <p className="text-[11px] text-slate-400 leading-snug line-clamp-2 group-hover:text-slate-600 dark:group-hover:text-gray-300 transition-colors">
-                      管理 Claude Code、Codex、WorkBuddy 本地运行环境
+                      管理 Claude Code、ChatGPT、WorkBuddy 本地运行环境
                     </p>
                   </div>
                 </div>
@@ -637,7 +637,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                     多端 AI 助手一键同步
                   </h5>
                   <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
-                    支持一键将密钥写入本地 Codex、Claude Code、Accio。
+                    支持一键将密钥写入本地 ChatGPT、Claude Code、Accio。
                   </p>
                 </div>
               </div>

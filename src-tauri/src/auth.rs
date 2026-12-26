@@ -367,6 +367,18 @@ fn parse_api_response_body<T: serde::de::DeserializeOwned>(
                     return Err(msg.to_string());
                 }
             }
+            if let Some(msg) = err_val
+                .get("error")
+                .and_then(|e| e.get("message"))
+                .and_then(|m| m.as_str())
+            {
+                if !msg.is_empty() {
+                    return Err(format!(
+                        "{action_name}异常 (HTTP {}): {msg}",
+                        status.as_u16()
+                    ));
+                }
+            }
         }
         return Err(format!(
             "{action_name}异常 (HTTP {}): {}",
@@ -2398,52 +2410,43 @@ pub async fn get_token_key(token_id: i64) -> Result<String, String> {
     Ok(key)
 }
 
-/// 更新已有 API Key 的所属分组 (调用 PUT /api/token/)
-pub async fn update_user_token_group(
+#[derive(Debug, PartialEq, Eq)]
+enum GroupPatchOutcome {
+    Updated,
+    UnsupportedEndpoint,
+}
+
+async fn send_group_only_patch(
+    base_url: &str,
+    client: &Client,
+    token: &str,
     token_id: i64,
-    new_group: String,
-) -> Result<TokenItem, String> {
-    let _ensure_gate = AUTO_TOKEN_ENSURE_GATE.lock().await;
-    let clean_group = new_group.trim().to_string();
-    if clean_group.is_empty() {
-        return Err("分组名称不能为空".to_string());
-    }
-
-    let (token, client, user_id, epoch) = token_request_context().await?;
-
-    // Only a group-only endpoint is safe here. A full GET -> PUT would replay
-    // stale quota/IP/model fields and overwrite concurrent server-side changes.
-    let group_url = format!("{}/api/token/{}/group", BASE_URL, token_id);
-    // A mutation may commit even if its response is lost. Clear old list
-    // data before sending so ambiguous outcomes cannot be served from cache.
-    invalidate_token_list_caches().await;
-    validate_token_context(user_id, epoch).await?;
-    let resp = match send_bob_request(
+    clean_group: &str,
+) -> Result<GroupPatchOutcome, String> {
+    let group_url = format!("{}/api/token/{}/group", base_url, token_id);
+    let resp = send_bob_request(
         client
             .patch(&group_url)
             .header(AUTHORIZATION, format!("Bearer {}", token))
             .json(&serde_json::json!({ "group": clean_group })),
     )
     .await
-    {
-        Ok(response) => response,
-        Err(error) => {
-            invalidate_token_list_caches().await;
-            validate_token_context(user_id, epoch).await?;
-            return Err(format!(
-                "更新令牌分组网络异常（服务端 group-only 契约不可用）: {error}"
-            ));
-        }
-    };
-    invalidate_token_list_caches().await;
-    validate_token_context(user_id, epoch).await?;
+    .map_err(|error| format!("更新令牌分组网络异常: {error}"))?;
 
     let status = resp.status();
     let text = resp
         .text()
         .await
         .map_err(|e| format!("读取 group-only 更新响应失败: {e}"))?;
-    validate_token_context(user_id, epoch).await?;
+
+    // Bob API servers based on upstream New-API may not expose PATCH /api/token/:id/group
+    // yet and return JSON 404 ("Invalid URL") or 405; fall back only for non-HTML 404/405.
+    if (status == reqwest::StatusCode::NOT_FOUND
+        || status == reqwest::StatusCode::METHOD_NOT_ALLOWED)
+        && !text.trim_start().starts_with('<')
+    {
+        return Ok(GroupPatchOutcome::UnsupportedEndpoint);
+    }
 
     let parsed: ApiResponse<serde_json::Value> =
         parse_api_response_body(status, &text, "更新令牌分组（group-only）")?;
@@ -2456,15 +2459,168 @@ pub async fn update_user_token_group(
         });
     }
 
+    Ok(GroupPatchOutcome::Updated)
+}
+
+async fn fetch_token_detail_for_group_update(
+    base_url: &str,
+    client: &Client,
+    token: &str,
+    user_id: i64,
+    token_id: i64,
+    clean_group: &str,
+) -> Result<serde_json::Value, String> {
+    let get_url = format!("{}/api/token/{}", base_url, token_id);
+    let resp = send_bob_request(
+        client
+            .get(&get_url)
+            .header(AUTHORIZATION, format!("Bearer {}", token)),
+    )
+    .await
+    .map_err(|error| format!("无法读取完整 Token 配置，已停止修改以免清空安全限制: {error}"))?;
+
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|error| format!("无法读取完整 Token 配置，已停止修改以免清空安全限制: {error}"))?;
+
+    let parsed: ApiResponse<serde_json::Value> =
+        parse_api_response_body(status, &text, "读取原令牌信息")?;
+    if !parsed.success {
+        return Err(if parsed.message.is_empty() {
+            "无法读取完整 Token 配置，已停止修改以免清空安全限制".to_string()
+        } else {
+            parsed.message
+        });
+    }
+
+    let mut body = parsed
+        .data
+        .filter(|v| v.is_object())
+        .ok_or_else(|| "无法读取完整 Token 配置，已停止修改以免清空安全限制".to_string())?;
+
+    match body.get("id").and_then(|v| v.as_i64()) {
+        Some(id) if id == token_id => {}
+        _ => {
+            return Err("无法确认原令牌 ID，已停止修改以免误改其他令牌".to_string());
+        }
+    }
+    if let Some(resp_user_id) = body.get("user_id").and_then(|v| v.as_i64()) {
+        if resp_user_id != user_id {
+            return Err("服务端返回的令牌归属账号不匹配，已停止修改".to_string());
+        }
+    }
+
+    body["group"] = serde_json::json!(clean_group);
+    Ok(body)
+}
+
+async fn put_updated_token_detail(
+    base_url: &str,
+    client: &Client,
+    token: &str,
+    body: &serde_json::Value,
+) -> Result<(), String> {
+    let put_url = format!("{}/api/token/", base_url);
+    let resp = send_bob_request(
+        client
+            .put(&put_url)
+            .header(AUTHORIZATION, format!("Bearer {}", token))
+            .json(body),
+    )
+    .await
+    .map_err(|error| format!("更新令牌分组网络异常: {error}"))?;
+
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("读取更新令牌响应失败: {e}"))?;
+
+    let parsed: ApiResponse<serde_json::Value> =
+        parse_api_response_body(status, &text, "更新令牌分组")?;
+    if !parsed.success {
+        return Err(if parsed.message.is_empty() {
+            "更新分组失败，可能您的账号无权使用该分组".to_string()
+        } else {
+            parsed.message
+        });
+    }
+
+    Ok(())
+}
+
+/// 更新已有 API Key 的所属分组（优先调用 PATCH /api/token/:id/group，若服务端未实现则回退 GET /api/token/:id -> PUT /api/token/）
+pub async fn update_user_token_group(
+    token_id: i64,
+    new_group: String,
+) -> Result<TokenItem, String> {
+    let _ensure_gate = AUTO_TOKEN_ENSURE_GATE.lock().await;
+    let clean_group = new_group.trim().to_string();
+    if clean_group.is_empty() {
+        return Err("分组名称不能为空".to_string());
+    }
+
+    let (token, client, user_id, epoch) = token_request_context().await?;
+
+    // Prefer the group-only PATCH contract when supported by the server.
+    // A mutation may commit even if its response is lost. Clear old list
+    // data before sending so ambiguous outcomes cannot be served from cache.
+    invalidate_token_list_caches().await;
+    validate_token_context(user_id, epoch).await?;
+    let patch_outcome =
+        match send_group_only_patch(BASE_URL, &client, &token, token_id, &clean_group).await {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                invalidate_token_list_caches().await;
+                validate_token_context(user_id, epoch).await?;
+                return Err(error);
+            }
+        };
+    invalidate_token_list_caches().await;
+    validate_token_context(user_id, epoch).await?;
+
+    if matches!(patch_outcome, GroupPatchOutcome::UnsupportedEndpoint) {
+        // Fail closed if GET /api/token/:id cannot return the full object; never
+        // reconstruct a synthetic PUT payload that could clear IP/model/quota limits.
+        let body = fetch_token_detail_for_group_update(
+            BASE_URL,
+            &client,
+            &token,
+            user_id,
+            token_id,
+            &clean_group,
+        )
+        .await?;
+        validate_token_context(user_id, epoch).await?;
+        invalidate_token_list_caches().await;
+        let put_result = put_updated_token_detail(BASE_URL, &client, &token, &body).await;
+        invalidate_token_list_caches().await;
+        validate_token_context(user_id, epoch).await?;
+        put_result?;
+    }
+
     let tokens = match get_user_tokens(None, true).await {
         Ok(tokens) => tokens,
         Err(_) => return Err("修改已提交，状态待确认".to_string()),
     };
     validate_token_context(user_id, epoch).await?;
-    let updated = tokens
-        .into_iter()
-        .find(|t| t.id == token_id)
-        .ok_or_else(|| "修改已提交，状态待确认".to_string())?;
+    let updated = match tokens.iter().find(|t| t.id == token_id).cloned() {
+        Some(token) => token,
+        None if tokens.len() >= 100 => {
+            let all_tokens = match get_user_tokens(Some(true), true).await {
+                Ok(tokens) => tokens,
+                Err(_) => return Err("修改已提交，状态待确认".to_string()),
+            };
+            validate_token_context(user_id, epoch).await?;
+            all_tokens
+                .into_iter()
+                .find(|t| t.id == token_id)
+                .ok_or_else(|| "修改已提交，状态待确认".to_string())?
+        }
+        None => return Err("修改已提交，状态待确认".to_string()),
+    };
 
     Ok(updated)
 }
@@ -2714,19 +2870,13 @@ async fn finish_created_token(
     Ok(item)
 }
 
-fn managed_destination(url: &str, default: &str) -> Result<String, String> {
-    let dest = if url.trim().is_empty() {
-        default.to_string()
+/// Account keys always use the BobAPI gateway, never a previous relay's URL.
+fn quick_destination(target: &str) -> String {
+    if target == "workbuddy" {
+        format!("{BASE_URL}/v1")
     } else {
-        url.to_string()
-    };
-    crate::credential_policy::assert_managed_key_destination(
-        &dest,
-        &crate::credential_policy::default_managed_origins(),
-        crate::credential_policy::loopback_http_allowed(),
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(dest)
+        format!("{BASE_URL}/")
+    }
 }
 
 /// 一键配置会按目标 Agent 覆盖为对应分组的推荐模型。
@@ -2735,14 +2885,15 @@ fn managed_destination(url: &str, default: &str) -> Result<String, String> {
 /// 可用渠道中，最终会出现 `model_not_found`，形成“Key 已切换但模型未切换”的
 /// 半配置状态。
 const DEFAULT_CLAUDE_MODEL: &str = "claude-sonnet-5-5";
-const DEFAULT_CODEX_MODEL: &str = "gpt-5.6-sol";
+pub(crate) const DEFAULT_CODEX_MODEL: &str = "gpt-5.6-sol";
 const DEFAULT_DOMESTIC_MODEL: &str = "glm-5.3";
 
 fn default_model_for_target(target: &str) -> Option<&'static str> {
     match target {
-        "codex" | "chatgpt" => Some(DEFAULT_CODEX_MODEL),
-        "claude" => Some(DEFAULT_CLAUDE_MODEL),
-        "workbuddy" | "accio" | "acciowork" | "cursor" => Some(DEFAULT_DOMESTIC_MODEL),
+        "chatgpt" => Some(DEFAULT_CODEX_MODEL),
+        // Cursor 与 Claude Code 共用「Claude code Max」分组，模型需与该分组一致
+        "claude" | "cursor" => Some(DEFAULT_CLAUDE_MODEL),
+        "workbuddy" | "accio" | "acciowork" => Some(DEFAULT_DOMESTIC_MODEL),
         _ => None,
     }
 }
@@ -2770,27 +2921,19 @@ pub async fn apply_api_key_to_agents(
     for target in targets {
         crate::reset::ensure_generation(reset_generation).map_err(|error| error.to_string())?;
         match target.as_str() {
-            "codex" | "chatgpt" => {
+            "chatgpt" => {
                 let model = default_model_for_target(&target)
-                    .expect("已知 Codex 目标必须有默认模型")
+                    .expect("已知 ChatGPT 目标必须有默认模型")
                     .to_string();
                 let key = api_key.clone();
                 let outcome = run_config_blocking(move || {
-                    // 读取当前已有配置
-                    let cur = crate::codex::get_codex_config().ok();
-                    let url = cur
-                        .as_ref()
-                        .map(|c| c.base_url.clone())
-                        .unwrap_or_else(|| "https://bob-api.com/".to_string());
-                    managed_destination(&url, "https://bob-api.com/").and_then(|url| {
-                        crate::codex::set_codex_config_at_generation(
-                            url,
-                            key,
-                            Some(model),
-                            reset_generation,
-                        )
-                        .map_err(|e| e.to_string())
-                    })
+                    crate::codex::set_codex_config_at_generation(
+                        quick_destination(&target),
+                        key,
+                        Some(model),
+                        reset_generation,
+                    )
+                    .map_err(|e| e.to_string())
                 })
                 .await
                 .and_then(|result| result);
@@ -2799,7 +2942,7 @@ pub async fn apply_api_key_to_agents(
                         results.insert("chatgpt".to_string(), true);
                     }
                     Err(e) => {
-                        error!("应用 Key 到 Codex 失败: {e}");
+                        error!("应用 Key 到 ChatGPT 失败: {e}");
                         results.insert("chatgpt".to_string(), false);
                     }
                 }
@@ -2810,20 +2953,13 @@ pub async fn apply_api_key_to_agents(
                     .to_string();
                 let key = api_key.clone();
                 let outcome = run_config_blocking(move || {
-                    let cur = crate::claude::get_claude_config().ok();
-                    let url = cur
-                        .as_ref()
-                        .map(|c| c.base_url.clone())
-                        .unwrap_or_else(|| "https://bob-api.com/".to_string());
-                    managed_destination(&url, "https://bob-api.com/").and_then(|url| {
-                        crate::claude::set_claude_config_at_generation(
-                            url,
-                            key,
-                            Some(model),
-                            reset_generation,
-                        )
-                        .map_err(|e| e.to_string())
-                    })
+                    crate::claude::set_claude_config_at_generation(
+                        quick_destination(&target),
+                        key,
+                        Some(model),
+                        reset_generation,
+                    )
+                    .map_err(|e| e.to_string())
                 })
                 .await
                 .and_then(|result| result);
@@ -2843,12 +2979,7 @@ pub async fn apply_api_key_to_agents(
                     .to_string();
                 let key = api_key.clone();
                 let outcome = run_config_blocking(move || {
-                    let cur = crate::workbuddy::get_workbuddy_config().ok();
-                    let url = cur
-                        .as_ref()
-                        .map(|c| c.base_url.clone())
-                        .unwrap_or_else(|| "https://bob-api.com/v1".to_string());
-                    let url = managed_destination(&url, "https://bob-api.com/v1")?;
+                    let url = quick_destination(&target);
                     let payload = crate::workbuddy::WorkbuddySavePayload {
                         url,
                         api_key: key,
@@ -2888,16 +3019,7 @@ pub async fn apply_api_key_to_agents(
             }
             "accio" | "acciowork" => {
                 let cur = run_config_blocking(crate::accio::config::load_accio_config).await?;
-                let base_url = if cur.base_url.is_empty() {
-                    "https://bob-api.com/".to_string()
-                } else {
-                    cur.base_url
-                };
-                if let Err(e) = managed_destination(&base_url, "https://bob-api.com/") {
-                    error!("应用 Key 到 AccioWork 失败: {e}");
-                    results.insert("acciowork".to_string(), false);
-                    continue;
-                }
+                let base_url = quick_destination(&target);
                 let model = default_model_for_target(&target)
                     .expect("已知 Accio Work 目标必须有默认模型")
                     .to_string();
@@ -2958,16 +3080,7 @@ pub async fn apply_api_key_to_agents(
             "cursor" => {
                 let cur = run_config_blocking(crate::cursor::config::load_cursor_config).await?;
                 let old_fp = crate::cursor::model_source_fingerprint(&cur.base_url, &cur.api_key);
-                let base_url = if cur.base_url.is_empty() {
-                    "https://bob-api.com/".to_string()
-                } else {
-                    cur.base_url
-                };
-                if let Err(e) = managed_destination(&base_url, "https://bob-api.com/") {
-                    error!("应用 Key 到 Cursor 失败: {e}");
-                    results.insert("cursor".to_string(), false);
-                    continue;
-                }
+                let base_url = quick_destination(&target);
                 // 与 set_cursor_config 保持一致：Key 或地址变化后旧模型缓存失效
                 let new_fp = crate::cursor::model_source_fingerprint(&base_url, &api_key);
                 let source_changed = old_fp != new_fp;
@@ -4064,15 +4177,42 @@ mod tests {
     }
 
     #[test]
+    fn one_click_destinations_use_the_managed_gateway() {
+        for target in [
+            "chatgpt",
+            "claude",
+            "workbuddy",
+            "accio",
+            "acciowork",
+            "cursor",
+        ] {
+            let url = quick_destination(target);
+            assert_eq!(
+                url,
+                if target == "workbuddy" {
+                    "https://bob-api.com/v1"
+                } else {
+                    "https://bob-api.com/"
+                }
+            );
+            crate::credential_policy::assert_managed_key_destination(
+                &url,
+                &crate::credential_policy::default_managed_origins(),
+                false,
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
     fn one_click_configuration_uses_the_model_for_each_target_group() {
         for (target, expected) in [
-            ("codex", DEFAULT_CODEX_MODEL),
             ("chatgpt", DEFAULT_CODEX_MODEL),
             ("claude", DEFAULT_CLAUDE_MODEL),
             ("workbuddy", DEFAULT_DOMESTIC_MODEL),
             ("accio", DEFAULT_DOMESTIC_MODEL),
             ("acciowork", DEFAULT_DOMESTIC_MODEL),
-            ("cursor", DEFAULT_DOMESTIC_MODEL),
+            ("cursor", DEFAULT_CLAUDE_MODEL),
         ] {
             assert_eq!(default_model_for_target(target), Some(expected));
         }
@@ -4960,6 +5100,285 @@ mod tests {
         assert!(!fs::read_to_string(&store.path)
             .unwrap()
             .contains("fake-http-cookie"));
+        server.join().unwrap();
+    }
+
+    fn read_http_request(socket: &mut std::net::TcpStream) -> (String, String, String) {
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let header_end;
+        loop {
+            let n = socket.read(&mut chunk).unwrap();
+            assert!(n > 0, "unexpected EOF while reading HTTP headers");
+            buf.extend_from_slice(&chunk[..n]);
+            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                header_end = pos + 4;
+                break;
+            }
+        }
+        let header_text = String::from_utf8_lossy(&buf[..header_end]).to_string();
+        let content_length = header_text
+            .lines()
+            .find_map(|line| {
+                let (name, val) = line.split_once(':')?;
+                if name.eq_ignore_ascii_case("content-length") {
+                    val.trim().parse::<usize>().ok()
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(0);
+        while buf.len() < header_end + content_length {
+            let n = socket.read(&mut chunk).unwrap();
+            assert!(n > 0, "unexpected EOF while reading HTTP body");
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        let mut first_line = header_text.lines().next().unwrap().split_whitespace();
+        let method = first_line.next().unwrap().to_string();
+        let path = first_line.next().unwrap().to_string();
+        let body =
+            String::from_utf8_lossy(&buf[header_end..header_end + content_length]).to_string();
+        (method, path, body)
+    }
+
+    fn write_http_response(
+        socket: &mut std::net::TcpStream,
+        status_line: &str,
+        content_type: &str,
+        body: &str,
+    ) {
+        write!(
+            socket,
+            "HTTP/1.1 {status_line}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn token_group_update_prefers_group_only_patch_when_supported() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let (method, path, body) = read_http_request(&mut socket);
+            assert_eq!(method, "PATCH");
+            assert_eq!(path, "/api/token/34625/group");
+            let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(json["group"], "Codex-不降质");
+            write_http_response(
+                &mut socket,
+                "200 OK",
+                "application/json",
+                r#"{"success":true}"#,
+            );
+        });
+
+        let client = Client::builder().no_proxy().build().unwrap();
+        let base_url = format!("http://{addr}");
+        let outcome =
+            send_group_only_patch(&base_url, &client, "fake-token", 34625, "Codex-不降质")
+                .await
+                .unwrap();
+        assert_eq!(outcome, GroupPatchOutcome::Updated);
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn token_group_update_falls_back_to_get_then_put_on_404_invalid_url() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            // 1. PATCH /api/token/34625/group -> 404 Invalid URL
+            let (mut s1, _) = listener.accept().unwrap();
+            let (m1, p1, _) = read_http_request(&mut s1);
+            assert_eq!(
+                (m1.as_str(), p1.as_str()),
+                ("PATCH", "/api/token/34625/group")
+            );
+            write_http_response(
+                &mut s1,
+                "404 Not Found",
+                "application/json",
+                r#"{"error":{"message":"Invalid URL (PATCH /api/token/34625/group)","type":"invalid_request_error","param":"","code":""}}"#,
+            );
+
+            // 2. GET /api/token/34625 -> full token object
+            let (mut s2, _) = listener.accept().unwrap();
+            let (m2, p2, _) = read_http_request(&mut s2);
+            assert_eq!((m2.as_str(), p2.as_str()), ("GET", "/api/token/34625"));
+            write_http_response(
+                &mut s2,
+                "200 OK",
+                "application/json",
+                r#"{"success":true,"data":{"id":34625,"user_id":42,"name":"国产模型专属令牌","group":"国产Token计划","remain_quota":500000,"unlimited_quota":false,"model_limits_enabled":true,"model_limits":"gpt-5","allow_ips":"1.2.3.4"}}"#,
+            );
+
+            // 3. PUT /api/token/ -> verify non-group fields preserved
+            let (mut s3, _) = listener.accept().unwrap();
+            let (m3, p3, b3) = read_http_request(&mut s3);
+            assert_eq!((m3.as_str(), p3.as_str()), ("PUT", "/api/token/"));
+            let put_json: serde_json::Value = serde_json::from_str(&b3).unwrap();
+            assert_eq!(put_json["id"], 34625);
+            assert_eq!(put_json["group"], "Codex-不降质");
+            assert_eq!(put_json["remain_quota"], 500000);
+            assert_eq!(put_json["unlimited_quota"], false);
+            assert_eq!(put_json["model_limits_enabled"], true);
+            assert_eq!(put_json["model_limits"], "gpt-5");
+            assert_eq!(put_json["allow_ips"], "1.2.3.4");
+            write_http_response(&mut s3, "200 OK", "application/json", r#"{"success":true}"#);
+        });
+
+        let client = Client::builder().no_proxy().build().unwrap();
+        let base_url = format!("http://{addr}");
+        let outcome =
+            send_group_only_patch(&base_url, &client, "fake-token", 34625, "Codex-不降质")
+                .await
+                .unwrap();
+        assert_eq!(outcome, GroupPatchOutcome::UnsupportedEndpoint);
+
+        let body = fetch_token_detail_for_group_update(
+            &base_url,
+            &client,
+            "fake-token",
+            42,
+            34625,
+            "Codex-不降质",
+        )
+        .await
+        .unwrap();
+        put_updated_token_detail(&base_url, &client, "fake-token", &body)
+            .await
+            .unwrap();
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn token_group_update_does_not_treat_403_or_html_404_as_unsupported_endpoint() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut s1, _) = listener.accept().unwrap();
+            let _ = read_http_request(&mut s1);
+            write_http_response(
+                &mut s1,
+                "403 Forbidden",
+                "application/json",
+                r#"{"success":false,"message":"无权操作"}"#,
+            );
+
+            let (mut s2, _) = listener.accept().unwrap();
+            let _ = read_http_request(&mut s2);
+            write_http_response(
+                &mut s2,
+                "404 Not Found",
+                "text/html",
+                "<html><body>Blocked</body></html>",
+            );
+
+            let (mut s3, _) = listener.accept().unwrap();
+            let _ = read_http_request(&mut s3);
+            write_http_response(
+                &mut s3,
+                "405 Method Not Allowed",
+                "application/json",
+                r#"{"error":{"message":"Method Not Allowed"}}"#,
+            );
+        });
+
+        let client = Client::builder().no_proxy().build().unwrap();
+        let base_url = format!("http://{addr}");
+        let err1 = send_group_only_patch(&base_url, &client, "fake-token", 34625, "Codex-不降质")
+            .await
+            .unwrap_err();
+        assert!(err1.contains("无权操作"), "{err1}");
+
+        let err2 = send_group_only_patch(&base_url, &client, "fake-token", 34625, "Codex-不降质")
+            .await
+            .unwrap_err();
+        assert!(err2.contains("网络拦截"), "{err2}");
+
+        let outcome3 =
+            send_group_only_patch(&base_url, &client, "fake-token", 34625, "Codex-不降质")
+                .await
+                .unwrap();
+        assert_eq!(outcome3, GroupPatchOutcome::UnsupportedEndpoint);
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn token_group_update_fallback_fails_closed_on_mismatched_or_missing_detail() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut s1, _) = listener.accept().unwrap();
+            let _ = read_http_request(&mut s1);
+            write_http_response(
+                &mut s1,
+                "200 OK",
+                "application/json",
+                r#"{"success":true,"data":{"id":99999,"user_id":42,"group":"old"}}"#,
+            );
+
+            let (mut s2, _) = listener.accept().unwrap();
+            let _ = read_http_request(&mut s2);
+            write_http_response(
+                &mut s2,
+                "200 OK",
+                "application/json",
+                r#"{"success":true,"data":{"id":34625,"user_id":99,"group":"old"}}"#,
+            );
+
+            let (mut s3, _) = listener.accept().unwrap();
+            let _ = read_http_request(&mut s3);
+            write_http_response(
+                &mut s3,
+                "200 OK",
+                "application/json",
+                r#"{"success":true,"data":null}"#,
+            );
+        });
+
+        let client = Client::builder().no_proxy().build().unwrap();
+        let base_url = format!("http://{addr}");
+        let err1 = fetch_token_detail_for_group_update(
+            &base_url,
+            &client,
+            "fake-token",
+            42,
+            34625,
+            "Codex-不降质",
+        )
+        .await
+        .unwrap_err();
+        assert!(err1.contains("ID"), "{err1}");
+
+        let err2 = fetch_token_detail_for_group_update(
+            &base_url,
+            &client,
+            "fake-token",
+            42,
+            34625,
+            "Codex-不降质",
+        )
+        .await
+        .unwrap_err();
+        assert!(err2.contains("归属账号"), "{err2}");
+
+        let err3 = fetch_token_detail_for_group_update(
+            &base_url,
+            &client,
+            "fake-token",
+            42,
+            34625,
+            "Codex-不降质",
+        )
+        .await
+        .unwrap_err();
+        assert!(err3.contains("完整 Token 配置"), "{err3}");
         server.join().unwrap();
     }
 }

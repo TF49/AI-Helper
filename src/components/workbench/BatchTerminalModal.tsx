@@ -10,6 +10,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { accountGateway } from "../../types";
+import { getGroupClientRestriction } from "../../lib/groupRestrictions";
+import { isChatgptKeyRestoreWarning } from "../../lib/utils";
 import {
   OpenAIIcon,
   ClaudeIcon,
@@ -72,7 +75,7 @@ export interface BatchTerminalModalProps {
   targets: BatchApplyTarget[];
   onResolveKey: (
     target: BatchApplyTarget,
-  ) => Promise<{ key: string; token: TokenItem | null } | null>;
+  ) => Promise<{ key: string; token: TokenItem | null; usableGroup?: Record<string, string> } | null>;
   onSuccess?: () => void;
   /** Stops an in-flight deployment from writing after an auth/session change. */
   isSessionCurrent?: () => boolean;
@@ -80,7 +83,7 @@ export interface BatchTerminalModalProps {
 
 const TARGET_DISPLAY_NAMES: Record<BatchApplyTarget, string> = {
   claude: "Claude Code",
-  chatgpt: "Codex",
+  chatgpt: "ChatGPT / Codex",
   cursor: "Cursor IDE",
   workbuddy: "WorkBuddy",
   acciowork: "Accio Work",
@@ -90,16 +93,16 @@ const TARGET_DISPLAY_NAMES: Record<BatchApplyTarget, string> = {
 const TARGET_MODELS: Record<BatchApplyTarget, string> = {
   claude: "claude-sonnet-5-5",
   chatgpt: "gpt-5.6-sol",
-  cursor: "glm-5.3",
+  cursor: "claude-sonnet-5-5",
   workbuddy: "glm-5.3",
   acciowork: "glm-5.3",
   dsh: DSH_QUICK_MODEL,
 };
 
 const TARGET_GROUPS: Record<BatchApplyTarget, string> = {
-  claude: "CC-Kiro-Max",
+  claude: "Claude code Max",
   chatgpt: "Codex-不降质",
-  cursor: "国产Token计划",
+  cursor: "Claude code Max",
   workbuddy: "国产Token计划",
   acciowork: "国产Token计划",
   dsh: DSH_QUICK_GROUP,
@@ -226,10 +229,15 @@ export function BatchTerminalModal({
     addLog(`🚀 正在执行 ${targetName} 重启/拉起流程...`, "info");
     try {
       const result = await restartTargetApp(target);
-      addLog(`✓ ${result}`, "success");
+      const restoreWarning = isChatgptKeyRestoreWarning(result);
+      addLog(result, restoreWarning ? "warn" : "success");
       setRunningApps((prev) => ({ ...prev, [target]: true }));
-      toast.success(`${targetName} 操作成功！`);
-      setCountdown(6);
+      if (restoreWarning) {
+        toast.warning(result);
+      } else {
+        toast.success(`${targetName} 操作成功！`);
+        setCountdown(6);
+      }
     } catch (err) {
       addLog(`❌ 重启失败: ${err}`, "error");
       toast.error(`重启失败: ${err}`);
@@ -265,8 +273,7 @@ export function BatchTerminalModal({
       const targetName = TARGET_DISPLAY_NAMES[target];
       const model = TARGET_MODELS[target];
       const group = TARGET_GROUPS[target];
-      const defaultUrl =
-        target === "workbuddy" ? "https://bob-api.com/v1" : "https://bob-api.com/";
+      const defaultUrl = accountGateway(target);
 
       setCurrentTarget(target);
       setProgressIndex(i + 1);
@@ -291,6 +298,18 @@ export function BatchTerminalModal({
         continue;
       }
 
+      const restriction = getGroupClientRestriction(resolved.token?.group, {
+        toolId: target,
+        toolName: targetName,
+        usableGroup: resolved.usableGroup,
+      });
+      if (restriction && !restriction.isTargetCompatible) {
+        addLog(restriction.message, "error");
+        addLog(restriction.suggestion, "dim");
+        failCount++;
+        continue;
+      }
+      if (restriction) addLog(restriction.message, "warn");
       addLog(`✓ 密钥已就绪: ${maskApiKey(resolved.key)}`, "dim");
 
       try {
@@ -344,7 +363,7 @@ export function BatchTerminalModal({
           const accCfg = await getAccioConfig();
           if (!isCurrent()) return;
           const payload: AccioConfig = {
-            base_url: accCfg?.base_url?.trim() || defaultUrl,
+            base_url: defaultUrl,
             api_key: resolved.key.trim(),
             model: model.trim(),
             bridge_port: accCfg?.bridge_port || 8787,
@@ -366,7 +385,7 @@ export function BatchTerminalModal({
           const curCfg = await getCursorConfig();
           if (!isCurrent()) return;
           const payload: CursorConfig = {
-            base_url: curCfg?.base_url?.trim() || defaultUrl,
+            base_url: defaultUrl,
             api_key: resolved.key.trim(),
             model: model.trim(),
             bridge_port: curCfg?.bridge_port || 8969,

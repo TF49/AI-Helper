@@ -8,6 +8,8 @@ mod auth;
 mod autostart;
 mod claude;
 mod codex;
+#[cfg(any(target_os = "macos", test))]
+mod codex_login;
 mod credential_policy;
 mod cursor;
 mod deepseek_harness;
@@ -980,6 +982,17 @@ async fn get_pricing_data() -> Result<auth::PricingResponse, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(all(target_os = "macos", not(test)))]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(codex_login::LOGIN_ARG)) {
+        // Run without a webview or tray. The login keychain may still be unlocking.
+        for delay in [0, 2, 5, 10, 20] {
+            std::thread::sleep(std::time::Duration::from_secs(delay));
+            if codex_login::restore_session().is_ok() {
+                return;
+            }
+        }
+        std::process::exit(1);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_log::Builder::default().build())
         .plugin(tauri_plugin_process::init())

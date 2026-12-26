@@ -404,6 +404,7 @@ export function ClaudePanel() {
                     badgeText="settings.json"
                     value={apiKey}
                     destinationUrl={url}
+                    onDestinationChange={setUrl}
                     onChange={setApiKey}
                     placeholder="sk-ant-... (填入 BobAPI 密钥)"
                     storageLocation="~/.claude/settings.json"
@@ -411,6 +412,7 @@ export function ClaudePanel() {
                     toolName="Claude Code"
                     toolId="claude"
                     onBoundTokenChange={onBoundTokenChange}
+                    resolvedGroup={apiKeyGroup}
                   />
                 </SpotlightCard>
               )}
@@ -444,6 +446,8 @@ export function ClaudePanel() {
                 <ConfigConfirmStep
                   spotlightColor="rgba(255, 255, 255, 0.08)"
                   totalSteps={TOTAL_STEPS}
+                  targetToolId="claude"
+                  targetToolName="Claude Code"
                   confirmed={configConfirmed}
                   onConfirmedChange={setConfigConfirmed}
                   onEditStep={goToStep}
@@ -566,6 +570,7 @@ export function ClaudePanel() {
         type="claude"
         url={url}
         apiKey={apiKey}
+        apiKeyGroup={apiKeyGroup}
         model={model}
         onSuccess={() => {
           setConfigExists(true);

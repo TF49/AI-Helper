@@ -179,13 +179,13 @@ export function QuickToolsModal({
               <p>
                 •{" "}
                 <strong className="text-slate-800 dark:text-gray-200">
-                  ChatGPT (Codex)
+                  ChatGPT / Codex
                 </strong>
-                : API Key 与对应网关地址一起保存在当前用户的私有配置文件{" "}
+                的网关地址和模型写入{" "}
                 <code className="text-blue-600 dark:text-blue-300 font-mono font-medium">
                   ~/.codex/config.toml
                 </code>
-                。
+                。macOS 在登录钥匙串保存密钥，Windows 使用用户环境变量 CUSTOM_OPENAI_API_KEY。
               </p>
               <p>
                 •{" "}

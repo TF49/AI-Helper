@@ -6,6 +6,7 @@ import {
   testCodexStream,
   testWorkbuddyStream,
 } from "./api";
+import { accountGateway } from "../types";
 import type {
   ApiTestResult,
   DshRouteKind,
@@ -16,7 +17,7 @@ import type {
 
 /** 大厅一键配置 / 批量配置为 DeepSeek Harness 自动挑选令牌时的推荐分组与首选默认模型 */
 export const DSH_QUICK_GROUP = "国产Token计划";
-export const DSH_QUICK_URL = "https://bob-api.com/";
+export const DSH_QUICK_URL = accountGateway("dsh");
 export const DSH_QUICK_MODEL = "deepseek-v4.1-flash";
 
 /** DeepSeek Harness 只绑定一个令牌；沿用历史 ID，已有的绑定记录不会丢失 */
@@ -98,8 +99,7 @@ export async function buildDshQuickPayload(
   const config = await getDshConfig();
   if (!isCurrent()) throw new Error("已取消");
   if (config.read_error) throw new Error(config.read_error);
-  const current = dshCurrentSelection(config);
-  const url = current?.url ?? DSH_QUICK_URL;
+  const url = DSH_QUICK_URL;
 
   let fetched: string[] | null = null;
   let fetchError: string | null = null;

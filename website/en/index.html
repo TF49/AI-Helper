@@ -4,9 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bob AI Helper: API &amp; Model Setup for Cursor, Claude Code, Codex</title>
+  <title>Bob AI Helper: API &amp; Model Setup for Cursor, Claude Code, ChatGPT</title>
   <meta name="description"
-    content="Free, open-source desktop app for Windows and macOS that sets the API endpoint, key and model for Cursor, Claude Code, Codex CLI, WorkBuddy, Accio Work and DeepSeek Harness.">
+    content="Free, open-source desktop app for Windows and macOS that sets the API endpoint, key and model for Cursor, Claude Code, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness.">
   <link rel="canonical" href="https://helper.bob-api.com/en/">
   <link rel="alternate" hreflang="zh-CN" href="https://helper.bob-api.com/">
   <link rel="alternate" hreflang="en" href="https://helper.bob-api.com/en/">
@@ -16,13 +16,15 @@
   <meta property="og:site_name" content="Bob AI Helper">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="zh_CN">
-  <meta property="og:title" content="Bob AI Helper: Configure Cursor, Claude Code and Codex in one place">
-  <meta property="og:description" content="Free, open-source (MIT) desktop app for Windows and macOS that sets the API endpoint, key and model for seven AI coding clients. Pick the BobAPI official node, enter your API key and model, and AI Helper writes the config.">
+  <meta property="og:title" content="Bob AI Helper: Configure Cursor, Claude Code and ChatGPT in one place">
+  <meta property="og:description" content="Free, open-source (MIT) desktop app for Windows and macOS that sets the API endpoint, key and model for six AI coding clients. Pick the BobAPI official node, enter your API key and model, and AI Helper writes the config.">
   <meta property="og:url" content="https://helper.bob-api.com/en/">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.88-1">
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/style.css?v=bc49a38b7e75">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -31,9 +33,9 @@
         "@type": "WebPage",
         "@id": "https://helper.bob-api.com/en/#webpage",
         "url": "https://helper.bob-api.com/en/",
-        "name": "Bob AI Helper: Configure API Endpoints and Models for Cursor, Claude Code and Codex",
+        "name": "Bob AI Helper: Configure API Endpoints and Models for Cursor, Claude Code and ChatGPT",
         "inLanguage": "en",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-12-23",
         "isPartOf": { "@id": "https://helper.bob-api.com/#website" },
         "about": { "@id": "https://helper.bob-api.com/#software" },
         "primaryImageOfPage": "https://helper.bob-api.com/assets/app-preview.png",
@@ -44,20 +46,20 @@
         "@id": "https://helper.bob-api.com/#software",
         "name": "Bob AI Helper",
         "alternateName": ["AI Helper"],
-        "description": "Free, MIT-licensed desktop app for Windows and macOS that configures the API endpoint, API key and model for Cursor, Claude Code, OpenAI Codex CLI, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness, with streaming connection tests, a local protocol bridge for Cursor and Accio Work, and protocol-based route splitting for DeepSeek Harness.",
+        "description": "Free, MIT-licensed desktop app for Windows and macOS that configures the API endpoint, API key and model for Cursor, Claude Code, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness, with streaming connection tests, a local protocol bridge for Cursor and Accio Work, and protocol-based route splitting for DeepSeek Harness.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows 10, Windows 11, macOS 11+",
-        "softwareVersion": "1.0.88",
+        "softwareVersion": "1.0.94",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
         "downloadUrl": "https://github.com/TF49/AI-Helper/releases/latest",
         "codeRepository": "https://github.com/TF49/AI-Helper",
         "screenshot": "https://helper.bob-api.com/assets/app-preview.png",
         "featureList": [
-          "Detects Claude Code, OpenAI Codex CLI, ChatGPT Desktop, Cursor, WorkBuddy, Accio Work and DeepSeek Harness",
+          "Detects Claude Code, ChatGPT Desktop, Cursor, WorkBuddy, Accio Work and DeepSeek Harness",
           "Writes the API endpoint, API key and model to each client's local config file",
           "Built-in BobAPI official node (https://bob-api.com/) and TaijiAI backup node (https://taijiai.online/); enter an API key or sign in for one-click setup",
-          "Real streaming connection test before saving",
+          "Real streaming connection tests",
           "Local Connect-RPC / HTTP2 bridge for Cursor (default 127.0.0.1:8969)",
           "Local bridge for Accio Work (default 127.0.0.1:8787)",
           "Splits one API key across DeepSeek Harness routes by protocol: aihelper-claude, aihelper-codex, aihelper-cn",
@@ -73,56 +75,19 @@
         "@id": "https://helper.bob-api.com/en/#faq",
         "inLanguage": "en",
         "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "What is Bob AI Helper?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Bob AI Helper (shown in the app as AI Helper) is a free, MIT-licensed desktop app for Windows and macOS that sets the API endpoint, API key and model for AI coding clients: Cursor, Claude Code, OpenAI Codex CLI, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness. It finds the clients installed on your machine, runs a streaming connection test, writes their local config files once it passes, and launches or restarts the client when needed." }
-          },
-          {
-            "@type": "Question",
-            "name": "Which AI coding clients are supported, and where does each config go?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Seven clients: Claude Code (~/.claude/settings.json), OpenAI Codex CLI (~/.codex/config.toml), Cursor (~/.ai-helper/cursor_config.json, connected through a local bridge), WorkBuddy (~/.workbuddy/models.json), Accio Work (~/.ai-helper/accio_config.json, connected through a local bridge), DeepSeek Harness desktop (~/.dsh/profiles/desktop/cordis.patch.yml, or under DSH_HOME if it is set), and ChatGPT Desktop (install detection, launch and device management only)." }
-          },
-          {
-            "@type": "Question",
-            "name": "Which API endpoints can I use?",
-            "acceptedAnswer": { "@type": "Answer", "text": "AI Helper works with the BobAPI service. Every client panel offers two built-in nodes: the BobAPI official node (https://bob-api.com/, recommended) and the TaijiAI accelerated node (https://taijiai.online/, a backup line). Choose a node, then enter your API key and model by hand, or sign in to a Bob API account and use one-click setup. You can also fetch the model list from the selected node. There is no field for other URLs, and HTTPS is required. Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node. The first time you use a hand-entered key with a node, AI Helper asks you to confirm it for that node (确认用于此节点) before it can test, fetch models or save." }
-          },
-          {
-            "@type": "Question",
-            "name": "What does one-click setup configure, and what are the \"groups\"?",
-            "acceptedAnswer": { "@type": "Answer", "text": "One-click setup requires signing in to a Bob API account (Bob API is the related API service). For each client it picks an API key from the matching key group and a recommended model: Claude Code uses the CC-Kiro-Max group with claude-sonnet-5-5; Codex CLI and ChatGPT use the Codex-不降质 group with gpt-5.6-sol; Cursor, WorkBuddy and Accio Work use the 国产Token计划 (Chinese models) group with glm-5.3; DeepSeek Harness uses the 国产Token计划 key and writes every chat model available to it, with deepseek-v4.1-flash as the default. A group is simply the name of an API-key group inside a Bob API account, not a model name. If a group has no key yet, AI Helper creates one. With manual setup you don't need to sign in: type your API key and model yourself." }
-          },
-          {
-            "@type": "Question",
-            "name": "Will AI Helper overwrite my existing configuration?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. AI Helper only changes the fields it needs: API endpoint, key and model. Other settings in Claude Code, Codex and WorkBuddy are kept, and models you added to WorkBuddy yourself are not removed. For DeepSeek Harness it only writes aihelper-* routes and AIHELPER_* key references; your own routes, comments and official-account routes are kept byte for byte. A snapshot is saved before the first change and can be restored from Settings. Backing up important configs yourself is still a good idea." }
-          },
-          {
-            "@type": "Question",
-            "name": "Is my API key uploaded anywhere?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. All configuration is written locally, and session credentials are protected with DPAPI on Windows and the Keychain on macOS. Your API key is only sent to the BobAPI node you selected, when you run a connection test or when the AI coding client makes model requests." }
-          },
-          {
-            "@type": "Question",
-            "name": "Why does Cursor need a local bridge?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Part of Cursor's traffic uses Connect-RPC / HTTP2 and internal message formats, so changing an OpenAI base URL alone cannot fully connect a third-party model. AI Helper runs a bridge on your machine (127.0.0.1:8969 by default) that translates between Cursor's requests and the OpenAI-style API of the BobAPI node, with support for streaming, reasoning output and image input. The patch to the Cursor client can be reverted at any time." }
-          },
-          {
-            "@type": "Question",
-            "name": "Does configuring DeepSeek Harness touch my official DeepSeek account?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. AI Helper only configures the DeepSeek Harness desktop profile (~/.dsh/profiles/desktop/cordis.patch.yml, or under DSH_HOME if it is set) and only writes aihelper-* routes and AIHELPER_* key references. Your official DeepSeek account sign-in, the official API-key route (api.deepseek.com) and your own routes are left as they are, and a default model that points at an official model is kept. Launch DeepSeek Harness once before first use so it can initialize, and restart it after saving to see the new routes." }
-          },
-          {
-            "@type": "Question",
-            "name": "Is AI Helper free and open source?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Yes. AI Helper is open source under the MIT license, with its source code on GitHub (TF49/AI-Helper), and free for both individuals and companies. The app itself costs nothing; model usage is billed by your BobAPI account." }
-          },
-          {
-            "@type": "Question",
-            "name": "Which macOS build should I download, and what if macOS says the app is damaged?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Download the aarch64 DMG for Apple Silicon Macs (M1 to M5 series, including Pro, Max and Ultra) and the x64 DMG for Intel Macs; macOS 11 or later is required. If macOS says the app is damaged or that the developer cannot be verified, that is Gatekeeper quarantining an app that is not notarized by Apple. Run xattr -cr /Applications/AI\\ Helper.app in Terminal, or Control-click the app in Finder and choose Open." }
-          }
+          {"@type": "Question", "name": "What does Bob AI Helper do?", "acceptedAnswer": {"@type": "Answer", "text": "Set up Cursor, Claude Code, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness on Windows or macOS. The desktop app currently uses Chinese."}},
+          {"@type": "Question", "name": "Where are my settings saved?", "acceptedAnswer": {"@type": "Answer", "text": "AI Helper writes to each client’s own files, including ~/.claude/settings.json and ~/.codex/config.toml. See all paths (Chinese)."}},
+          {"@type": "Question", "name": "Which API endpoints can I use?", "acceptedAnswer": {"@type": "Answer", "text": "Choose the official BobAPI node or the TaijiAI backup. Confirm the destination before using a manually entered key for the first time."}},
+          {"@type": "Question", "name": "How does one-click setup work?", "acceptedAnswer": {"@type": "Answer", "text": "Sign in to Bob API on the official node. Claude Code and Cursor share a key group, as do WorkBuddy and Accio Work. AI Helper creates missing keys for you."}},
+          {"@type": "Question", "name": "Will I lose my existing settings?", "acceptedAnswer": {"@type": "Answer", "text": "Only connection settings change. Restore the original snapshot from Settings at any time."}},
+          {"@type": "Question", "name": "Where does my key go?", "acceptedAnswer": {"@type": "Answer", "text": "Configuration stays on your device. Tests and model requests send the key to your chosen API node."}},
+          {"@type": "Question", "name": "Why does Cursor need a bridge?", "acceptedAnswer": {"@type": "Answer", "text": "The local bridge at 127.0.0.1:8969 translates Connect-RPC requests for your model API. You can undo the client patch."}},
+          {"@type": "Question", "name": "Can I keep my DeepSeek account?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Your official login and custom routes stay intact. Launch the desktop app once before setup, then restart it. Read the guide."}},
+          {"@type": "Question", "name": "Do I need an account?", "acceptedAnswer": {"@type": "Answer", "text": "One-click setup requires a Bob API account. You can also enter a key manually without signing in."}},
+          {"@type": "Question", "name": "Is AI Helper free?", "acceptedAnswer": {"@type": "Answer", "text": "The desktop app is free under the MIT license. Bob API charges separately for model usage."}},
+          {"@type": "Question", "name": "Which Mac build should I use?", "acceptedAnswer": {"@type": "Answer", "text": "Check About This Mac. Choose ARM64 for Apple Silicon or x64 for Intel. Both require macOS 11 or later."}},
+          {"@type": "Question", "name": "What if macOS says the app is damaged?", "acceptedAnswer": {"@type": "Answer", "text": "Verify the download source and checksum, then follow the macOS guide."}},
+          {"@type": "Question", "name": "Can it find tools installed with Homebrew or NVM?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. AI Helper checks common Homebrew paths and Node.js installations managed by NVM."}}
         ]
       },
       {
@@ -132,7 +97,7 @@
         "itemListElement": [
           { "@type": "ListItem", "position": 1, "name": "How to use glm-5.3 and other third-party models in Cursor", "url": "https://helper.bob-api.com/en/guides/cursor-custom-model.html" },
           { "@type": "ListItem", "position": 2, "name": "How to change the API endpoint and model in Claude Code", "url": "https://helper.bob-api.com/en/guides/claude-code-custom-api.html" },
-          { "@type": "ListItem", "position": 3, "name": "How to use a custom API endpoint with OpenAI Codex CLI", "url": "https://helper.bob-api.com/en/guides/codex-cli-custom-api.html" },
+          { "@type": "ListItem", "position": 3, "name": "How to use a custom API endpoint with the ChatGPT desktop app", "url": "https://helper.bob-api.com/en/guides/codex-cli-custom-api.html" },
           { "@type": "ListItem", "position": 4, "name": "How to connect DeepSeek Harness to Claude, GPT and Chinese models", "url": "https://helper.bob-api.com/en/guides/deepseek-harness-custom-api.html" },
           { "@type": "ListItem", "position": 5, "name": "How to fix the \"AI Helper is damaged\" warning on macOS", "url": "https://helper.bob-api.com/en/guides/macos-app-damaged.html" }
         ]
@@ -143,196 +108,1424 @@
 </head>
 
 <body>
-  <header class="doc-nav">
-    <div class="doc-nav-inner">
-      <a class="doc-brand" href="/en/"><img src="/assets/logo.png" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
-      <nav class="doc-nav-links" aria-label="Main navigation">
-        <a href="/en/guides/">Guides</a><a href="#downloads">Download</a><a href="/" hreflang="zh-CN" lang="zh-CN">中文</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
-      </nav>
+  <script>
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches || location.hash) {
+      document.documentElement.classList.add("intro-skip");
+    } else {
+      document.documentElement.classList.add("intro-active");
+    }
+  </script>
+  <!-- Brand opening animation: GSAP masked split reveal + elastic SVG curtain -->
+  <div class="brand-intro" id="brand-intro" role="dialog" aria-modal="true" aria-label="Bob AI opening animation">
+    <svg class="intro-curtain-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="intro-curtain-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f7fcfb" />
+          <stop offset="55%" stop-color="#eaf8f4" />
+          <stop offset="100%" stop-color="#d7f3ea" />
+        </linearGradient>
+      </defs>
+      <path id="intro-curtain-path" fill="url(#intro-curtain-grad)" d="M 0,0 L 1000,0 L 1000,1000 Q 500,1000 0,1000 Z"></path>
+    </svg>
+    <div class="intro-ambient" aria-hidden="true">
+      <div class="intro-orb intro-orb-a"></div>
+      <div class="intro-orb intro-orb-b"></div>
+      <div class="intro-grid"></div>
     </div>
+    <div class="intro-center">
+      <div class="intro-logo-wrap">
+        <span class="intro-logo-ring" aria-hidden="true"></span>
+        <img src="/assets/logo.png?v=1.0.92-brand" alt="" width="64" height="64" class="intro-logo">
+      </div>
+      <div class="intro-slogan" aria-label="Bob AI, Reliable AI only">
+        <div class="intro-line">
+          <span class="intro-mask"><span class="intro-brand">Bob AI</span><span class="intro-punct">,</span></span>
+        </div>
+        <div class="intro-line intro-line-sub">
+          <span class="intro-mask">
+            <span class="intro-char intro-accent">Reliable</span><span class="intro-char intro-ai">&nbsp;AI</span><span class="intro-char">&nbsp;only.</span>
+          </span>
+        </div>
+      </div>
+      <div class="intro-progress-wrap" aria-hidden="true">
+        <div class="intro-progress-bar"><span id="intro-progress-fill"></span></div>
+        <div class="intro-progress-meta">
+          <span class="intro-caption">BOB AI HELPER · <span class="current-version-tag">v1.0.94</span></span>
+          <span class="intro-counter" id="intro-counter">00</span>
+        </div>
+      </div>
+    </div>
+    <button class="intro-skip-btn" id="intro-skip-btn" type="button">Skip ↗</button>
+  </div>
+  <!-- 全局内联 SVG 图标库 (彻底杜绝 file:/// 协议与静态部署时的 CORS 跨域拦截问题) -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display: none;" aria-hidden="true">
+    <defs>
+      <!-- Apple/macOS Icon (viewBox 0 0 256 256) -->
+      <symbol id="client-claude" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" />
+      </symbol>
+      <symbol id="client-cursor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2L3 7.2v9.6L12 22l9-5.2V7.2L12 2z" />
+      <path d="M12 12L3 7.2" />
+      <path d="M12 12l9-4.8" />
+      <path d="M12 12v10" />
+      </symbol>
+      <symbol id="client-chatgpt" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path d="M21.55 10.004a5.416 5.416 0 00-.478-4.501c-1.217-2.09-3.662-3.166-6.05-2.66A5.59 5.59 0 0010.831 1C8.39.995 6.224 2.546 5.473 4.838A5.553 5.553 0 001.76 7.496a5.487 5.487 0 00.691 6.5 5.416 5.416 0 00.477 4.502c1.217 2.09 3.662 3.165 6.05 2.66A5.586 5.586 0 0013.168 23c2.443.006 4.61-1.546 5.361-3.84a5.553 5.553 0 003.715-2.66 5.488 5.488 0 00-.693-6.497v.001zm-8.381 11.558a4.199 4.199 0 01-2.675-.954c.034-.018.093-.05.132-.074l4.44-2.53a.71.71 0 00.364-.623v-6.176l1.877 1.069c.02.01.033.029.036.05v5.115c-.003 2.274-1.87 4.118-4.174 4.123zM4.192 17.78a4.059 4.059 0 01-.498-2.763c.032.02.09.055.131.078l4.44 2.53c.225.13.504.13.73 0l5.42-3.088v2.138a.068.068 0 01-.027.057L9.9 19.288c-1.999 1.136-4.552.46-5.707-1.51h-.001zM3.023 8.216A4.15 4.15 0 015.198 6.41l-.002.151v5.06a.711.711 0 00.364.624l5.42 3.087-1.876 1.07a.067.067 0 01-.063.005l-4.489-2.559c-1.995-1.14-2.679-3.658-1.53-5.63h.001zm15.417 3.54l-5.42-3.088L14.896 7.6a.067.067 0 01.063-.006l4.489 2.557c1.998 1.14 2.683 3.662 1.529 5.633a4.163 4.163 0 01-2.174 1.807V12.38a.71.71 0 00-.363-.623zm1.867-2.773a6.04 6.04 0 00-.132-.078l-4.44-2.53a.731.731 0 00-.729 0l-5.42 3.088V7.325a.068.068 0 01.027-.057L14.1 4.713c2-1.137 4.555-.46 5.707 1.513.487.833.664 1.809.499 2.757h.001zm-11.741 3.81l-1.877-1.068a.065.065 0 01-.036-.051V6.559c.001-2.277 1.873-4.122 4.181-4.12.976 0 1.92.338 2.671.954-.034.018-.092.05-.131.073l-4.44 2.53a.71.71 0 00-.365.623l-.003 6.173v.002zm1.02-2.168L12 9.25l2.414 1.375v2.75L12 14.75l-2.415-1.375v-2.75z" />
+      </symbol>
+      <symbol id="client-workbuddy" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path
+        d="M12 2L20.5 12L12 22L3.5 12L12 2Z"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <circle cx="12" cy="12" r="3" fill="currentColor" />
+      </symbol>
+      <symbol id="client-acciowork" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path
+        d="M13.5 2.5L5.5 13.5H11.5L10.5 21.5L18.5 10.5H12.5L13.5 2.5Z"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+      </symbol>
+      <symbol id="client-dsh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+      <path d="M7.5 9h9" />
+      <path d="M7.5 15h9" />
+      <path d="M9.5 6.5v11" />
+      <path d="M14.5 6.5v11" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="icon-apple" viewBox="0 0 256 256">
+        <path fill="currentColor" transform="scale(10.6667)" d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.64-.78 1.08-1.86.96-2.95-1 .04-2.17.65-2.85 1.45-.59.68-1.12 1.77-.98 2.83 1.12.09 2.23-.55 2.87-1.33Z" />
+      </symbol>
+
+      <!-- Windows Icon (viewBox 0 0 256 256) -->
+      <symbol id="icon-windows" viewBox="0 0 256 256">
+        <path fill="currentColor" transform="scale(10.6667)" d="M3 5.5 11 4.4v7.1H3V5.5Zm9-1.25L21 3v8.5h-9V4.25ZM3 12.5h8v7.1l-8-1.1v-6Zm9 0h9V21l-9-1.25V12.5Z" />
+      </symbol>
+
+      <!-- Lightning/Performance Icon -->
+      <symbol id="icon-lightning" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M213.85,125.46l-112,120a8,8,0,0,1-13.69-7l14.66-73.33L45.19,143.49a8,8,0,0,1-3-13l112-120a8,8,0,0,1,13.69,7L153.18,90.9l57.63,21.61a8,8,0,0,1,3,12.95Z" />
+      </symbol>
+
+      <!-- Rust/Crab/Code Icon -->
+      <symbol id="icon-code" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M69.12,94.15,28.5,128l40.62,33.85a8,8,0,1,1-10.24,12.29l-48-40a8,8,0,0,1,0-12.29l48-40a8,8,0,0,1,10.24,12.3Zm176,27.7-48-40a8,8,0,1,0-10.24,12.3L227.5,128l-40.62,33.85a8,8,0,1,0,10.24,12.29l48-40a8,8,0,0,0,0-12.29ZM162.73,32.48a8,8,0,0,0-10.25,4.79l-64,176a8,8,0,0,0,4.79,10.26A8.14,8.14,0,0,0,96,224a8,8,0,0,0,7.52-5.27l64-176A8,8,0,0,0,162.73,32.48Z" />
+      </symbol>
+
+      <!-- Wallet/Credit Card Icon -->
+      <symbol id="icon-wallet" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,16V88H32V64Zm0,128H32V104H224v88Zm-16-24a12,12,0,1,1-12-12A12,12,0,0,1,208,168Z" />
+      </symbol>
+
+      <!-- Diamond/Atomic Icon -->
+      <symbol id="icon-diamond" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M235.33,116.72,139.28,20.66a16,16,0,0,0-22.56,0l-96,96.06a16,16,0,0,0,0,22.56l96.05,96.06a16,16,0,0,0,22.56,0l96.06-96.06A16,16,0,0,0,235.33,116.72ZM128,224h0L32,128,128,32,224,128Z" />
+      </symbol>
+
+      <!-- Checkmark Icon -->
+      <symbol id="icon-check" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z" />
+      </symbol>
+
+      <!-- Arrow Right Icon -->
+      <symbol id="icon-arrow-right" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z" />
+      </symbol>
+
+      <!-- Download Icon -->
+      <symbol id="icon-download" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" />
+      </symbol>
+
+      <!-- Play Icon -->
+      <symbol id="icon-play" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z" />
+      </symbol>
+
+      <!-- Refresh Icon -->
+      <symbol id="icon-refresh" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M197.67,186.37a8,8,0,0,1,0,11.29C196.58,198.73,170.82,224,128,224c-37.39,0-64.53-22.4-80-39.85V208a8,8,0,0,1-16,0V160a8,8,0,0,1,8-8H88a8,8,0,0,1,0,16H55.44C67.76,183.35,93,208,128,208c36,0,58.14-21.46,58.36-21.68A8,8,0,0,1,197.67,186.37ZM216,40a8,8,0,0,0-8,8V71.85C192.53,54.4,165.39,32,128,32,85.18,32,59.42,57.27,58.34,58.34a8,8,0,0,0,11.3,11.34C69.86,69.46,92,48,128,48c35,0,60.24,24.65,72.56,40H168a8,8,0,0,0,0,16h48a8,8,0,0,0,8-8V48A8,8,0,0,0,216,40Z" />
+      </symbol>
+
+      <!-- Sparkle/Magic Icon -->
+      <symbol id="icon-sparkle" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110,26.42,129.06a16,16,0,0,0,0,29.88L78,178l19.06,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19.06a16,16,0,0,0,0-29.88ZM137.87,164.18a16,16,0,0,0-9.69,9.69L112,223.94l-16.18-50.07a16,16,0,0,0-9.69-9.69L36.06,144l50.07-16.18a16,16,0,0,0,9.69-9.69L112,68.06l16.18,50.07a16,16,0,0,0,9.69,9.69L187.94,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z" />
+      </symbol>
+
+      <!-- Traffic Lights Icon (macOS 3 窗口圆点) -->
+      <symbol id="icon-traffic-light" viewBox="0 0 256 256">
+        <circle cx="64" cy="128" r="28" fill="#ff5f57" />
+        <circle cx="128" cy="128" r="28" fill="#febc2e" />
+        <circle cx="192" cy="128" r="28" fill="#28c840" />
+      </symbol>
+
+      <!-- Beer/Homebrew Icon -->
+      <symbol id="icon-package" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M224,48H32A16,16,0,0,0,16,64V184a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48ZM88,168a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0Zm48,0a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0Zm48,0a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0Z" />
+      </symbol>
+
+      <!-- Command Key Icon -->
+      <symbol id="icon-command" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M180,144H160V112h20a36,36,0,1,0-36-36v20H112V76a36,36,0,1,0-36,36H96v32H76a36,36,0,1,0,36,36V160h32v20a36,36,0,1,0,36-36Zm0-64a20,20,0,1,1-20,20V96A20,20,0,0,1,180,80ZM56,76A20,20,0,0,1,76,56a20,20,0,0,1,20,20v4H92A20,20,0,0,1,56,76Zm20,104a20,20,0,1,1,20-20H92v4A20,20,0,0,1,76,180Zm68-36H112V112h32Zm36,36a20,20,0,0,1-20-20v-4h4a20,20,0,0,1,20,20Z" />
+      </symbol>
+
+      <!-- Open/External Link Icon -->
+      <symbol id="icon-arrow-square-out" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z" />
+      </symbol>
+
+      <!-- Process/CPU Icon -->
+      <symbol id="icon-cpu" viewBox="0 0 256 256">
+        <path fill="currentColor" d="M152,96H104a8,8,0,0,0-8,8v48a8,8,0,0,0,8,8h48a8,8,0,0,0,8-8V104A8,8,0,0,0,152,96Zm-8,48H112V112h32ZM232,56V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V152H192a8,8,0,0,1,0-16h24V120H192a8,8,0,0,1,0-16h24V56H40v48H64a8,8,0,0,1,0,16H40v16H64a8,8,0,0,1,0,16H40v48H216Z" />
+      </symbol>
+    </defs>
+  </svg>
+
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header class="site-nav bw-nav" id="site-nav">
+    <div class="nav-shell bw-shell">
+      <a href="#home" class="brand-unit bw-brand" aria-label="Bob AI Helper home">
+        <img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo" class="brand-symbol" width="32" height="32">
+        <span class="bw-brand-text">
+          <strong>Bob</strong>
+          <span class="bw-tag">HELPER</span>
+          <span class="bw-version current-version-tag">v1.0.94</span>
+        </span>
+      </a>
+
+      <nav class="desktop-nav bw-pill-nav" aria-label="Main navigation">
+        <span class="nav-active-pill" aria-hidden="true"></span>
+        <a href="#story" data-nav-section="story">Playground</a>
+        <a href="#bento" data-nav-section="bento">Features</a>
+        <a href="#showcase" data-nav-section="showcase">Explore</a>
+        <a href="#updates" data-nav-section="updates">Updates</a>
+        <a href="#faq" data-nav-section="faq">FAQ</a>
+        <div class="nav-dropdown" data-dropdown="guides">
+          <a href="/en/guides/" class="nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">Guides<svg class="nav-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <div class="nav-dropdown-panel nav-dropdown-mega" role="menu" aria-label="Guides">
+            <div class="nav-dd-col">
+              <div class="nav-dd-label">Client Guides</div>
+              <a role="menuitem" href="/en/guides/claude-code-custom-api.html" class="nav-dd-link">Claude Code custom API</a>
+              <a role="menuitem" href="/en/guides/cursor-custom-model.html" class="nav-dd-link">Cursor custom models</a>
+              <a role="menuitem" href="/en/guides/codex-cli-custom-api.html" class="nav-dd-link">Codex CLI / ChatGPT</a>
+              <a role="menuitem" href="/en/guides/deepseek-harness-custom-api.html" class="nav-dd-link">DeepSeek Harness routing</a>
+            </div>
+            <div class="nav-dd-col">
+              <div class="nav-dd-label">Help &amp; Reference</div>
+              <a role="menuitem" href="/en/guides/macos-app-damaged.html" class="nav-dd-link">macOS &ldquo;App Damaged&rdquo; fix</a>
+              <a role="menuitem" href="/diagnostics.html" class="nav-dd-link">Diagnostics (Chinese)</a>
+              <a role="menuitem" href="/about.html#groups" class="nav-dd-link">Key groups (Chinese)</a>
+              <a role="menuitem" href="/en/guides/" class="nav-dd-footer">Browse all guides →</a>
+            </div>
+          </div>
+        </div>
+        <a href="/" lang="zh-CN" hreflang="zh-CN" class="bw-lang-link">中文</a>
+      </nav>
+
+      <div class="nav-actions bw-actions">
+        <a class="nav-github bw-github-pill" href="https://github.com/TF49/AI-Helper" target="_blank" rel="noopener noreferrer"
+          aria-label="Open GitHub repository">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor"
+              d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <div class="nav-dropdown bw-split-wrap" data-dropdown="downloads">
+          <div class="bw-split-dl">
+            <a class="bw-split-main" href="#downloads">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Download</span>
+            </a>
+            <span class="bw-split-sep" aria-hidden="true"></span>
+            <button type="button" class="nav-dropdown-trigger bw-split-caret" aria-haspopup="true" aria-expanded="false" aria-label="Choose download platform">
+              <svg class="nav-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <div class="nav-dropdown-panel nav-dropdown-compact bw-dl-panel" role="menu" aria-label="Quick downloads">
+            <div class="nav-dd-head"><strong>Quick download</strong><span class="current-version-tag">v1.0.94</span></div>
+            <a role="menuitem" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe" class="nav-dd-item"><svg aria-hidden="true"><use href="#icon-windows"/></svg><span><strong>Windows x64</strong><small>Installer · Recommended</small></span></a>
+            <a role="menuitem" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Standalone.zip" class="nav-dd-item"><svg aria-hidden="true"><use href="#icon-package"/></svg><span><strong>Windows Portable</strong><small>ZIP archive</small></span></a>
+            <a role="menuitem" data-mac-download="direct" href="https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg" class="nav-dd-item"><svg aria-hidden="true"><use href="#icon-apple"/></svg><span><strong>macOS Apple Silicon</strong><small>M-series (ARM64)</small></span></a>
+            <a role="menuitem" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-x64.dmg" class="nav-dd-item"><svg aria-hidden="true"><use href="#icon-cpu"/></svg><span><strong>macOS Intel</strong><small>x86_64 DMG</small></span></a>
+            <a role="menuitem" href="#downloads" class="nav-dd-footer">All builds &amp; mirrors →</a>
+          </div>
+        </div>
+        <button class="mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-expanded="false"
+          aria-controls="mobile-menu" aria-label="Open menu"><span></span><span></span></button>
+      </div>
+    </div>
+    <div class="read-progress" aria-hidden="true"></div>
+    <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile navigation">
+      <a href="#story">Playground</a><a href="#bento">Features</a><a href="#showcase">Explore</a><a href="#workflow">Setup</a><a
+        href="#downloads">Downloads</a><a href="#updates">Updates</a><a href="#faq">FAQ</a><a href="/en/guides/">Guides</a><a href="/" lang="zh-CN" hreflang="zh-CN">中文</a>
+    </nav>
   </header>
 
-  <main class="doc-main">
-    <h1>Bob AI Helper: configure Cursor, Claude Code and Codex in one place</h1>
-    <p class="doc-meta">Version <span class="current-version-tag">v1.0.88</span> · Windows &amp; macOS · MIT license · Last updated <time class="last-updated" datetime="2026-11-24">2026-11-24</time></p>
-
-    <div class="tldr">
-      <p><strong>Bob AI Helper</strong> (shown in the app as AI Helper) is a free, open-source (MIT) desktop app for Windows and macOS that sets the API endpoint, API key and model for seven AI coding clients — <strong>Cursor</strong>, <strong>Claude Code</strong>, <strong>OpenAI Codex CLI</strong>, <strong>ChatGPT Desktop</strong>, <strong>WorkBuddy</strong>, <strong>Accio Work</strong> and <strong>DeepSeek Harness</strong>. Pick the BobAPI official node (or the TaijiAI backup node), enter your API key and model, and AI Helper finds the clients installed on your machine, runs a real streaming connection test, writes their config files locally and restarts the client so the change takes effect. Your API traffic goes from the client (or AI Helper's local bridge) straight to the node you choose.</p>
-    </div>
-
-    <p><a class="cta" href="#downloads">Download AI Helper</a> &nbsp; <a href="/en/guides/">Read the guides →</a></p>
-    <p class="doc-meta">Windows 10 / 11 (x64) · macOS 11+ (Apple Silicon and Intel) · <a href="https://github.com/TF49/AI-Helper">Source on GitHub</a></p>
-
-    <h2 id="features">What it does</h2>
-    <ul>
-      <li><strong>Detects clients automatically</strong> — scans PATH, the Windows registry, npm global installs and Microsoft Store apps, and on macOS also checks Homebrew and NVM install locations.</li>
-      <li><strong>Built-in BobAPI nodes</strong> — every client panel offers two nodes: the BobAPI official node (<code>https://bob-api.com/</code>, recommended) and the TaijiAI accelerated node (<code>https://taijiai.online/</code>, backup line). Enter your API key and model by hand, or sign in to a Bob API account for one-click setup, and fetch the model list from the selected node.</li>
-      <li><strong>Writes config safely</strong> — only endpoint, key and model fields are changed; other settings are preserved. Files are written atomically with locking, and a snapshot is taken before the first change so you can restore it from Settings.</li>
-      <li><strong>Tests before saving</strong> — sends a real streaming request and reports the HTTP status, time to first byte and common error hints.</li>
-      <li><strong>Connects Cursor to third-party models</strong> — a local bridge (default <code>127.0.0.1:8969</code>) translates Cursor's Connect-RPC / HTTP2 traffic to OpenAI-style requests to the BobAPI node, with streaming, reasoning output and image input.</li>
-      <li><strong>Bridges Accio Work</strong> — a local bridge (default <code>127.0.0.1:8787</code>) adapts model lists, chat, image generation, the Responses API and MCP proxying.</li>
-      <li><strong>Splits one key across DeepSeek Harness routes</strong> — fetches every chat model your API key can use and writes it to the matching route by protocol: <code>aihelper-claude</code> (Anthropic Messages), <code>aihelper-codex</code> (OpenAI Responses) or <code>aihelper-cn</code> (Chat Completions, for DeepSeek, Qwen, GLM and other Chinese models). Edits are line-level, so your own routes, comments, <code>!!js</code> tags and the official DeepSeek account are kept.</li>
-      <li><strong>Signed updates</strong> — update manifests are signature-checked, SHA-256 verified and protected against rollback.</li>
-    </ul>
-
-    <h2 id="clients">Supported clients</h2>
-    <p>AI Helper configures seven clients. The table shows what it manages for each one and which file it writes.</p>
-    <div class="table-wrap">
-      <table style="min-width: 640px">
-        <thead>
-          <tr><th>Client</th><th>What AI Helper does</th><th>Config location</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Claude Code</td><td>Detects the CLI; sets <code>ANTHROPIC_BASE_URL</code>, <code>ANTHROPIC_AUTH_TOKEN</code> and <code>ANTHROPIC_MODEL</code>; streaming test; launch / restart</td><td><code>~/.claude/settings.json</code> (<code>env</code> block)</td></tr>
-          <tr><td>OpenAI Codex CLI</td><td>Detects the CLI; writes a <code>model_provider</code> entry pointing at the selected BobAPI node, plus the API key and model; streaming test; launch / restart</td><td><code>~/.codex/config.toml</code></td></tr>
-          <tr><td>Cursor</td><td>Custom models through a local Connect-RPC / HTTP2 bridge (default <code>127.0.0.1:8969</code>); reversible client patch</td><td><code>~/.ai-helper/cursor_config.json</code></td></tr>
-          <tr><td>WorkBuddy</td><td>Maintains multiple models, puts the recommended model first, keeps models you added yourself</td><td><code>~/.workbuddy/models.json</code></td></tr>
-          <tr><td>Accio Work</td><td>Custom models through a local bridge (default <code>127.0.0.1:8787</code>); model list injection</td><td><code>~/.ai-helper/accio_config.json</code></td></tr>
-          <tr><td>DeepSeek Harness (desktop)</td><td>Fetches every chat model of a key and writes it by protocol to <code>aihelper-claude</code>, <code>aihelper-codex</code> or <code>aihelper-cn</code>; multiple keys side by side; launch / restart</td><td><code>~/.dsh/profiles/desktop/cordis.patch.yml</code> and <code>.credentials.yaml</code> (<code>refs.AIHELPER_*</code>); <code>DSH_HOME</code> overrides <code>~/.dsh</code></td></tr>
-          <tr><td>ChatGPT Desktop</td><td>Install detection, launch, device management (no API configuration)</td><td>System install directory</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <h2 id="compare">Manual setup vs AI Helper</h2>
-    <p>You can configure every one of these clients by hand — the <a href="/en/guides/">guides</a> show how. This is what that involves compared with letting AI Helper do it.</p>
-    <div class="table-wrap">
-      <table style="min-width: 640px">
-        <thead>
-          <tr><th>Task</th><th>By hand</th><th>With AI Helper</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Claude Code</td><td>Edit the <code>env</code> block in <code>~/.claude/settings.json</code>, keep the file valid JSON and keep your other fields</td><td>Writes the three <code>ANTHROPIC_*</code> values and the top-level <code>model</code>; everything else is left alone</td></tr>
-          <tr><td>Codex CLI</td><td>Add a <code>[model_providers.custom]</code> table to <code>~/.codex/config.toml</code> and set the <code>CUSTOM_OPENAI_API_KEY</code> environment variable yourself</td><td>Writes the provider and model; on Windows also sets the user environment variable (on macOS you still export it in your shell)</td></tr>
-          <tr><td>Cursor</td><td>Changing the OpenAI base URL does not cover Agent / Composer traffic (Connect-RPC / HTTP2); you would need your own protocol bridge</td><td>Built-in bridge on <code>127.0.0.1:8969</code> plus a client patch that can be reverted at any time</td></tr>
-          <tr><td>Accio Work</td><td>You would need your own adapter between Accio Work and the API</td><td>Built-in bridge on <code>127.0.0.1:8787</code> for model lists, chat, image generation, Responses API and MCP</td></tr>
-          <tr><td>DeepSeek Harness</td><td>Edit routes in <code>cordis.patch.yml</code> and key refs in <code>.credentials.yaml</code>, one route per protocol, without breaking comments or <code>!!js</code> tags</td><td>Sorts models into three routes by protocol, edits line by line and checks the result against the original before writing</td></tr>
-          <tr><td>WorkBuddy</td><td>Edit <code>~/.workbuddy/models.json</code> by hand</td><td>Adds the models, puts the recommended one first and keeps the models you added</td></tr>
-          <tr><td>Connection test</td><td>Send a streaming request yourself (for example with curl) and read the error</td><td>Built-in streaming test with HTTP status, time to first byte and error hints</td></tr>
-          <tr><td>Undo</td><td>Back up each file before editing and restore it yourself</td><td>Snapshot before the first change; one-click restore in Settings</td></tr>
-          <tr><td>Apply</td><td>Quit and relaunch the client, or open a new terminal</td><td>Restarts the client for you, waiting for its processes and file handles to be released</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <h2 id="how-it-works">How it works</h2>
-    <ol>
-      <li><strong>Detect.</strong> AI Helper looks for each client in PATH, the Windows registry, npm global installs and Microsoft Store packages. GUI apps on macOS don't inherit your terminal's environment, so it also checks <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code> and the newest Node.js under <code>~/.nvm/versions/node</code> to find Claude Code and Codex CLI installed with npm.</li>
-      <li><strong>Test.</strong> When you pick a node and enter a key and model, AI Helper sends a real streaming request and shows the HTTP status, time to first byte and hints for common errors such as <code>401</code> or <code>model_not_found</code>.</li>
-      <li><strong>Write config.</strong> It writes only the endpoint, key and model fields to the client's own config file, atomically and under a file lock, after saving a snapshot of the original on the first change.</li>
-      <li><strong>Restart.</strong> It closes the client's process tree, waits for file handles to be released and relaunches it with the new settings. Electron clients such as DeepSeek Harness get a graceful shutdown request first.</li>
-    </ol>
-
-    <h3>Cursor: local Connect-RPC bridge (127.0.0.1:8969)</h3>
-    <pre><code>Cursor  →  AI Helper bridge (127.0.0.1:8969)  →  BobAPI node (OpenAI-style API)
-        Connect-RPC / HTTP2                OpenAI-compatible requests</code></pre>
-    <p>The bridge is built in Rust and speaks Cursor's Connect-RPC protocol, including gzip compression and h2c. A reversible patch points Cursor's Agent and Composer requests at the bridge, which translates them to OpenAI-style calls to the BobAPI node with streaming, reasoning output and image input, and serves your model list to Cursor. Details: <a href="/en/guides/cursor-custom-model.html">use third-party models in Cursor</a>.</p>
-
-    <h3>Accio Work: local bridge (127.0.0.1:8787)</h3>
-    <p>For Accio Work, AI Helper runs a separate local bridge that handles model lists, chat, image generation, the Responses API and MCP proxying, and injects your models into Accio Work's model list.</p>
-
-    <h3>DeepSeek Harness: routing by protocol</h3>
-    <p>Each DeepSeek Harness route speaks one protocol, so AI Helper fetches every chat model your key can use and sorts them into three managed routes in the desktop profile:</p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Route</th><th>Protocol</th><th>Models</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><code>aihelper-claude</code></td><td>Anthropic Messages</td><td>Claude family</td></tr>
-          <tr><td><code>aihelper-codex</code></td><td>OpenAI Responses</td><td>GPT / Codex family</td></tr>
-          <tr><td><code>aihelper-cn</code></td><td>OpenAI Chat Completions</td><td>DeepSeek, Qwen, GLM and other Chinese models</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p>Every route is tested with its own protocol and the file is written only if all of them pass. Keys from several groups can sit side by side, and AI Helper shares DeepSeek Harness's write lock so the two never write the file at the same time. Details: <a href="/en/guides/deepseek-harness-custom-api.html">connect DeepSeek Harness to Claude, GPT and Chinese models</a>.</p>
-
-    <h2 id="security">Privacy and security</h2>
-    <ul>
-      <li><strong>Local only.</strong> All configuration is written on your machine. Your API key is only sent to the BobAPI node you selected — during a connection test, or when the client itself makes model requests.</li>
-      <li><strong>Protected session credentials.</strong> Session credentials are protected with DPAPI on Windows and stored in the Keychain on macOS.</li>
-      <li><strong>HTTPS only.</strong> Both built-in nodes (<code>https://bob-api.com/</code> and <code>https://taijiai.online/</code>) use HTTPS, and HTTPS is required.</li>
-      <li><strong>Locked-down bridges.</strong> Both bridges listen only on the loopback address. The Cursor bridge only accepts connections from processes owned by the same OS user and validates the Host, Origin and Content-Type headers. The Accio Work bridge requires a per-instance path token (<code>/i/&lt;token&gt;</code>), checks Host and Origin, and applies rate limits and a request size cap.</li>
-      <li><strong>Signed updates.</strong> Update manifests are signature-checked, each package is SHA-256 verified, and rollback to an older version is blocked. Updates come from the official site, a China mirror or GitHub Releases.</li>
-      <li><strong>Reversible.</strong> A snapshot is taken before AI Helper first changes a client, and one click in Settings restores it.</li>
-    </ul>
-
-    <section id="downloads" aria-labelledby="download">
-      <h2 id="download">Download</h2>
-      <p>Current version: <strong class="current-version-tag">v1.0.88</strong>. Windows requires the Microsoft Edge WebView2 Runtime (preinstalled on Windows 11).</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Platform</th><th>Package</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Windows 10 / 11 (x64)</td><td><a href="https://github.com/TF49/AI-Helper/releases/download/v1.0.88/AI-Helper-v1.0.88-Windows-x64-Setup.exe">Installer (.exe)</a> · <a href="https://github.com/TF49/AI-Helper/releases/download/v1.0.88/AI-Helper-v1.0.88-Windows-x64-Standalone.zip">Portable (.zip)</a></td></tr>
-            <tr><td>macOS 11+ Apple Silicon (M1–M5)</td><td><a href="https://github.com/TF49/AI-Helper/releases/download/v1.0.88/AI-Helper-v1.0.88-macOS-aarch64.dmg">aarch64 DMG</a></td></tr>
-            <tr><td>macOS 11+ Intel</td><td><a href="https://github.com/TF49/AI-Helper/releases/download/v1.0.88/AI-Helper-v1.0.88-macOS-x64.dmg">x64 DMG</a></td></tr>
-          </tbody>
-        </table>
+  <main id="main-content">
+    <section class="hero-section" id="home">
+      <div class="ambient-layer" aria-hidden="true">
+        <div class="ambient-orb ambient-orb-cyan"></div>
+        <div class="ambient-orb ambient-orb-violet"></div>
+        <div class="ambient-grid"></div>
+        <canvas id="signal-field"></canvas>
       </div>
-      <p>All releases and checksums: <a href="https://github.com/TF49/AI-Helper/releases">GitHub Releases</a>. On macOS, if the app won't open because it "is damaged", see <a href="/en/guides/macos-app-damaged.html">how to fix the macOS warning</a>.</p>
-      <p class="doc-meta">The app interface is currently in Chinese.</p>
+      <div class="container">
+        <div class="hero-layout">
+          <div class="hero-copy">
+            <div class="release-line"><span class="current-version-tag">v1.0.94</span> Free desktop app · MIT license</div>
+            <h1 class="hero-title">
+              <span class="hero-line"><span>Six AI clients.</span></span>
+              <span class="hero-line"><span>One setup.</span></span>
+            </h1>
+            <p class="hero-lead">Manage API keys and models for six coding tools. Save settings locally and test connections.</p>
+            <div class="hero-actions">
+              <a id="btn-hero-download" class="button button-primary" href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe">
+                <svg aria-hidden="true"><use href="#icon-download"/></svg>
+                <span id="hero-btn-text">Get for Windows</span>
+              </a>
+              <a class="button button-secondary" href="#story"><svg aria-hidden="true"><use href="#icon-play"/></svg>Watch demo</a>
+            </div>
+            <div class="platform-options" role="group" aria-label="Choose platform">
+              <button type="button" class="hero-pill-btn active" data-target-tab="windows" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-windows"/></svg>Windows x64</button>
+              <button type="button" class="hero-pill-btn" data-target-tab="macos" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-apple"/></svg>macOS</button>
+              <a href="#downloads">All builds</a>
+            </div>
+          </div>
+          <div class="preview-stage" id="clients">
+          <div class="config-preview" role="group" aria-label="Client setup preview">
+            <div class="preview-bar">
+              <img src="/assets/logo.png?v=1.0.92-brand" width="24" height="24" alt="">Bob AI Helper
+              <span>Demo</span>
+              <button id="verify-preview" type="button" aria-label="Replay connection test"><svg aria-hidden="true"><use href="#icon-refresh"/></svg>Replay</button>
+            </div>
+            <div class="preview-body">
+              <div class="preview-client">
+                <svg aria-hidden="true"><use id="preview-icon" href="#client-claude"/></svg>
+                <strong id="preview-title">Claude Code</strong><span id="preview-state" role="status">Connected</span>
+              </div>
+              <dl>
+                <div><dt>Endpoint</dt><dd id="preview-url">https://bob-api.com/v1</dd></div>
+                <div><dt>API Key</dt><dd>•••• •••• •••• ••••</dd></div>
+                <div><dt>Model</dt><dd id="preview-model">claude-sonnet-5-5</dd></div>
+              </dl>
+              <div class="preview-log">
+                <div><span>$</span> <span id="preview-file">~/.claude/settings.json</span></div>
+                <div class="sample-signal" aria-hidden="true"></div>
+                <div class="sample-result"><svg aria-hidden="true"><use href="#icon-check"/></svg><span id="preview-result">Stream verified</span><span id="preview-time">138 ms</span></div>
+              </div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <div class="client-picker">
+          <p>Try a client</p>
+          <div role="group" aria-label="Switch client">
+              <button type="button" data-client="claude" aria-pressed="true"><svg aria-hidden="true"><use href="#client-claude"/></svg>Claude Code</button>
+              <button type="button" data-client="cursor" aria-pressed="false"><svg aria-hidden="true"><use href="#client-cursor"/></svg>Cursor</button>
+              <button type="button" data-client="chatgpt" aria-pressed="false"><svg aria-hidden="true"><use href="#client-chatgpt"/></svg>ChatGPT</button>
+              <button type="button" data-client="workbuddy" aria-pressed="false"><svg aria-hidden="true"><use href="#client-workbuddy"/></svg>WorkBuddy</button>
+              <button type="button" data-client="acciowork" aria-pressed="false"><svg aria-hidden="true"><use href="#client-acciowork"/></svg>Accio Work</button>
+              <button type="button" data-client="dsh" aria-pressed="false"><svg aria-hidden="true"><use href="#client-dsh"/></svg>DeepSeek Harness</button>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <h2 id="faq">FAQ</h2>
-    <h3>What is Bob AI Helper?</h3>
-    <p>Bob AI Helper (shown in the app as AI Helper) is a free, MIT-licensed desktop app for Windows and macOS that sets the API endpoint, API key and model for AI coding clients: Cursor, Claude Code, OpenAI Codex CLI, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness. It finds the clients installed on your machine, runs a streaming connection test, writes their local config files once it passes, and launches or restarts the client when needed.</p>
-    <h3>Which AI coding clients are supported, and where does each config go?</h3>
-    <p>Seven clients: Claude Code (<code>~/.claude/settings.json</code>), OpenAI Codex CLI (<code>~/.codex/config.toml</code>), Cursor (<code>~/.ai-helper/cursor_config.json</code>, connected through a local bridge), WorkBuddy (<code>~/.workbuddy/models.json</code>), Accio Work (<code>~/.ai-helper/accio_config.json</code>, connected through a local bridge), DeepSeek Harness desktop (<code>~/.dsh/profiles/desktop/cordis.patch.yml</code>, or under <code>DSH_HOME</code> if it is set), and ChatGPT Desktop (install detection, launch and device management only).</p>
-    <h3>Which API endpoints can I use?</h3>
-    <p>AI Helper works with the BobAPI service. Every client panel offers two built-in nodes: the BobAPI official node (https://bob-api.com/, recommended) and the TaijiAI accelerated node (https://taijiai.online/, a backup line). Choose a node, then enter your API key and model by hand, or sign in to a Bob API account and use one-click setup. You can also fetch the model list from the selected node. There is no field for other URLs, and HTTPS is required. Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node. The first time you use a hand-entered key with a node, AI Helper asks you to confirm it for that node (确认用于此节点) before it can test, fetch models or save.</p>
-    <h3>What does one-click setup configure, and what are the "groups"?</h3>
-    <p>One-click setup requires signing in to a Bob API account (Bob API is the related API service). For each client it picks an API key from the matching key group and a recommended model: Claude Code uses the <code>CC-Kiro-Max</code> group with <code>claude-sonnet-5-5</code>; Codex CLI and ChatGPT use the <code>Codex-不降质</code> group with <code>gpt-5.6-sol</code>; Cursor, WorkBuddy and Accio Work use the <code>国产Token计划</code> (Chinese models) group with <code>glm-5.3</code>; DeepSeek Harness uses the <code>国产Token计划</code> key and writes every chat model available to it, with <code>deepseek-v4.1-flash</code> as the default. A group is simply the name of an API-key group inside a Bob API account, not a model name. If a group has no key yet, AI Helper creates one. With manual setup you don't need to sign in: type your API key and model yourself.</p>
-    <h3>Will AI Helper overwrite my existing configuration?</h3>
-    <p>No. AI Helper only changes the fields it needs: API endpoint, key and model. Other settings in Claude Code, Codex and WorkBuddy are kept, and models you added to WorkBuddy yourself are not removed. For DeepSeek Harness it only writes <code>aihelper-*</code> routes and <code>AIHELPER_*</code> key references; your own routes, comments and official-account routes are kept byte for byte. A snapshot is saved before the first change and can be restored from Settings. Backing up important configs yourself is still a good idea.</p>
-    <h3>Is my API key uploaded anywhere?</h3>
-    <p>No. All configuration is written locally, and session credentials are protected with DPAPI on Windows and the Keychain on macOS. Your API key is only sent to the BobAPI node you selected, when you run a connection test or when the AI coding client makes model requests.</p>
-    <h3>Why does Cursor need a local bridge?</h3>
-    <p>Part of Cursor's traffic uses Connect-RPC / HTTP2 and internal message formats, so changing an OpenAI base URL alone cannot fully connect a third-party model. AI Helper runs a bridge on your machine (<code>127.0.0.1:8969</code> by default) that translates between Cursor's requests and the OpenAI-style API of the BobAPI node, with support for streaming, reasoning output and image input. The patch to the Cursor client can be reverted at any time.</p>
-    <h3>Does configuring DeepSeek Harness touch my official DeepSeek account?</h3>
-    <p>No. AI Helper only configures the DeepSeek Harness desktop profile (<code>~/.dsh/profiles/desktop/cordis.patch.yml</code>, or under <code>DSH_HOME</code> if it is set) and only writes <code>aihelper-*</code> routes and <code>AIHELPER_*</code> key references. Your official DeepSeek account sign-in, the official API-key route (<code>api.deepseek.com</code>) and your own routes are left as they are, and a default model that points at an official model is kept. Launch DeepSeek Harness once before first use so it can initialize, and restart it after saving to see the new routes.</p>
-    <h3>Is AI Helper free and open source?</h3>
-    <p>Yes. AI Helper is open source under the MIT license, with its source code on GitHub (TF49/AI-Helper), and free for both individuals and companies. The app itself costs nothing; model usage is billed by your BobAPI account.</p>
-    <h3>Which macOS build should I download, and what if macOS says the app is damaged?</h3>
-    <p>Download the <code>aarch64</code> DMG for Apple Silicon Macs (M1 to M5 series, including Pro, Max and Ultra) and the <code>x64</code> DMG for Intel Macs; macOS 11 or later is required. If macOS says the app is damaged or that the developer cannot be verified, that is Gatekeeper quarantining an app that is not notarized by Apple. Run <code>xattr -cr /Applications/AI\ Helper.app</code> in Terminal, or Control-click the app in Finder and choose Open.</p>
+    <!-- Dual-track reverse ecosystem & protocol marquee (scroll-velocity reactive) -->
+    <div class="marquee-band marquee-dual" aria-label="Supported models, protocols and runtimes">
+      <div class="marquee-row marquee-row-a" data-marquee-dir="left">
+        <div class="marquee-track">
+          <div class="marquee-group">
+            <span><svg aria-hidden="true"><use href="#client-claude"/></svg>claude-sonnet-5-5</span>
+            <span><svg aria-hidden="true"><use href="#client-chatgpt"/></svg>gpt-5.6-sol</span>
+            <span><svg aria-hidden="true"><use href="#client-workbuddy"/></svg>glm-5.3</span>
+            <span><svg aria-hidden="true"><use href="#client-dsh"/></svg>deepseek-v4.1-flash</span>
+            <span><svg aria-hidden="true"><use href="#client-cursor"/></svg>Cursor Bridge :8969</span>
+            <span><svg aria-hidden="true"><use href="#client-acciowork"/></svg>Accio Work :8787</span>
+            <span><i></i>claude-3-7-sonnet</span>
+            <span><i></i>o3-mini</span>
+          </div>
+          <div class="marquee-group" aria-hidden="true">
+            <span><svg aria-hidden="true"><use href="#client-claude"/></svg>claude-sonnet-5-5</span>
+            <span><svg aria-hidden="true"><use href="#client-chatgpt"/></svg>gpt-5.6-sol</span>
+            <span><svg aria-hidden="true"><use href="#client-workbuddy"/></svg>glm-5.3</span>
+            <span><svg aria-hidden="true"><use href="#client-dsh"/></svg>deepseek-v4.1-flash</span>
+            <span><svg aria-hidden="true"><use href="#client-cursor"/></svg>Cursor Bridge :8969</span>
+            <span><svg aria-hidden="true"><use href="#client-acciowork"/></svg>Accio Work :8787</span>
+            <span><i></i>claude-3-7-sonnet</span>
+            <span><i></i>o3-mini</span>
+          </div>
+        </div>
+      </div>
+      <div class="marquee-row marquee-row-b" data-marquee-dir="right">
+        <div class="marquee-track">
+          <div class="marquee-group">
+            <span><i></i>Connect-RPC · HTTP/2</span>
+            <span><i></i>TOML / YAML / JSON</span>
+            <span><i></i>Homebrew &amp; NVM</span>
+            <span><i></i>Windows Store</span>
+            <span><i></i>Apple Silicon · ARM64</span>
+            <span><i></i>Stream Verification</span>
+            <span><i></i>Snapshot Backups</span>
+            <span><i></i>MIT Licensed · Local</span>
+          </div>
+          <div class="marquee-group" aria-hidden="true">
+            <span><i></i>Connect-RPC · HTTP/2</span>
+            <span><i></i>TOML / YAML / JSON</span>
+            <span><i></i>Homebrew &amp; NVM</span>
+            <span><i></i>Windows Store</span>
+            <span><i></i>Apple Silicon · ARM64</span>
+            <span><i></i>Stream Verification</span>
+            <span><i></i>Snapshot Backups</span>
+            <span><i></i>MIT Licensed · Local</span>
+          </div>
+        </div>
+      </div>
+    </div>
 
-    <h2 id="guides">Guides</h2>
-    <p>Step-by-step guides for specific setups. Each one also shows how to do it by hand.</p>
-    <ul class="guide-list">
-      <li>
-        <a href="/en/guides/cursor-custom-model.html">How to use glm-5.3 and other third-party models in Cursor</a>
-        <p>Why changing the OpenAI base URL isn't enough, and how the local bridge connects Cursor to glm-5.3 and other models available on BobAPI.</p>
-      </li>
-      <li>
-        <a href="/en/guides/claude-code-custom-api.html">How to change the API endpoint and model in Claude Code</a>
-        <p>Set <code>ANTHROPIC_BASE_URL</code>, <code>ANTHROPIC_AUTH_TOKEN</code> and <code>ANTHROPIC_MODEL</code> in <code>~/.claude/settings.json</code>.</p>
-      </li>
-      <li>
-        <a href="/en/guides/codex-cli-custom-api.html">How to use a custom API endpoint with OpenAI Codex CLI</a>
-        <p>Declare a custom <code>model_providers</code> entry in <code>~/.codex/config.toml</code>.</p>
-      </li>
-      <li>
-        <a href="/en/guides/deepseek-harness-custom-api.html">How to connect DeepSeek Harness to Claude, GPT and Chinese models</a>
-        <p>One BobAPI key, split by protocol across three routes, with your own routes and official account untouched.</p>
-      </li>
-      <li>
-        <a href="/en/guides/macos-app-damaged.html">macOS says AI Helper “is damaged and can't be opened” — how to fix it</a>
-        <p>Clear the Gatekeeper quarantine flag with <code>xattr -cr</code>, or Control-click and choose Open.</p>
-      </li>
-    </ul>
-    <p><a href="/en/guides/">All guides</a></p>
+    <!-- Interactive Config Playground: Clerk / Stripe / Mintlify split view + Animated Beam -->
+    <section class="pg-section" id="story" aria-labelledby="story-title">
+      <div class="container">
+        <header class="section-heading pg-heading">
+          <span class="section-kicker">PLAYGROUND</span>
+          <h2 id="story-title"><span id="how-it-works">Pick a client. Preview the exact config.</span></h2>
+          <p>Switch clients or models to see live JSON, TOML, or YAML diffs and simulated streaming checks · Sample data</p>
+        </header>
 
-    <p class="doc-meta">Maintained by <a href="https://github.com/TF49">TF49</a> (<a href="/about.html">about, in Chinese</a>). Not to be confused with other products called "AI Helper", such as the Discourse plugin or browser extensions. Source code, issues and release notes: <a href="https://github.com/TF49/AI-Helper">github.com/TF49/AI-Helper</a>.</p>
+        <div class="pg-tabs-wrap">
+          <div class="pg-tabs" role="tablist" aria-label="Choose a client to preview">
+            <span class="pg-tab-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" class="pg-tab active" aria-selected="true" data-pg-client="claude"><svg aria-hidden="true"><use href="#client-claude"/></svg><span>Claude Code</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="cursor"><svg aria-hidden="true"><use href="#client-cursor"/></svg><span>Cursor</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="chatgpt"><svg aria-hidden="true"><use href="#client-chatgpt"/></svg><span>ChatGPT</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="workbuddy"><svg aria-hidden="true"><use href="#client-workbuddy"/></svg><span>WorkBuddy</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="acciowork"><svg aria-hidden="true"><use href="#client-acciowork"/></svg><span>Accio Work</span></button>
+            <button type="button" role="tab" class="pg-tab" aria-selected="false" data-pg-client="dsh"><svg aria-hidden="true"><use href="#client-dsh"/></svg><span>DeepSeek Harness</span></button>
+          </div>
+        </div>
+
+        <div class="pg-shell">
+          <div class="pg-pane-left">
+            <div class="pg-left-head">
+              <div class="pg-client-badge">
+                <svg aria-hidden="true"><use id="pg-client-icon" href="#client-claude"/></svg>
+                <div>
+                  <strong id="pg-client-name">Claude Code</strong>
+                  <small id="pg-group-badge">Key group · Claude code Max</small>
+                </div>
+              </div>
+              <div class="pg-os-toggle" role="group" aria-label="Switch OS path format">
+                <button type="button" class="pg-os-btn active" data-pg-os="win" aria-pressed="true">Win</button>
+                <button type="button" class="pg-os-btn" data-pg-os="mac" aria-pressed="false">Mac</button>
+              </div>
+            </div>
+
+            <div class="pg-form">
+              <div class="pg-field">
+                <label>Target config file</label>
+                <div class="pg-code-input"><span class="pg-file-dot"></span><code id="pg-file-path">%USERPROFILE%\.claude\settings.json</code></div>
+              </div>
+
+              <div class="pg-field">
+                <label>API endpoint &amp; key</label>
+                <div class="pg-code-input is-split">
+                  <span class="pg-method">POST</span>
+                  <code id="pg-endpoint">https://bob-api.com/v1</code>
+                </div>
+              </div>
+
+              <div class="pg-field">
+                <label>Default model <span class="pg-hint">Updates code live</span></label>
+                <div class="pg-models" id="pg-models" role="group" aria-label="Choose model"></div>
+              </div>
+            </div>
+
+            <div class="pg-left-foot">
+              <button type="button" class="pg-run-btn" id="pg-run-btn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>
+                <span>Test stream &amp; preview write</span>
+              </button>
+              <span class="pg-latency-note" id="pg-sla-note">Sample uptime 100% · 138ms</span>
+            </div>
+          </div>
+
+          <div class="pg-beam" aria-hidden="true">
+            <svg viewBox="0 0 40 320" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="pg-beam-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#36e2b4" stop-opacity="0"/>
+                  <stop offset="50%" stop-color="#36e2b4" stop-opacity="1"/>
+                  <stop offset="100%" stop-color="#087c8c" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <line x1="20" y1="0" x2="20" y2="320" stroke="rgba(0,121,103,0.14)" stroke-width="1.5"/>
+              <line id="pg-beam-line" x1="20" y1="0" x2="20" y2="320" stroke="url(#pg-beam-grad)" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <span class="pg-beam-node" id="pg-beam-node">→</span>
+          </div>
+
+          <div class="pg-pane-right">
+            <div class="pg-right-head">
+              <div class="pg-view-tabs" role="tablist" aria-label="Output view">
+                <button type="button" role="tab" class="pg-vtab active" aria-selected="true" data-pg-view="config">Config Diff</button>
+                <button type="button" role="tab" class="pg-vtab" aria-selected="false" data-pg-view="stream">Stream Check</button>
+                <button type="button" role="tab" class="pg-vtab" aria-selected="false" data-pg-view="steps">Safe Pipeline</button>
+              </div>
+              <div class="pg-right-actions">
+                <span class="pg-status-pill" id="pg-status-pill"><i></i>200 OK · 138ms</span>
+                <button type="button" class="pg-copy-btn" id="pg-copy-btn" aria-label="Copy sample config">Copy</button>
+              </div>
+            </div>
+
+            <div class="pg-view active" data-pg-panel="config">
+              <div class="pg-code-meta"><span id="pg-code-filename">settings.json</span><span id="pg-code-lang">JSON</span></div>
+              <pre class="pg-code-block" id="pg-code-output" aria-live="polite"></pre>
+              <div class="pg-code-sweep" id="pg-code-sweep" aria-hidden="true"></div>
+            </div>
+
+            <div class="pg-view" data-pg-panel="stream">
+              <div class="pg-stream-top">
+                <div><small>First Token (TTFT)</small><strong id="pg-stream-ttft">138 ms</strong></div>
+                <div class="pg-stream-wave" id="pg-stream-wave" aria-hidden="true"></div>
+              </div>
+              <pre class="pg-console-out" id="pg-stream-log" aria-live="polite"></pre>
+            </div>
+
+            <div class="pg-view" data-pg-panel="steps">
+              <ol class="pg-step-list">
+                <li><span class="pg-step-ico">1</span><div><strong>Snapshot backup first</strong><p>Saves a full backup before the first edit so you can restore anytime.</p></div><span class="pg-step-tag">Backed up</span></li>
+                <li><span class="pg-step-ico">2</span><div><strong>Schema check &amp; atomic write</strong><p>Only updates API URL, key, and model fields while keeping existing settings.</p></div><span class="pg-step-tag">Lossless</span></li>
+                <li><span class="pg-step-ico">3</span><div><strong>Wait &amp; clean relaunch</strong><p>Exits old processes cleanly, waits ~120ms for locks, and relaunches.</p></div><span class="pg-step-tag">Ready</span></li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="pg-guarantees">
+          <div><b>01</b><span><strong>API fields only</strong><small>Keeps themes, MCP, and custom routes</small></span></div>
+          <div><b>02</b><span><strong>Automatic snapshot backup</strong><small>Restore original files in one click</small></span></div>
+          <div><b>03</b><span><strong>Test the connection</strong><small>Check latency and protocol support</small></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4-Act Scroll Storytelling (ScrollTrigger pinned on desktop, vertical timeline on mobile) -->
+    <section class="sn-section" id="narrative" aria-labelledby="narrative-title">
+      <div class="container sn-container">
+        <header class="section-heading sn-heading">
+          <span class="section-kicker">WORKFLOW STORY</span>
+          <h2 id="narrative-title">From scan to live, in four steps</h2>
+          <p>Scroll down to watch how AI Helper updates local configs safely</p>
+        </header>
+
+        <div class="sn-grid">
+          <div class="sn-steps" role="list" aria-label="Setup narrative steps">
+            <div class="sn-rail" aria-hidden="true"><span class="sn-rail-fill" id="sn-rail-fill"></span></div>
+            <button type="button" class="sn-step active" data-sn-step="0" role="listitem">
+              <span class="sn-step-num">01</span>
+              <span class="sn-step-body">
+                <strong>Auto-detect your tools</strong>
+                <small>Scans PATH, Registry, Store, Homebrew and NVM to locate all six clients.</small>
+              </span>
+            </button>
+            <button type="button" class="sn-step" data-sn-step="1" role="listitem">
+              <span class="sn-step-num">02</span>
+              <span class="sn-step-body">
+                <strong>Match key groups automatically</strong>
+                <small>Creates missing group keys at sign-in and shares tokens across grouped clients.</small>
+              </span>
+            </button>
+            <button type="button" class="sn-step" data-sn-step="2" role="listitem">
+              <span class="sn-step-num">03</span>
+              <span class="sn-step-body">
+                <strong>Check streaming support</strong>
+                <small>Check time to first token and protocol compatibility with a real request.</small>
+              </span>
+            </button>
+            <button type="button" class="sn-step" data-sn-step="3" role="listitem">
+              <span class="sn-step-num">04</span>
+              <span class="sn-step-body">
+                <strong>Atomic write &amp; clean relaunch</strong>
+                <small>Saves a backup snapshot, merges fields safely, and relaunches after locks clear (~120ms).</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="sn-stage" aria-live="polite">
+            <div class="sn-stage-glow" aria-hidden="true"></div>
+            <div class="sn-window">
+              <div class="sn-win-bar">
+                <div class="sn-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+                <span class="sn-win-title" id="sn-win-title">STEP 01 · ENVIRONMENT SCAN</span>
+                <span class="sn-win-badge" id="sn-win-badge">SCANNING</span>
+              </div>
+              <div class="sn-win-body">
+                <div class="sn-panel active" data-sn-panel="0">
+                  <div class="sn-scan-grid">
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-claude"/></svg><span>Claude Code<small>NPM global</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-cursor"/></svg><span>Cursor IDE<small>Connect-RPC</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-chatgpt"/></svg><span>ChatGPT<small>Store / Win32</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-workbuddy"/></svg><span>WorkBuddy<small>models.json</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-acciowork"/></svg><span>Accio Work<small>Bridge :8787</small></span><b>FOUND</b></div>
+                    <div class="sn-scan-chip"><svg aria-hidden="true"><use href="#client-dsh"/></svg><span>DeepSeek<small>cordis.patch.yml</small></span><b>FOUND</b></div>
+                  </div>
+                  <div class="sn-terminal-line"><code>$ ai-helper scan --deep --include-nvm --include-brew</code></div>
+                </div>
+
+                <div class="sn-panel" data-sn-panel="1">
+                  <div class="sn-route-viz">
+                    <div class="sn-hub"><span>Bob API</span><small>Auto Key Vault</small></div>
+                    <svg class="sn-route-svg" viewBox="0 0 120 180" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="sn-draw-path" d="M 0,90 C 55,90 60,28 120,28" />
+                      <path class="sn-draw-path" d="M 0,90 L 120,90" />
+                      <path class="sn-draw-path" d="M 0,90 C 55,90 60,152 120,152" />
+                    </svg>
+                    <div class="sn-targets">
+                      <div><i class="dot-purple"></i><span>Claude code Max</span><b>Claude · Cursor</b></div>
+                      <div><i class="dot-green"></i><span>Codex</span><b>ChatGPT</b></div>
+                      <div><i class="dot-orange"></i><span>China models</span><b>WB · Accio · DSH</b></div>
+                    </div>
+                  </div>
+                  <div class="sn-terminal-line"><code>✓ Missing group keys are auto-created and shared cleanly</code></div>
+                </div>
+
+                <div class="sn-panel" data-sn-panel="2">
+                  <div class="sn-stream-hero">
+                    <div>
+                      <small>FIRST TOKEN LATENCY</small>
+                      <strong>75 <span class="sn-unit">ms</span></strong>
+                    </div>
+                    <svg class="sn-check-svg" viewBox="0 0 56 56" aria-hidden="true">
+                      <circle cx="28" cy="28" r="24" />
+                      <path class="sn-check-mark" d="M 18 29 L 25 36 L 39 21" />
+                    </svg>
+                  </div>
+                  <div class="sn-wave-bars" id="sn-wave-bars" aria-hidden="true"></div>
+                  <div class="sn-terminal-line"><code>&gt; POST /v1/messages · 200 OK · stream chunks verified</code></div>
+                </div>
+
+                <div class="sn-panel" data-sn-panel="3">
+                  <div class="sn-atomic-card">
+                    <div class="sn-atomic-row"><span class="sn-atomic-tag is-bak">BAK</span><code>~/.claude/settings.json.bak</code><b>Snapshot</b></div>
+                    <div class="sn-atomic-row"><span class="sn-atomic-tag is-add">NEW</span><code>"ANTHROPIC_BASE_URL": "https://bob-api.com"</code><b>Validated</b></div>
+                    <div class="sn-atomic-row"><span class="sn-atomic-tag is-ok">RUN</span><code>Handles released in 120ms · Relaunched</code><b>Active</b></div>
+                  </div>
+                  <div class="sn-terminal-line"><code>✓ Existing themes, fonts, shortcuts and MCP stay untouched</code></div>
+                </div>
+              </div>
+              <div class="sn-win-progress" aria-hidden="true"><span id="sn-win-progress-fill"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 核心能力 Bento Grid (严密 12 列对称布局，无空缺) -->
+    <section class="capability-section section-space" id="bento" aria-labelledby="capability-title">
+      <div class="container">
+        <header class="section-heading"><span class="section-kicker">FEATURES</span>
+          <h2 id="capability-title"><span id="features">Features</span></h2>
+        </header>
+        <div class="capability-grid">
+          <!-- Row 1 & 2: 统一纳管 (span 8, 2 rows) + 轻量常驻 (span 4) + 原子配置 (span 4) -->
+          <article class="capability-card capability-card-main spotlight-card">
+            <span class="card-glare" aria-hidden="true"></span>
+            <h3>All six clients</h3>
+            <div class="agent-orbit" aria-label="Supported clients">
+              <div><i class="dot-purple"></i><span><strong>Claude Code</strong><small>~/.claude/settings.json</small></span><b>READY</b></div>
+              <div><i class="dot-green"></i><span><strong>ChatGPT Desktop</strong><small>~/.codex/config.toml</small></span><b>READY</b></div>
+              <div><i class="dot-cyan"></i><span><strong>Cursor IDE</strong><small>Connect-RPC / :8969</small></span><b>READY</b></div>
+              <div><i class="dot-orange"></i><span><strong>WorkBuddy</strong><small>models.json</small></span><b>READY</b></div>
+              <div><i class="dot-gold"></i><span><strong>Accio Work</strong><small>accio_config.json</small></span><b>BRIDGE</b></div>
+              <div><i class="dot-dsh"></i><span><strong>DeepSeek Harness</strong><small>cordis.patch.yml</small></span><b>ROUTES</b></div>
+            </div>
+          </article>
+          <article class="capability-card metric-card spotlight-card"><span class="card-glare"
+              aria-hidden="true"></span>
+            <h3>Idle memory</h3>
+            <span class="metric-value" data-count-range="28,35" data-count-suffix=" MB">28–35 MB</span>
+            <div class="metric-gauge" aria-hidden="true"><span class="metric-gauge-fill"></span></div>
+            <p>With bridges off</p>
+          </article>
+          <article class="capability-card safe-write-card spotlight-card"><span class="card-glare" aria-hidden="true"></span>
+            <div class="card-head-inline">
+              <h3>Safe writes</h3>
+              <span class="mini-status-badge"><i class="live-dot-pulse"></i>Atomic</span>
+            </div>
+            <ol class="path-diagram"><li>Check</li><li>Replace</li><li>Sync</li></ol>
+            <p class="card-foot-note">Full snapshot saved before the first edit.</p>
+          </article>
+
+          <!-- Row 4: 通道分组健康雷达与钱包大盘 (span 12 全景卡片) -->
+          <article class="capability-card capability-card-group spotlight-card" id="card-group-monitor">
+            <span class="card-glare" aria-hidden="true"></span>
+            <div class="group-monitor-head">
+              <div class="group-head-copy">
+                <h3>Key groups and uptime</h3>
+                <p>Sign in to create missing group keys. <a href="/about.html#groups">Key groups (Chinese)</a> · Sample data</p>
+              </div>
+              <div class="group-tabs-list" role="tablist" aria-label="View key group by client">
+                <span class="group-tab-pill" aria-hidden="true"></span>
+                <button class="group-tab-btn active" type="button" role="tab" aria-selected="true" tabindex="0"
+                  aria-controls="group-monitor-panel" id="group-tab-chatgpt" data-group-key="chatgpt">
+                  <i class="dot-green" aria-hidden="true"></i><span>ChatGPT</span><small>Codex</small>
+                </button>
+                <button class="group-tab-btn" type="button" role="tab" aria-selected="false" tabindex="-1"
+                  aria-controls="group-monitor-panel" id="group-tab-claude" data-group-key="claude">
+                  <i class="dot-purple" aria-hidden="true"></i><span>Claude Code</span><small>Claude code Max</small>
+                </button>
+                <button class="group-tab-btn" type="button" role="tab" aria-selected="false" tabindex="-1"
+                  aria-controls="group-monitor-panel" id="group-tab-cursor" data-group-key="cursor">
+                  <i class="dot-cyan" aria-hidden="true"></i><span>Cursor</span><small>Claude code Max</small>
+                </button>
+                <button class="group-tab-btn" type="button" role="tab" aria-selected="false" tabindex="-1"
+                  aria-controls="group-monitor-panel" id="group-tab-workbuddy" data-group-key="workbuddy">
+                  <i class="dot-orange" aria-hidden="true"></i><span>WorkBuddy</span><small>China models</small>
+                </button>
+                <button class="group-tab-btn" type="button" role="tab" aria-selected="false" tabindex="-1"
+                  aria-controls="group-monitor-panel" id="group-tab-acciowork" data-group-key="acciowork">
+                  <i class="dot-gold" aria-hidden="true"></i><span>Accio Work</span><small>China models</small>
+                </button>
+                <button class="group-tab-btn" type="button" role="tab" aria-selected="false" tabindex="-1"
+                  aria-controls="group-monitor-panel" id="group-tab-dsh" data-group-key="dsh">
+                  <i class="dot-dsh" aria-hidden="true"></i><span>DeepSeek Harness</span><small>China models</small>
+                </button>
+              </div>
+            </div>
+
+            <div class="group-monitor-widget" id="group-monitor-panel" role="tabpanel" aria-labelledby="group-tab-chatgpt">
+              <!-- 控制条与当前状态 -->
+              <div class="widget-toolbar">
+                <div class="widget-active-meta">
+                  <strong id="widget-group-name">Codex</strong>
+                  <span class="widget-group-tag" id="widget-group-tag">ChatGPT Desktop</span>
+                  <div class="group-live-pill">
+                    <i class="live-dot-pulse"></i>
+                    <span class="decrypted-text" id="widget-live-status" data-text="99.9% uptime">99.9% uptime</span>
+                  </div>
+                </div>
+                <div class="widget-actions">
+                  <div class="view-mode-toggle" role="radiogroup" aria-label="Chart type">
+                    <button class="mode-btn active" type="button" role="radio" aria-checked="true" data-mode="ribbon">Timeline</button>
+                    <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="area">Waveform</button>
+                    <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="bar">Bars</button>
+                  </div>
+                  <button class="widget-refresh-btn" id="btn-group-refresh" type="button" title="Refresh sample data"
+                    aria-label="Refresh">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8m0 0V3m0 5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16m0 0v5m0-5h-5"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 四合一指标 HUD -->
+              <div class="widget-hud-grid">
+                <div class="hud-item">
+                  <span class="hud-value text-emerald" id="hud-metric-rate">99.9%</span>
+                  <small>Success · 1h</small>
+                </div>
+                <div class="hud-item">
+                  <span class="hud-value text-blue" id="hud-metric-latency">75ms</span>
+                  <small>Avg. TTFT</small>
+                </div>
+                <div class="hud-item">
+                  <span class="hud-value" id="hud-metric-requests">18,420</span>
+                  <small>Requests</small>
+                </div>
+                <div class="hud-item">
+                  <span class="hud-value text-emerald" id="hud-metric-failed">0 trips</span>
+                  <small id="hud-metric-health">Health 100</small>
+                </div>
+              </div>
+
+              <!-- 视觉图表区域 (Ribbon / Area / Bar) -->
+              <div class="widget-charts-container">
+                <div class="monitor-tooltip" id="monitor-tooltip" role="tooltip" aria-hidden="true"></div>
+                <div class="chart-view chart-view-ribbon active" id="chart-view-ribbon" aria-label="Uptime timeline">
+                  <div class="ribbon-track" id="ribbon-track"></div>
+                  <div class="ribbon-legend">
+                    <span><i class="legend-dot dot-green"></i> 100% online</span>
+                    <span><i class="legend-dot dot-blue"></i> 95%–99.9% variable</span>
+                    <span><i class="legend-dot dot-orange"></i> &lt;95% degraded</span>
+                    <span class="ribbon-time-span">Last 2h · 5 min each</span>
+                  </div>
+                </div>
+
+                <div class="chart-view chart-view-area" id="chart-view-area" aria-label="Latency curve">
+                  <svg class="area-svg" viewBox="0 0 600 70" preserveAspectRatio="none">
+                    <defs>
+                      <linearGradient id="area-gradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#008b7b" stop-opacity="0.32" />
+                        <stop offset="100%" stop-color="#54d7bd" stop-opacity="0.0" />
+                      </linearGradient>
+                    </defs>
+                    <path class="area-fill-path" id="area-fill-path" d="" fill="url(#area-gradient)" />
+                    <path class="area-stroke-path" id="area-stroke-path" d="" fill="none" stroke="#008b7b"
+                      stroke-width="2.5" stroke-linecap="round" />
+                  </svg>
+                  <div class="area-stats-overlay">
+                    <span>TTFT range <strong id="area-lat-range">74ms ~ 82ms</strong></span>
+                    <span>Jitter <strong id="area-jitter">&lt; 2.9%</strong></span>
+                  </div>
+                </div>
+
+                <div class="chart-view chart-view-bar" id="chart-view-bar" aria-label="Latency bars">
+                  <div class="bar-track" id="bar-track"></div>
+                  <div class="bar-legend">
+                    <span>Average TTFT per interval</span>
+                    <span>Last 2h · 5 min each</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- v1.0.74 账号额度大盘 HUD 预览 -->
+              <div class="wallet-quota-hud">
+                <div class="wallet-header">
+                  <span><svg class="wallet-icon" aria-hidden="true"><use href="#icon-wallet"/></svg> Balance and keys (v1.0.74)</span>
+                  <span class="wallet-badge"><i class="live-dot-pulse"></i> Auto-create keys · Retry on 401</span>
+                </div>
+                <div class="wallet-metrics">
+                  <div class="wallet-val-box">
+                    <span class="wallet-label">Account balance</span>
+                    <div class="wallet-currency-pair">
+                      <span class="cur-usd"><span data-count-num="98.50" data-count-prefix="$" data-count-decimals="2">$98.50</span> <small>USD</small></span>
+                      <span class="cur-divider">≈</span>
+                      <span class="cur-cny"><span data-count-num="712.80" data-count-prefix="¥" data-count-decimals="2">¥712.80</span> <small>CNY</small></span>
+                    </div>
+                  </div>
+                  <div class="wallet-val-box">
+                    <span class="wallet-label">Automatic keys</span>
+                    <span class="wallet-rate text-emerald">Missing keys are created at sign-in.</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="widget-guide-box">
+                <p id="widget-guide-desc">ChatGPT does not support Claude models.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="capability-card capability-card-half capability-card-restart spotlight-card">
+            <span class="card-glare" aria-hidden="true"></span>
+            <div class="card-head-inline">
+              <h3>Client restart</h3>
+              <span class="mini-status-badge"><i class="live-dot-pulse"></i>Process guard</span>
+            </div>
+            <ol class="path-diagram"><li>Quit</li><li>Release files</li><li>Relaunch</li></ol>
+            <div class="mini-metric-row">
+              <span>Handle release</span>
+              <code>~120 ms · conflict-free</code>
+            </div>
+          </article>
+          <article class="capability-card capability-card-half capability-card-inspect spotlight-card">
+            <span class="card-glare" aria-hidden="true"></span>
+            <div class="card-head-inline">
+              <h3>Inspect settings</h3>
+              <button class="inline-demo-button" id="native-open-demo" type="button">Open snapshot ↗</button>
+            </div>
+            <div class="mini-code-card" aria-label="Config diff preview">
+              <div class="mini-code-head"><code>~/.claude/settings.json</code><span>DIFF · 3 fields</span></div>
+              <pre><code><span class="mc-keep">  "theme": "dark",</span>
+<span class="mc-keep">  "env": {</span>
+<span class="mc-add">+   "ANTHROPIC_BASE_URL": "https://bob-api.com",</span>
+<span class="mc-add">+   "ANTHROPIC_AUTH_TOKEN": "sk-••••-9f2a",</span>
+<span class="mc-add">+   "ANTHROPIC_MODEL": "claude-sonnet-5-5"</span>
+<span class="mc-keep">  }</span></code></pre>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 功能图解 -->
+    <section class="horizontal-showcase" id="showcase" aria-labelledby="showcase-title">
+      <div class="horizontal-wrapper">
+        <div class="horizontal-header container">
+          <div class="header-left">
+            <span class="section-kicker">INSIDE</span>
+            <h2 id="showcase-title">Explore</h2>
+          </div>
+          <div class="horizontal-nav-hint">
+            <span class="hint-text" id="showcase-card-counter">01 / 07</span>
+            <div class="h-progress-bar">
+              <div class="h-progress-fill" id="horizontal-progress-fill"></div>
+            </div>
+            <div class="h-nav-buttons" role="group" aria-label="Diagram navigation">
+              <button class="h-nav-btn prev" id="btn-showcase-prev" type="button" aria-label="Previous diagram"
+                title="Previous diagram">‹</button>
+              <button class="h-nav-btn next" id="btn-showcase-next" type="button" aria-label="Next diagram"
+                title="Next diagram">›</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="horizontal-viewport" tabindex="0" role="region" aria-label="Explore">
+          <div class="horizontal-track" id="horizontal-track">
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-apple"/></svg>macOS</div>
+              <h3>Choose a Mac build</h3>
+              <div class="branch-diagram"><strong>About This Mac</strong><ul><li>M series · ARM64</li><li>Intel · x64</li></ul></div>
+              <p>Works with Homebrew and NVM.</p>
+            </article>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-windows"/></svg>Windows</div>
+              <h3>Find clients</h3>
+              <div class="branch-diagram"><strong>Scan</strong><ul><li>Store</li><li>Standalone</li></ul></div>
+              <p>Locate apps and settings automatically.</p>
+            </article>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-code"/></svg>Cursor</div>
+              <h3>Translate requests</h3>
+              <ol class="path-diagram vertical"><li>Cursor</li><li>Local bridge</li><li>Model API</li></ol>
+              <p>Stream replies and send images.</p>
+            </article>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-command"/></svg>API Key</div>
+              <h3>Assign keys</h3>
+              <div class="branch-diagram"><strong>Bob API</strong><ul><li>Claude code Max</li><li>Codex</li><li>China models</li></ul></div>
+              <p>Clients in a group share one key.</p>
+            </article>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-wallet"/></svg>Account credit</div>
+              <h3>Track usage</h3>
+              <div class="branch-diagram"><strong>Balance</strong><ul><li>USD</li><li>CNY</li></ul></div>
+              <p>Convert balances and review calls.</p>
+            </article>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-lightning"/></svg>Accio Work</div>
+              <h3>Check local access</h3>
+              <ol class="path-diagram vertical"><li>Accio Work</li><li>Token and origin</li><li>Model API</li></ol>
+              <p>Listens only on 127.0.0.1:8787.</p>
+            </article>
+            <article class="panoramic-card">
+              <div class="diagram-head"><svg aria-hidden="true"><use href="#icon-diamond"/></svg>DeepSeek Harness</div>
+              <h3>Route by protocol</h3>
+              <div class="branch-diagram"><strong>One key</strong><ul><li>Claude</li><li>GPT</li><li>China models</li></ul></div>
+              <p>Keep your own routes and official account.</p>
+            </article>
+          </div>
+        </div>
+
+        <div class="container h-controls-bar" aria-label="Diagram scroll progress">
+          <div class="h-scrub-rail" id="h-scrub-rail" role="slider" tabindex="0" aria-label="Scrub through diagrams" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span class="h-scrub-thumb" id="h-scrub-thumb"></span>
+          </div>
+          <div class="h-dots" id="h-dots" role="tablist" aria-label="Jump to diagram"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 工作流程 Workflow -->
+    <section class="workflow-section section-space" id="workflow" aria-labelledby="workflow-title">
+      <div class="container">
+        <header class="section-heading">
+          <span class="section-kicker">SETUP</span>
+          <h2 id="workflow-title"><span id="compare">Choose your setup</span></h2>
+          <p>If the client card has a Test connection button, save first and test when ready. Older builds test during setup.</p>
+        </header>
+        <div class="route-switch" role="group" aria-label="Setup">
+          <button type="button" aria-pressed="true" aria-controls="auto-path">One click</button>
+          <button type="button" aria-pressed="false" aria-controls="manual-path">Manual</button>
+        </div>
+        <div id="auto-path" class="setup-route">
+          <div class="wf-pipeline" data-wf-pipeline>
+            <svg class="wf-svg-track" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true">
+              <line class="wf-line-bg" x1="125" y1="5" x2="875" y2="5" />
+              <line class="wf-line-draw" x1="125" y1="5" x2="875" y2="5" />
+              <circle class="wf-pulse-dot" cx="125" cy="5" r="4.5" />
+            </svg>
+            <ol class="wf-steps">
+              <li class="wf-node"><span class="wf-num">01</span><strong>Sign in to Bob API</strong><small>Approve in browser and return</small></li>
+              <li class="wf-node"><span class="wf-num">02</span><strong>Pick a client</strong><small>Auto-detect all six tools</small></li>
+              <li class="wf-node"><span class="wf-num">03</span><strong>Match key and model</strong><small>Auto-create missing group keys</small></li>
+              <li class="wf-node is-final"><span class="wf-num">04</span><strong>Save settings</strong><small>Verify the connection in your client</small></li>
+            </ol>
+          </div>
+          <p>Official node only. Missing group keys are created automatically.</p>
+        </div>
+        <div id="manual-path" class="setup-route" hidden>
+          <div class="wf-pipeline" data-wf-pipeline>
+            <svg class="wf-svg-track" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true">
+              <line class="wf-line-bg" x1="125" y1="5" x2="875" y2="5" />
+              <line class="wf-line-draw" x1="125" y1="5" x2="875" y2="5" />
+              <circle class="wf-pulse-dot" cx="125" cy="5" r="4.5" />
+            </svg>
+            <ol class="wf-steps">
+              <li class="wf-node"><span class="wf-num">01</span><strong>Pick a node</strong><small>Choose BobAPI or TaijiAI</small></li>
+              <li class="wf-node"><span class="wf-num">02</span><strong>Confirm your key</strong><small>Verify target node on first use</small></li>
+              <li class="wf-node"><span class="wf-num">03</span><strong>Pick a model</strong><small>Separate model per client</small></li>
+              <li class="wf-node is-final"><span class="wf-num">04</span><strong>Save settings</strong><small>Back up and keep other fields</small></li>
+            </ol>
+          </div>
+          <p>Use BobAPI or TaijiAI. Confirm the target node before first use.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下载专区 Downloads (完全对称的跨平台双端面板与校验条) -->
+    <section class="download-section section-space" id="downloads" aria-labelledby="downloads-title">
+      <div class="container">
+        <header class="section-heading">
+          <span class="section-kicker">DOWNLOAD</span>
+          <h2 id="downloads-title"><span id="download">Get Bob AI Helper</span></h2>
+          <p>Desktop interface in Chinese · <a href="https://github.com/TF49/AI-Helper/releases">GitHub releases ↗</a></p>
+          <p><strong class="current-version-tag dl-version-tag">v1.0.94</strong> · Updated <time class="last-updated" datetime="2026-12-23">2026-12-23</time></p>
+        </header>
+
+        <!-- 平台切换器 -->
+        <div class="download-platform-nav" role="tablist" aria-label="Select platform">
+          <button class="dl-tab-btn active" type="button" role="tab" aria-selected="true" data-tab-target="windows"
+            id="tab-btn-win">
+            <svg aria-hidden="true"><use href="#icon-windows"/></svg><span>Windows (x64)</span>
+          </button>
+          <button class="dl-tab-btn" type="button" role="tab" aria-selected="false" data-tab-target="macos"
+            id="tab-btn-mac">
+            <svg aria-hidden="true"><use href="#icon-apple"/></svg><span>macOS</span>
+          </button>
+          <button class="dl-tab-btn" type="button" role="tab" aria-selected="false" data-tab-target="all"
+            id="tab-btn-all">
+            <svg aria-hidden="true"><use href="#icon-package"/></svg><span>All builds</span>
+          </button>
+        </div>
+
+        <!-- 1. Windows 下载视图 -->
+        <div class="download-view-panel active" id="view-win-downloads" role="tabpanel">
+          <div class="download-layout">
+            <article class="download-primary spotlight-card">
+              <span class="card-glare" aria-hidden="true"></span>
+              <div class="download-recommend">Recommended</div>
+              <div class="download-platform-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M3 5.5 11 4.4v7.1H3V5.5Zm9-1.25L21 3v8.5h-9V4.25ZM3 12.5h8v7.1l-8-1.1v-6Zm9 0h9V21l-9-1.25V12.5Z"
+                    fill="currentColor" />
+                </svg>
+              </div>
+              <span class="download-kicker">WINDOWS INSTALLER</span>
+              <h3>Windows installer</h3>
+              <p>Checks for WebView2 and supports automatic updates.</p>
+              <ul>
+                <li><span>✓</span> Windows 10 1809+ or Windows 11</li>
+                <li><span>✓</span> 64-bit · About 12 MB</li>
+              </ul>
+              <div class="download-buttons">
+                <a id="link-dl-setup" class="button button-primary magnetic-target"
+                  href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe">
+                  <span>Direct download</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" />
+                  </svg>
+                </a>
+                <button id="btn-dl-oss" type="button" class="button button-secondary" title="Get a download link from Alibaba Cloud OSS">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  <span id="btn-dl-oss-text">OSS mirror</span>
+                </button>
+                <a id="link-dl-fast-setup" class="button button-secondary"
+                  href="https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Setup.exe">China mirror</a>
+              </div>
+            </article>
+            <div class="download-secondary-column">
+              <article class="download-compact spotlight-card">
+                <span class="card-glare" aria-hidden="true"></span>
+                <div class="compact-body">
+                  <div class="compact-top">
+                    <div class="compact-icon" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-package"/></svg></div>
+                    <span class="download-kicker">PORTABLE ZIP</span>
+                  </div>
+                  <h3>Portable edition</h3>
+                  <p>Unzip and run from a USB drive.</p>
+                </div>
+                <div class="compact-actions">
+                  <a id="link-dl-zip" class="compact-btn"
+                    href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Standalone.zip">Direct download ↗</a>
+                  <a id="link-dl-fast-zip" class="compact-btn compact-btn-subtle"
+                    href="https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Standalone.zip">China mirror ↗</a>
+                </div>
+              </article>
+              <article class="download-compact spotlight-card">
+                <span class="card-glare" aria-hidden="true"></span>
+                <div class="compact-body">
+                  <div class="compact-top">
+                    <div class="compact-icon" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-code"/></svg></div>
+                    <span class="download-kicker">BUILD FROM SOURCE</span>
+                  </div>
+                  <h3>Build from source</h3>
+                  <p>Tauri 2 · React · Rust</p>
+                </div>
+                <div class="compact-actions">
+                  <a class="compact-btn" href="https://github.com/TF49/AI-Helper" target="_blank"
+                    rel="noopener noreferrer">View on GitHub ↗</a>
+                  <button id="copy-clone-command" class="compact-btn compact-btn-subtle" type="button">Copy git command</button>
+                </div>
+              </article>
+            </div>
+            <!-- 校验条作为 grid-column: 1 / -1 自然占据底行 -->
+            <div class="security-strip spotlight-card">
+              <span class="card-glare" aria-hidden="true"></span>
+              <div class="security-left">
+                <div class="security-mark" aria-hidden="true">✓</div>
+                <div class="security-info">
+                  <strong>SHA-256 checksums</strong>
+                  <p><code id="checksum-setup-filename">AI-Helper-v1.0.94-Windows-x64-Setup.exe</code></p>
+                </div>
+              </div>
+              <button id="btn-copy-checksum" type="button">Copy release link</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. macOS 下载视图 (继承同一套 download-layout 完美对齐) -->
+        <div class="download-view-panel" id="view-mac-downloads" role="tabpanel">
+          <div class="download-layout">
+            <!-- Apple Silicon DMG -->
+            <article class="download-primary mac-card-silicon spotlight-card">
+              <span class="card-glare" aria-hidden="true"></span>
+              <div class="download-recommend">Recommended</div>
+              <div class="download-platform-icon mac-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="currentColor"
+                    d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.64-.78 1.08-1.86.96-2.95-1 .04-2.17.65-2.85 1.45-.59.68-1.12 1.77-.98 2.83 1.12.09 2.23-.55 2.87-1.33Z" />
+                </svg>
+              </div>
+              <span class="download-kicker">MACOS APPLE SILICON (ARM64)</span>
+              <h3>Apple Silicon</h3>
+              <p>M-series Macs · <span data-mac-version>v1.0.88-macos.7</span> · Developer ID signed</p>
+              <ul>
+                <li><span>✓</span> macOS 11.0 (Big Sur) or later</li>
+              </ul>
+              <div class="download-buttons">
+                <a id="link-dl-mac-arm64" class="button button-primary magnetic-target"
+                  data-mac-download="direct" href="https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg">
+                  <span>Download DMG</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" />
+                  </svg>
+                </a>
+                <a id="link-dl-mac-arm64-fast" class="button button-secondary"
+                  data-mac-download="mirror" href="https://ghfast.top/https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg">China mirror</a>
+              </div>
+            </article>
+
+            <!-- Intel DMG & Tips -->
+            <div class="download-secondary-column">
+              <article class="download-compact spotlight-card">
+                <span class="card-glare" aria-hidden="true"></span>
+                <div class="compact-body">
+                  <div class="compact-top">
+                    <div class="compact-icon" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-cpu"/></svg></div>
+                    <span class="download-kicker">MACOS INTEL (X64)</span>
+                  </div>
+                  <h3>Intel</h3>
+                  <p>For Intel Macs.</p>
+                </div>
+                <div class="compact-actions">
+                  <a id="link-dl-mac-x64" class="compact-btn"
+                    href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-x64.dmg">Direct download ↗</a>
+                  <a id="link-dl-mac-x64-fast" class="compact-btn compact-btn-subtle"
+                    href="https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-macOS-x64.dmg">China mirror ↗</a>
+                </div>
+              </article>
+
+              <article class="download-compact mac-tips-card spotlight-card">
+                <span class="card-glare" aria-hidden="true"></span>
+                <div class="compact-body">
+                  <div class="compact-top">
+                    <div class="compact-icon" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-check"/></svg></div>
+                    <span class="download-kicker">GATEKEEPER TIP</span>
+                  </div>
+                  <h3>Blocked on first launch?</h3>
+                  <p>Verify the download source and SHA-256 checksum first.</p>
+                  <code class="terminal-cmd">xattr -cr /Applications/AI\ Helper.app</code>
+                </div>
+                <div class="compact-actions">
+                  <button id="btn-copy-mac-cmd" class="compact-btn" type="button">Copy command</button>
+                  <a class="compact-btn compact-btn-subtle" href="/en/guides/macos-app-damaged.html">Install guide ↗</a>
+                </div>
+              </article>
+            </div>
+
+            <!-- macOS 校验条 -->
+            <div class="security-strip spotlight-card">
+              <span class="card-glare" aria-hidden="true"></span>
+              <div class="security-left">
+                <div class="security-mark" aria-hidden="true">✓</div>
+                <div class="security-info">
+                  <strong>SHA-256 checksums</strong>
+                  <p><code data-mac-filename>AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg</code></p>
+                </div>
+              </div>
+              <button class="btn-copy-checksum-mac" type="button">Copy release link</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 全部版本矩阵视图 -->
+        <div class="download-view-panel" id="view-all-downloads" role="tabpanel">
+          <div class="all-downloads-matrix spotlight-card">
+            <span class="card-glare" aria-hidden="true"></span>
+            <div class="matrix-table-wrap">
+              <table class="matrix-table">
+                <thead>
+                  <tr>
+                    <th>Platform</th>
+                    <th>File name</th>
+                    <th>Format</th>
+                    <th>Direct</th>
+                    <th>China mirror</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Windows x64</strong></td>
+                    <td><code>AI-Helper-v1.0.94-Windows-x64-Setup.exe</code></td>
+                    <td>NSIS installer</td>
+                    <td><a href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe"
+                        class="table-dl-link">Download ↗</a></td>
+                    <td><a
+                        href="https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Setup.exe"
+                        class="table-dl-link">Mirror ↗</a></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Windows x64 portable</strong></td>
+                    <td><code>AI-Helper-v1.0.94-Windows-x64-Standalone.zip</code></td>
+                    <td>Portable ZIP</td>
+                    <td><a href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Standalone.zip"
+                        class="table-dl-link">Download ↗</a></td>
+                    <td><a
+                        href="https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Standalone.zip"
+                        class="table-dl-link">Mirror ↗</a></td>
+                  </tr>
+                  <tr class="highlight-row">
+                    <td><strong>macOS Apple Silicon</strong></td>
+                    <td><code data-mac-filename>AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg</code></td>
+                    <td>DMG</td>
+                    <td><a data-mac-download="direct" href="https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg"
+                        class="table-dl-link">Download ↗</a></td>
+                    <td><a
+                        data-mac-download="mirror" href="https://ghfast.top/https://github.com/d100000/AI-Helper/releases/download/v1.0.88-macos.7/AI-Helper-v1.0.88-macos.7-macOS-aarch64.dmg"
+                        class="table-dl-link">Mirror ↗</a></td>
+                  </tr>
+                  <tr>
+                    <td><strong>macOS Intel (x86_64)</strong></td>
+                    <td><code>AI-Helper-v1.0.94-macOS-x64.dmg</code></td>
+                    <td>DMG</td>
+                    <td><a href="https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-x64.dmg"
+                        class="table-dl-link">Download ↗</a></td>
+                    <td><a
+                        href="https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-macOS-x64.dmg"
+                        class="table-dl-link">Mirror ↗</a></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-space" id="updates" aria-labelledby="updates-title" data-source="/assets/release-notes.js?v=f765e0114874">
+      <div class="container updates-inner">
+        <header class="section-heading">
+          <span class="section-kicker">CHANGELOG</span>
+          <h2 id="updates-title">Updates</h2>
+        </header>
+        <div class="updates-toolbar">
+          <span id="updates-status" role="status">Loading releases…</span>
+          <label class="updates-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>
+            </svg>
+            <input type="search" id="updates-search" placeholder="Search releases" aria-label="Search releases" disabled>
+          </label>
+        </div>
+        <div id="updates-list"></div>
+        <template id="update-template">
+          <button class="update-row" type="button" aria-haspopup="dialog">
+            <span class="update-meta"><strong></strong><time></time></span>
+            <span class="update-copy"><strong></strong><span></span></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+        </template>
+        <button id="updates-more" type="button" hidden>More releases ↓</button>
+        <a id="updates-fallback" href="https://github.com/TF49/AI-Helper/releases">All releases on GitHub ↗</a>
+      </div>
+      <dialog id="update-reader" aria-labelledby="update-heading">
+        <header>
+          <h3 id="update-heading"></h3>
+          <form method="dialog"><button type="submit" aria-label="Close release details" autofocus>×</button></form>
+        </header>
+        <article tabindex="0"></article>
+      </dialog>
+    </section>
+
+    <!-- 问答 FAQ -->
+    <section class="faq-section section-space" id="faq" aria-labelledby="faq-title">
+      <div class="container faq-container">
+        <header class="section-heading"><span class="section-kicker">FAQ</span>
+          <h2 id="faq-title"><span id="security">Frequently asked questions</span></h2>
+
+        </header>
+        <div class="faq-list">
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>What does Bob AI Helper do?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Set up Cursor, Claude Code, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness on Windows or macOS. The desktop app currently uses Chinese.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Where are my settings saved?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>AI Helper writes to each client’s own files, including <code>~/.claude/settings.json</code> and <code>~/.codex/config.toml</code>. See <a href="/guides/ai-coding-config-paths.html" lang="en">all paths (Chinese)</a>.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Which API endpoints can I use?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Choose the official BobAPI node or the TaijiAI backup. Confirm the destination before using a manually entered key for the first time.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>How does one-click setup work?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Sign in to Bob API on the official node. Claude Code and Cursor share a key group, as do WorkBuddy and Accio Work. AI Helper creates missing keys for you.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Will I lose my existing settings?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Only connection settings change. Restore the original snapshot from Settings at any time.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Where does my key go?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Configuration stays on your device. Tests and model requests send the key to your chosen API node.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Why does Cursor need a bridge?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>The local bridge at <code>127.0.0.1:8969</code> translates Connect-RPC requests for your model API. You can undo the client patch.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Can I keep my DeepSeek account?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Yes. Your official login and custom routes stay intact. Launch the desktop app once before setup, then restart it. <a href="/en/guides/deepseek-harness-custom-api.html">Read the guide</a>.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Do I need an account?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>One-click setup requires a Bob API account. You can also enter a key manually without signing in.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Is AI Helper free?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>The desktop app is free under the MIT license. Bob API charges separately for model usage.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Which Mac build should I use?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Check About This Mac. Choose ARM64 for Apple Silicon or x64 for Intel. Both require macOS 11 or later.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>What if macOS says the app is damaged?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Verify the download source and checksum, then follow the <a href="/en/guides/macos-app-damaged.html">macOS guide</a>.</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-trigger" type="button" aria-expanded="false"><span>Can it find tools installed with Homebrew or NVM?</span><i aria-hidden="true"></i></button></h3>
+            <div class="faq-panel"><div><p>Yes. AI Helper checks common Homebrew paths and Node.js installations managed by NVM.</p></div></div>
+          </article>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <footer class="doc-footer">
-    <div class="doc-footer-inner">
-      <span><a href="/en/guides/">Guides</a><a href="/" hreflang="zh-CN" lang="zh-CN">中文首页</a><a href="/guides/" hreflang="zh-CN" lang="zh-CN">中文教程</a><a href="/llms.txt">llms.txt</a><a href="/about.html">About (中文)</a><a href="https://github.com/TF49/AI-Helper">GitHub</a></span>
-      <span>© 2026 Bob AI Helper · MIT License</span>
+  <aside class="floating-download" id="floating-download" aria-label="Quick download">
+    <span><strong>Bob AI Helper</strong><small class="current-version-tag">v1.0.94</small></span>
+    <div class="floating-btn-group">
+      <a class="floating-btn" id="floating-dl-btn" href="#downloads">Download</a>
     </div>
+  </aside>
+
+  <button type="button" class="back-to-top" id="back-to-top" aria-label="Back to top" title="Back to top">
+    <svg class="btt-ring" viewBox="0 0 46 46" aria-hidden="true">
+      <circle class="btt-ring-track" cx="23" cy="23" r="20" />
+      <circle class="btt-ring-fill" id="btt-ring-fill" cx="23" cy="23" r="20" />
+    </svg>
+    <svg class="btt-arrow" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 19V5" />
+      <path d="m6 11 6-6 6 6" />
+    </svg>
+  </button>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand"><a href="#home" class="brand-unit"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo"
+            class="brand-symbol" width="36" height="36"><span class="brand-copy"><strong>Bob AI Helper</strong></span></a>
+        <p>Open-source desktop setup for AI clients.</p>
+      </div>
+      <div class="footer-links" id="guides">
+        <div><strong>Product</strong><a href="#story">Demo</a><a href="#bento">Features</a><a href="#showcase">Explore</a><a
+            href="#downloads">Downloads</a><a href="#updates">Updates</a></div>
+        <div><strong>Resources</strong><a href="/en/guides/">Guides</a><a href="/en/guides/macos-app-damaged.html">macOS install help</a><a href="/llms.txt">llms.txt</a><a href="/about.html">Glossary (Chinese)</a><a href="/" lang="zh-CN" hreflang="zh-CN">中文</a></div>
+        <div><strong>Open source</strong><a href="https://github.com/TF49/AI-Helper" target="_blank"
+            rel="noopener noreferrer">GitHub</a><a href="https://github.com/TF49/AI-Helper/releases" target="_blank"
+            rel="noopener noreferrer">Releases</a><a href="https://github.com/TF49/AI-Helper/issues" target="_blank"
+            rel="noopener noreferrer">Report an issue</a></div>
+      </div>
+    </div>
+    <div class="container footer-legal"><span>© 2026 Bob AI Helper. Released under the MIT License.</span></div>
   </footer>
+
+  <!-- Mask-expanding config snapshot dialog (top-level body child for clean top-layer stacking) -->
+  <dialog id="config-snapshot-dialog" class="mask-dialog" aria-labelledby="snapshot-dialog-title">
+    <header>
+      <div>
+        <span class="section-kicker">CONFIG SNAPSHOT</span>
+        <h3 id="snapshot-dialog-title">Local merge preview (sample)</h3>
+      </div>
+      <form method="dialog"><button type="submit" aria-label="Close snapshot">×</button></form>
+    </header>
+    <div class="snapshot-body">
+      <div class="snapshot-col">
+        <div class="snapshot-label">Before · Original file</div>
+        <pre><code>{
+  "theme": "dark",
+  "fontSize": 14,
+  "permissions": {
+    "allow": ["Bash"]
+  }
+}</code></pre>
+      </div>
+      <div class="snapshot-col is-after">
+        <div class="snapshot-label">After · API fields only</div>
+        <pre><code>{
+  "theme": "dark",
+  "fontSize": 14,
+  "permissions": {
+    "allow": ["Bash"]
+  },
+<span class="mc-add">+ "env": {</span>
+<span class="mc-add">+   "ANTHROPIC_BASE_URL": "https://bob-api.com",</span>
+<span class="mc-add">+   "ANTHROPIC_AUTH_TOKEN": "sk-••••-••••-9f2a",</span>
+<span class="mc-add">+   "ANTHROPIC_MODEL": "claude-sonnet-5-5"</span>
+<span class="mc-add">+ }</span>
+}</code></pre>
+      </div>
+    </div>
+    <footer>
+      <span>A <code>.bak</code> snapshot is saved before the first edit and can be restored anytime in Settings.</span>
+      <form method="dialog"><button type="submit" class="button button-primary">Got it</button></form>
+    </footer>
+  </dialog>
+
+  <div class="toast" id="toast-notification" role="status" aria-live="polite"></div>
+  <script src="/assets/gsap.min.js?v=3.12.5"></script>
+  <script src="/assets/ScrollTrigger.min.js?v=3.12.5"></script>
+  <script src="/assets/script.js?v=3a9fc423025c"></script>
 </body>
 
 </html>

@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ShieldCheck,
   Sparkles,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "./ui/input";
@@ -18,14 +19,16 @@ import { TokenSelectModal } from "./auth/TokenSelectModal";
 import { ChannelGroupMonitor } from "./ChannelGroupMonitor";
 import { getUserTokens, getTokenKey, getCredentialStatus, confirmCredentialDestination } from "../lib/api";
 import type { CredentialStatus } from "../lib/api";
-import type { TokenItem } from "../types";
+import { accountGateway, type TokenItem } from "../types";
 import { isKeyMatch, type BoundTokenInfo } from "../lib/useBoundTokenGroup";
+import { getGroupClientRestriction } from "../lib/groupRestrictions";
 import { scheduleClipboardClear } from "../lib/secureClipboard";
 
 export interface ApiKeyInputProps {
   value: string;
   onChange: (v: string) => void;
   destinationUrl?: string;
+  onDestinationChange: (url: string) => void;
   placeholder?: string;
   envVarName?: string;
   hintText?: string;
@@ -44,12 +47,17 @@ export interface ApiKeyInputProps {
   className?: string;
   /** 绑定 Token（含分组）变更时回传，供确认页等展示 */
   onBoundTokenChange?: (info: BoundTokenInfo | null) => void;
+  /** 父组件通过 useBoundTokenGroup（含指纹匹配）解析出的最新分组名；传入时优先用于前置检查 */
+  resolvedGroup?: string | null;
+  /** 可选：官网 usable_group 描述表，用于动态识别禁止外接的新增分组 */
+  usableGroup?: Record<string, string> | null;
 }
 
 export function ApiKeyInput({
   value,
   onChange,
   destinationUrl = "",
+  onDestinationChange,
   placeholder = "sk-...",
   envVarName,
   hintText,
@@ -67,6 +75,8 @@ export function ApiKeyInput({
   compact = false,
   className,
   onBoundTokenChange,
+  resolvedGroup,
+  usableGroup,
 }: ApiKeyInputProps) {
   const [show, setShow] = useState(false);
   const [localTokenModalOpen, setLocalTokenModalOpen] = useState(false);
@@ -177,6 +187,13 @@ export function ApiKeyInput({
       return null;
     }
   });
+  const effectiveGroupForCheck =
+    resolvedGroup !== undefined ? resolvedGroup : boundToken?.group;
+  const groupRestriction = getGroupClientRestriction(effectiveGroupForCheck, {
+    toolId: effectiveToolId,
+    toolName,
+    usableGroup,
+  });
 
   // 当外部 value 被手动清空时，同步解除绑定
   useEffect(() => {
@@ -258,6 +275,17 @@ export function ApiKeyInput({
     };
   }, [authState.is_logged_in, authState.user?.id, authSessionGeneration, value, boundToken, storageKey]);
 
+  // 账号令牌与官网节点同时更新。手动输入、粘贴和读取本地配置不触发切换。
+  const applyAccountKey = (key: string, source: "selection" | "sync") => {
+    const gateway = accountGateway(effectiveToolId);
+    if (destinationUrl !== gateway) {
+      onDestinationChange(gateway);
+      // 全套同步由发起方统一提示，避免每个已挂载面板重复弹出。
+      if (source === "selection") toast.info("已随账号密钥切换到 BobAPI 官方节点");
+    }
+    onChange(key);
+  };
+
   // 监听全套同步与分组变更事件
   useEffect(() => {
     const handleSyncEvent = (e: Event) => {
@@ -275,7 +303,7 @@ export function ApiKeyInput({
           void getTokenKey(customEvent.detail.id)
             .then((key) => {
               if (request !== syncRequest.current || !isCurrentInput(snapshot)) return;
-              if (key) onChange(key);
+              if (key) applyAccountKey(key, "sync");
             })
             .catch(() => {});
         }
@@ -330,7 +358,7 @@ export function ApiKeyInput({
       window.removeEventListener("ai_helper_sync_all_tokens", handleSyncEvent);
       window.removeEventListener("ai_helper_group_updated", handleGroupUpdated);
     };
-  }, [storageKey, effectiveToolId, onChange, authSessionGeneration]);
+  }, [storageKey, effectiveToolId, onChange, destinationUrl, onDestinationChange, authSessionGeneration]);
 
   const handlePaste = async () => {
     const snapshot = currentInput.current;
@@ -365,7 +393,7 @@ export function ApiKeyInput({
   };
 
   const handleKeySelected = (plainKey: string, token: TokenItem) => {
-    onChange(plainKey);
+    applyAccountKey(plainKey, "selection");
     const info = {
       id: token.id,
       name: token.name,
@@ -609,6 +637,35 @@ export function ApiKeyInput({
           </div>
         </div>
 
+        {value.trim() && groupRestriction && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300/80 dark:border-amber-500/35 bg-amber-50/90 dark:bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-100 space-y-1.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-200">
+                <AlertTriangle size={14} className="flex-shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>前置检查：{groupRestriction.shortTitle}</span>
+              </div>
+              {authState.is_logged_in && (
+                <button
+                  type="button"
+                  onClick={() => setLocalTokenModalOpen(true)}
+                  className="text-[11px] font-semibold text-amber-800 dark:text-amber-200 underline hover:text-amber-950 dark:hover:text-white flex-shrink-0 cursor-pointer"
+                >
+                  切换 Key / 改分组
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200/90">
+              {groupRestriction.message}
+            </p>
+            <p className="text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-300/80">
+              {groupRestriction.suggestion}
+            </p>
+          </div>
+        )}
+
         {value.trim() && destinationUrl.trim() && (
           <div className="rounded-xl border border-slate-200 dark:border-white/10 p-3 text-xs space-y-2" aria-live="polite">
             {activeCredentialStatus?.authorized ? (
@@ -674,13 +731,13 @@ export function ApiKeyInput({
                 </span>
               ) : envVarName ? (
                 <span>
-                  Codex 将通过环境变量{" "}
+                  ChatGPT 将通过环境变量{" "}
                   <code
                     className="px-1 py-0.5 rounded font-mono text-[11px] font-medium bg-neutral-100 dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 border border-neutral-200/80 dark:border-neutral-800"
                   >
                     {envVarName}
                   </code>
-                  {" "}读取；Windows 写入用户环境变量，macOS/Linux 同步至应用进程（独立终端持久化方式取决于操作系统）。
+                  {" "}读取。Windows 使用用户环境变量，macOS 使用登录钥匙串并在登录时恢复图形会话变量。其他同一用户启动的应用也可能继承该变量。
                 </span>
               ) : hintText ? (
                 <span>{hintText}</span>

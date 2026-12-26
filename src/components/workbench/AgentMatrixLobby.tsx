@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { MousePointerClick, ShieldCheck, ChevronDown, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
+import { accountGateway, hasManagedCodexConfig } from "../../types";
+import { getGroupClientRestriction } from "../../lib/groupRestrictions";
+import { isChatgptKeyRestoreWarning } from "../../lib/utils";
 import { BrandHero } from "./BrandHero";
 import { AgentCard, type AgentCardItem, type CardPhase } from "./AgentCard";
 import {
@@ -26,6 +29,7 @@ import {
   detectAllAppPaths,
   getClaudeConfig,
   getCodexConfig,
+  getPricingData,
   getCursorConfig,
   getWorkbuddyConfig,
   getWorkbuddyTestModel,
@@ -163,7 +167,7 @@ function readLastConfiguredCard(): string | null {
   }
 }
 
-// 卡片 → 后端 apply_api_key_to_agents 的写入目标（ChatGPT 桌面端无需写配置，不在此列）
+// ChatGPT 桌面端与 Codex CLI 共用 ~/.codex/config.toml。
 type ApplyTarget = "claude" | "chatgpt" | "cursor" | "workbuddy" | "acciowork" | "dsh";
 type RestartTarget =
   | "claude"
@@ -195,9 +199,9 @@ const RESTART_TARGET_BY_CARD: Record<string, RestartTarget> = {
 
 // 各客户端默认分组与推荐模型配置
 const TARGET_DEFAULT_GROUP: Record<ApplyTarget, string> = {
-  claude: "CC-Kiro-Max",
+  claude: "Claude code Max",
   chatgpt: "Codex-不降质",
-  cursor: "国产Token计划",
+  cursor: "Claude code Max",
   workbuddy: "国产Token计划",
   acciowork: "国产Token计划",
   // DeepSeek Harness 一键配置自动挑选令牌的推荐分组；写入该 Key 可用的全部模型
@@ -207,19 +211,23 @@ const TARGET_DEFAULT_GROUP: Record<ApplyTarget, string> = {
 const TARGET_DEFAULT_MODEL: Record<ApplyTarget, string> = {
   claude: "claude-sonnet-5-5",
   chatgpt: "gpt-5.6-sol",
-  cursor: "glm-5.3",
+  cursor: "claude-sonnet-5-5",
   workbuddy: "glm-5.3",
   acciowork: "glm-5.3",
   dsh: DSH_QUICK_MODEL,
 };
 
 const GROUP_DEFAULT_TOKEN_NAMES: Record<string, string> = {
-  "CC-Kiro-Max": "Claude Code 专属令牌 (CC-Kiro-Max)",
+  "Claude code Max": "Claude Code 专属令牌 (Claude code Max)",
   "Codex-不降质": "Codex 专属令牌 (Codex-不降质)",
   "国产Token计划": "国产模型专属令牌 (国产Token计划)",
 };
 
-type ResolvedKey = { key: string; token: TokenItem | null };
+type ResolvedKey = {
+  key: string;
+  token: TokenItem | null;
+  usableGroup?: Record<string, string>;
+};
 
 function readBoundTokenId(toolId: string): number | null {
   try {
@@ -282,6 +290,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     apiKey: string;
     model: string;
     token: TokenItem | null;
+    usableGroup?: Record<string, string>;
     session: number;
     cursorPayload?: CursorConfig;
     accioPayload?: AccioConfig;
@@ -377,8 +386,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     },
     {
       id: "codex-cli",
-      name: "ChatGPT（含 Codex）",
-      subtitle: "OpenAI 的桌面端与命令行",
+      name: "ChatGPT",
+      subtitle: "桌面端与 Codex CLI",
       category: "desktop",
       icon: CodexCliIcon,
       status: cachedAgentsStatusMap?.["codex-cli"] ?? "unconfigured",
@@ -395,7 +404,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       icon: CursorIcon,
       status: cachedAgentsStatusMap?.["cursor-ide"] ?? "unconfigured",
       toolKey: "cursor",
-      modelFamily: "国产",
+      modelFamily: "Claude",
       configuredKey: cachedAgentsConfigMap?.["cursor-ide"]?.key ?? null,
       configuredModel: cachedAgentsConfigMap?.["cursor-ide"]?.model ?? null,
     },
@@ -535,18 +544,21 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           }
           if (item.id === "codex-cli") {
             // ChatGPT 桌面端与 Codex 命令行共用同一份 Codex 配置，合为一张卡
-            const hasKey = Boolean(codexCfg?.api_key && codexCfg.api_key.trim());
+            const configured = hasManagedCodexConfig(codexCfg);
             const canOpen = Boolean(
               pathMap["chatgpt"]?.exists || pathMap["codex"]?.exists || codexCfg?.app_path,
             );
             const exists = canOpen || Boolean(codexCfg?.is_installed);
+            const cliOnly = !pathMap["chatgpt"]?.exists && Boolean(pathMap["codex"]?.exists);
             return {
               ...item,
-              status: (hasKey ? "installed" : exists ? "unconfigured" : "uninstalled") as AgentCardItem["status"],
+              name: cliOnly ? "Codex CLI" : "ChatGPT",
+              subtitle: cliOnly ? "与 ChatGPT 共用配置" : "桌面端与 Codex CLI",
+              status: (configured ? "installed" : exists ? "unconfigured" : "uninstalled") as AgentCardItem["status"],
               appExists: canOpen,
-              running: isRunning("chatgpt") || isRunning("codex"),
-              configuredKey: codexCfg?.api_key?.trim() || null,
-              configuredModel: codexCfg?.model?.trim() || null,
+              running: isRunning(pathMap["chatgpt"]?.exists ? "chatgpt" : "codex"),
+              configuredKey: configured ? codexCfg!.api_key.trim() : null,
+              configuredModel: configured ? codexCfg!.model.trim() : null,
             };
           }
           if (item.id === "cursor-ide") {
@@ -732,6 +744,19 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         return;
       }
 
+      const restriction = getGroupClientRestriction(resolved.token?.group, {
+        toolId: target,
+        toolName: agent.name,
+        usableGroup: resolved.usableGroup,
+      });
+      if (restriction && !restriction.isTargetCompatible) {
+        setCardPhase((prev) => ({
+          ...prev,
+          [agent.id]: { kind: "failed", text: restriction.message },
+        }));
+        toast.warning(restriction.shortTitle, { description: restriction.suggestion });
+        return;
+      }
 
       // 映射到 TerminalTestModal 对应的 target type
       const modalType: "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh" =
@@ -741,8 +766,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       let workbuddyExtraModels: string[] = [];
       let workbuddyPrune = true;
 
-      let targetUrl =
-        target === "workbuddy" ? "https://bob-api.com/v1" : "https://bob-api.com/";
+      const targetUrl = accountGateway(target);
 
       let cursorPayload: CursorConfig | undefined;
       let accioPayload: AccioConfig | undefined;
@@ -752,7 +776,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       if (modalType === "dsh") {
         const built = await buildDshQuickPayload(resolved.key, defaultModel, isCurrent);
         if (!isCurrent()) return;
-        targetUrl = built.url;
         dshPayload = built.payload;
         defaultModel = built.defaultModel ?? built.payload.models[0] ?? defaultModel;
         if (built.fetchError) {
@@ -767,9 +790,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         }
       } else if (modalType === "cursor") {
         const curCfg = await getCursorConfig().catch(() => null);
-        if (curCfg?.base_url?.trim()) {
-          targetUrl = curCfg.base_url.trim();
-        }
         cursorPayload = {
           base_url: targetUrl,
           api_key: resolved.key.trim(),
@@ -780,9 +800,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         };
       } else if (modalType === "acciowork") {
         const accCfg = await getAccioConfig().catch(() => null);
-        if (accCfg?.base_url?.trim()) {
-          targetUrl = accCfg.base_url.trim();
-        }
         accioPayload = {
           base_url: targetUrl,
           api_key: resolved.key.trim(),
@@ -794,11 +811,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           prevent_official_leak: accCfg?.prevent_official_leak ?? true,
         };
       } else if (modalType === "workbuddy") {
-        const wbCfg = await getWorkbuddyConfig().catch(() => null);
-        if (!isCurrent()) return;
-        if (wbCfg?.base_url?.trim()) {
-          targetUrl = wbCfg.base_url.trim();
-        }
         // 默认配置这把密钥所在分组的全部对话模型；列表拿不到时只配首选模型
         const quick = await resolveWorkbuddyQuickModels(targetUrl, resolved.key, defaultModel);
         defaultModel = quick.defaultModel;
@@ -808,16 +820,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           console.warn("WorkBuddy 模型列表获取失败，只配置首选模型:", quick.fetchError);
         }
         workbuddyPayload = workbuddyQuickPayload(targetUrl, resolved.key, defaultModel);
-      } else if (modalType === "claude") {
-        const cCfg = await getClaudeConfig().catch(() => null);
-        if (cCfg?.base_url?.trim()) {
-          targetUrl = cCfg.base_url.trim();
-        }
-      } else if (modalType === "codex") {
-        const xCfg = await getCodexConfig().catch(() => null);
-        if (xCfg?.base_url?.trim()) {
-          targetUrl = xCfg.base_url.trim();
-        }
       }
 
       if (!mountedRef.current || requestSession !== sessionRef.current) {
@@ -843,6 +845,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         apiKey: resolved.key,
         model: defaultModel,
         token: resolved.token,
+        usableGroup: resolved.usableGroup,
         session: requestSession,
         cursorPayload,
         accioPayload,
@@ -988,9 +991,9 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   /**
    * 解析指定目标 Agent 一键配置所用的 API Key。
    * 按照专属分组规则进行匹配：
-   * - Claude Code: CC-Kiro-Max (模型: claude-sonnet-5-5)
+   * - Claude Code / Cursor: Claude code Max (模型: claude-sonnet-5-5)
    * - Codex / ChatGPT: Codex-不降质 (模型: gpt-5.6-sol)
-   * - Cursor / WorkBuddy / Accio: 国产Token计划 (模型: glm-5.3)
+   * - WorkBuddy / Accio: 国产Token计划 (模型: glm-5.3)
    * - DeepSeek Harness: 国产Token计划 (默认模型: deepseek-v4.1-flash，写入该分组全部可对话模型)
    *
    * 若用户账号下暂无对应分组的有效 Token，将自动在 Bob API 创建对应分组的专属令牌。
@@ -1006,17 +1009,16 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     try {
       // Backend refreshes the list before deciding whether to create. A lookup
       // or key-read failure is surfaced instead of turning into a duplicate POST.
-      const token = await ensureUserToken(
-        tokenName,
-        targetGroup,
-        readBoundTokenId(dshBindingToolId(target)),
-      );
+      const [token, pricing] = await Promise.all([
+        ensureUserToken(tokenName, targetGroup, readBoundTokenId(dshBindingToolId(target))),
+        getPricingData().catch(() => null),
+      ]);
       if (!mountedRef.current || requestSession !== sessionRef.current) {
         throw new Error("会话已切换，已丢弃旧令牌结果");
       }
       const key = token.key?.trim() || "";
       if (!key) throw new Error("服务器返回的令牌没有明文 Key");
-      return { key, token };
+      return { key, token, usableGroup: pricing?.success ? pricing.usable_group : {} };
     } catch (err) {
       console.error(`解析 ${targetGroup} 分组令牌失败:`, err);
       throw new Error(`获取「${targetGroup}」分组令牌失败: ${String(err)}`);
@@ -1056,8 +1058,9 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         if (cfg.api_key.trim()) await startAccioBridge(cfg.bridge_port);
       }
 
-      await restartTargetApp(appType, customPath);
-      toast.success(`已打开 ${agent.name}`);
+      const result = await restartTargetApp(appType, customPath);
+      if (isChatgptKeyRestoreWarning(result)) toast.warning(result);
+      else toast.success(`已打开 ${agent.name}`);
     } catch (error) {
       console.warn(`打开 ${agent.name} 失败`, error);
       toast.error(`${agent.name} 没能打开`, { description: String(error) });
@@ -1477,6 +1480,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           type={activeTerminalTarget.type}
           url={activeTerminalTarget.url}
           apiKey={activeTerminalTarget.apiKey}
+          apiKeyGroup={activeTerminalTarget.token?.group}
+          usableGroup={activeTerminalTarget.usableGroup}
           model={activeTerminalTarget.model}
           cursorPayload={activeTerminalTarget.cursorPayload}
           accioPayload={activeTerminalTarget.accioPayload}

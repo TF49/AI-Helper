@@ -669,6 +669,7 @@ export function WorkbuddyPanel() {
                     badgeText="models.json"
                     value={apiKey}
                     destinationUrl={url}
+                    onDestinationChange={setUrl}
                     onChange={setApiKey}
                     placeholder="sk-... (填入 API Key)"
                     storageLocation={
@@ -682,6 +683,7 @@ export function WorkbuddyPanel() {
                     toolName="WorkBuddy"
                     toolId="workbuddy"
                     onBoundTokenChange={onBoundTokenChange}
+                    resolvedGroup={apiKeyGroup}
                   />
                 </SpotlightCard>
               )}
@@ -1063,6 +1065,8 @@ export function WorkbuddyPanel() {
                 <ConfigConfirmStep
                   spotlightColor="rgba(255, 255, 255, 0.08)"
                   totalSteps={TOTAL_STEPS}
+                  targetToolId="workbuddy"
+                  targetToolName="WorkBuddy"
                   confirmed={configConfirmed}
                   onConfirmedChange={setConfigConfirmed}
                   onEditStep={goToStep}
@@ -1202,6 +1206,7 @@ export function WorkbuddyPanel() {
         type="workbuddy"
         url={url}
         apiKey={apiKey}
+        apiKeyGroup={apiKeyGroup}
         model={model}
         workbuddyPayload={currentPayload}
         onSuccess={() => {

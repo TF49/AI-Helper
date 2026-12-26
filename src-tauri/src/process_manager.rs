@@ -316,6 +316,15 @@ pub fn resolve_app_path(app_type: &str, custom_path: Option<&str>) -> Option<Str
     }
 }
 
+// Terminal may predate the current login credential. Fetch it inside the new
+// shell so neither the key nor a shell-interpolated path enters AppleScript.
+#[cfg(target_os = "macos")]
+const CODEX_MANAGED_START: &str = concat!(
+    r#"if [ -z "$CODEX_HOME" ] || [ "$CODEX_HOME" = "$HOME/.codex" ]; then "#,
+    r#"CUSTOM_OPENAI_API_KEY="$(/bin/launchctl getenv CUSTOM_OPENAI_API_KEY)" || exit 1; "#,
+    r#"export CUSTOM_OPENAI_API_KEY; fi; exec "$0" --no-daemon"#,
+);
+
 /// 拉起目标客户端或 CLI 工具
 pub fn launch_app(app_type: &str, custom_path: Option<&str>) -> Result<String, String> {
     let resolved_path = resolve_app_path(app_type, custom_path);
@@ -381,6 +390,13 @@ pub fn launch_app(app_type: &str, custom_path: Option<&str>) -> Result<String, S
 
             #[cfg(target_os = "macos")]
             {
+                #[cfg(not(test))]
+                let restore_failed = crate::codex_login::restore_session().is_err();
+                #[cfg(test)]
+                let restore_failed = false;
+                if restore_failed {
+                    log::warn!("未能恢复 ChatGPT 会话环境变量，将继续启动客户端");
+                }
                 let mut cmd = Command::new("open");
                 if let Some(ref path_str) = resolved_path {
                     let p = Path::new(path_str);
@@ -394,7 +410,11 @@ pub fn launch_app(app_type: &str, custom_path: Option<&str>) -> Result<String, S
                 }
                 cmd.spawn()
                     .map_err(|e| format!("启动 ChatGPT 客户端失败: {}", e))?;
-                Ok("ChatGPT 桌面客户端已启动".to_string())
+                if restore_failed {
+                    Ok("ChatGPT 已启动，但未能恢复 API 密钥，请检查钥匙串和登录项权限".into())
+                } else {
+                    Ok("ChatGPT 桌面客户端已启动".into())
+                }
             }
 
             #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -477,23 +497,31 @@ end tell"#,
 
             #[cfg(target_os = "macos")]
             {
-                let escaped_path = path_str.replace('\\', "\\\\").replace('"', "\\\"");
-                let script = format!(
-                    r#"set was_running to application "Terminal" is running
-tell application "Terminal"
-    if was_running then
-        activate
-        do script "exec \"{}\" --no-daemon"
-    else
-        launch
-        do script "exec \"{}\" --no-daemon"
-        activate
-    end if
-end tell"#,
-                    escaped_path, escaped_path
-                );
+                #[cfg(not(test))]
+                let restored = crate::codex_login::restore_session()
+                    .map_err(|_| "无法恢复 Codex 的 API 密钥，请检查钥匙串和登录项权限")?;
+                #[cfg(test)]
+                let restored = false;
+                let command = if restored {
+                    CODEX_MANAGED_START
+                } else {
+                    r#"exec "$0" --no-daemon"#
+                };
+                let script = r#"on run argv
+    set execCommand to "exec /bin/sh -c " & quoted form of (item 1 of argv) & " " & quoted form of (item 2 of argv)
+    tell application "Terminal"
+        if running then
+            activate
+            do script execCommand
+        else
+            launch
+            do script execCommand
+            activate
+        end if
+    end tell
+end run"#;
                 Command::new("osascript")
-                    .args(["-e", &script])
+                    .args(["-e", script, command, &path_str])
                     .spawn()
                     .map_err(|e| format!("启动 Codex CLI 终端失败: {}", e))?;
                 Ok(format!("Codex CLI 终端已在独立窗口中拉起 ({})", path_str))
@@ -916,6 +944,37 @@ end tell"#,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn codex_terminal_refreshes_the_key_only_for_the_managed_config_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let cli = dir.path().join("Codex CLI");
+        std::fs::write(&cli, "#!/bin/sh\nprintf '%s' \"$CUSTOM_OPENAI_API_KEY\"").unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let command = CODEX_MANAGED_START.replace(
+            "/bin/launchctl getenv CUSTOM_OPENAI_API_KEY",
+            "printf '%s' fresh",
+        );
+        for (config, expected) in [
+            ("", "fresh"),
+            ("/home/test/.codex", "fresh"),
+            ("/other", "old"),
+        ] {
+            let output = Command::new("/bin/sh")
+                .env_clear()
+                .env("HOME", "/home/test")
+                .env("CODEX_HOME", config)
+                .env("CUSTOM_OPENAI_API_KEY", "old")
+                .args(["-c", &command])
+                .arg(&cli)
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            assert_eq!(output.stdout, expected.as_bytes());
+        }
+    }
 
     #[cfg(target_os = "windows")]
     #[test]

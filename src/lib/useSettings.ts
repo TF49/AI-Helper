@@ -10,6 +10,7 @@ const defaultSettings: AppSettings = {
   minimizeToTray: true,
   startupPage: "workspace",
   showAnnouncementModal: true,
+  announcementInterval: 10,
   language: "zh-CN",
   enableAurora: true,
 };

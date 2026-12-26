@@ -20,8 +20,10 @@
   <meta property="og:description" content="Clear the quarantine flag with xattr -cr, or Control-click the app and choose Open.">
   <meta property="og:url" content="https://helper.bob-api.com/en/guides/macos-app-damaged.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
-  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.88-1">
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=a51dee98c054">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -36,7 +38,7 @@
         "description": "Clear the macOS Gatekeeper quarantine flag so AI Helper opens normally.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-12-23",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/macos-app-damaged.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -82,37 +84,38 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=fce8ca38b6e3"></script>
 </head>
 
 <body>
   <header class="doc-nav">
     <div class="doc-nav-inner">
-      <a class="doc-brand" href="/en/"><img src="/assets/logo.png" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
+      <a class="doc-brand" href="/en/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="Main navigation">
-        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/en/guides/">Guides</a><a href="/en/#downloads">Download</a><a class="lang-link" href="/guides/macos-app-damaged.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / macOS says the app is damaged</p>
-    <article>
-      <h1>macOS says AI Helper “is damaged and can't be opened” — how to fix it</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.88</span> · macOS 11 and later · Apple Silicon &amp; Intel · Last updated <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · By <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>macOS — Resolve the “damaged app” warning</h1>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.94</span> · macOS 11 and later · Apple Silicon &amp; Intel · Last updated <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>Short answer:</strong> The download isn't actually damaged. AI Helper is MIT-licensed open-source software that is not notarized by Apple, so macOS Gatekeeper flags anything downloaded from the internet as quarantined and refuses to open it. Open Terminal, run the command below to clear the flag, then double-click the app again:</p>
-        <pre><code>xattr -cr /Applications/AI\ Helper.app</code></pre>
-      </div>
+        <p>Verify the source, checksum and build for your Mac. Keep the app quarantined if you cannot verify it.</p>
+        <ul class="guide-flow" aria-label="Quick links"><li><a href="#part-4">Check build</a></li><li><a href="#part-1">Read warning</a></li><li><a href="#part-3">Open app</a></li></ul>
+        <pre><code>xattr -cr /Applications/AI\ Helper.app</code></pre></div>
 
-      <h2>Messages you might see</h2>
+      <h2 id="part-1">Messages you might see</h2>
       <ul>
         <li>“AI Helper” is damaged and can't be opened. You should move it to the Trash.</li>
         <li>“AI Helper” can't be opened because the developer cannot be verified.</li>
         <li>Apple could not verify “AI Helper” is free of malware.</li>
       </ul>
 
-      <h2>Option 1: clear the quarantine flag in Terminal (recommended)</h2>
+      <h2 id="part-2">Option 1: clear the quarantine flag in Terminal (recommended)</h2>
       <ol>
         <li>Open the DMG you downloaded and drag <strong>AI Helper</strong> into the Applications folder.</li>
         <li>Open Terminal (search for “Terminal” in Launchpad or Spotlight).</li>
@@ -121,15 +124,15 @@
       </ol>
       <p><code>xattr -cr</code> recursively removes extended attributes from the app bundle, including the <code>com.apple.quarantine</code> flag. It does not modify the app's code.</p>
 
-      <h2>Option 2: Control-click and choose Open</h2>
+      <h2 id="part-3">Option 2: Control-click and choose Open</h2>
       <p>Find AI Helper in Finder, Control-click it (or right-click), choose <strong>Open</strong>, then click <strong>Open</strong> again in the dialog. If the dialog doesn't offer an Open button, go to <strong>System Settings → Privacy &amp; Security</strong>, scroll to the bottom and click <strong>Open Anyway</strong>.</p>
 
-      <h2>Did you download the right build?</h2>
+      <h2 id="part-4">Did you download the right build?</h2>
       <p>Macs with Apple Silicon (M1 to M5 series) need the <code>aarch64</code> DMG; Macs with an Intel processor need the <code>x64</code> DMG. You can check your chip under <strong>About This Mac</strong>.</p>
 
       <div class="note">Only download AI Helper from the <a href="/en/#downloads">official site</a> or <a href="https://github.com/TF49/AI-Helper/releases">GitHub Releases</a>, and never run the command above on apps from sources you don't trust. The official site lists a SHA-256 checksum for every package.</div>
 
-      <h2>FAQ</h2>
+      <h2 id="part-5">FAQ</h2>
       <h3>Why does macOS say AI Helper is damaged?</h3>
       <p>The download isn't actually damaged. AI Helper is MIT-licensed open-source software that is not notarized by Apple, so macOS Gatekeeper adds a quarantine flag to apps downloaded from the internet and blocks them. Once you clear the flag, the app works normally.</p>
       <h3>Is it safe to run xattr -cr?</h3>
@@ -139,7 +142,7 @@
       <h3>Which DMG should I download for an Apple Silicon or Intel Mac?</h3>
       <p>Macs with Apple Silicon (M1 to M5 series) need the <code>aarch64</code> DMG; Macs with an Intel processor need the <code>x64</code> DMG. You can check your chip under About This Mac. AI Helper requires macOS 11 or later.</p>
 
-      <h2>Reference: Apple documentation</h2>
+      <h2 id="part-6">Reference: Apple documentation</h2>
       <ul>
         <li><a href="https://support.apple.com/en-us/102445">Open apps safely on your Mac (Gatekeeper)</a></li>
       </ul>

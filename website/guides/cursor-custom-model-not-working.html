@@ -16,8 +16,10 @@
   <meta property="og:description" content="按 Bridge、端口、客户端补丁、模型与 API Key 逐项排查 Cursor 第三方模型连不上的问题。">
   <meta property="og:url" content="https://helper.bob-api.com/guides/cursor-custom-model-not-working.html">
   <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
-  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/docs.css?v=1.0.88-1">
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
+  <link rel="stylesheet" href="/assets/docs.css?v=a51dee98c054">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -30,7 +32,7 @@
         "description": "排查 Cursor 使用第三方模型失败的常见原因：只改 OpenAI Base URL、本地 Bridge 未运行或端口不一致、客户端补丁被 Cursor 更新覆盖、模型不支持工具调用、API Key 错误或节点不通，以及如何还原官方连接。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-11-24",
+        "dateModified": "2026-12-23",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "about": [{ "@type": "SoftwareApplication", "name": "Cursor" }, { "@type": "SoftwareApplication", "name": "Bob AI Helper" }]
@@ -76,29 +78,31 @@
     ]
   }
   </script>
+  <script defer src="/assets/guides.js?v=fce8ca38b6e3"></script>
 </head>
 
 <body>
   <header class="doc-nav">
     <div class="doc-nav-inner">
-      <a class="doc-brand" href="/"><img src="/assets/logo.png" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
+      <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
       <nav class="doc-nav-links" aria-label="主导航">
-        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
+        <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="lang-link" href="/en/guides/" hreflang="en" lang="en">English</a>
       </nav>
     </div>
   </header>
 
-  <main class="doc-main">
+  <main class="doc-main reading">
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / Cursor 自定义模型不生效排查</p>
-    <article>
-      <h1>Cursor 自定义模型不生效 / 第三方模型连不上怎么排查</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.88</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-11-24">2026-11-24</time> · 作者 <a href="/about.html">TF49</a></p>
+    <article id="article">
+      <h1>Cursor · 排查自定义模型连接失败</h1>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.94</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
-        <p><strong>简短回答：</strong>Cursor 的 Agent 等功能走 Cursor 自己的 Connect-RPC 接口，只改 OpenAI Base URL 接不全第三方模型。使用 AI Helper 的本地 Bridge 时，按顺序检查四件事：Bridge 是否在 <code>127.0.0.1:8969</code>（或自动切换后的端口）运行；Cursor 面板是否显示「已挂接 Bridge」且端口一致；Cursor 是否已重启；所选模型是否支持工具调用、API Key 与所选节点是否通过连通性测试。Cursor 升级后补丁会被覆盖，需要重新「接入 AI Helper」。</p>
+        <p>先检查 Bridge 和客户端补丁，再确认模型名与密钥。</p>
+        <ul class="guide-flow" aria-label="快速跳转"><li><a href="#part-3">检查端口</a></li><li><a href="#part-4">确认补丁</a></li><li><a href="#part-6">测试连接</a></li></ul>
       </div>
 
-      <h2>症状、原因与处理速查</h2>
+      <h2 id="part-1">症状、原因与处理速查</h2>
       <div class="table-wrap">
         <table>
           <thead>
@@ -117,11 +121,11 @@
         </table>
       </div>
 
-      <h2>一、为什么只改 OpenAI Base URL 不够</h2>
+      <h2 id="part-2">一、为什么只改 OpenAI Base URL 不够</h2>
       <p>Cursor 设置里的 OpenAI API Key 与 Base URL 覆盖是 Cursor 官方的“自带 Key”方式，但 Agent 等功能通过 Cursor 自己的 Connect-RPC 接口和内部消息格式与后端通信，并不是直接调用 OpenAI 兼容接口，所以只改 Base URL 无法让这些功能完整改用第三方模型。</p>
       <p>AI Helper（MIT 开源、在本机运行）采用的做法是：在本机启动一个 Bridge，修补 Cursor 客户端让请求发往这个 Bridge，再由 Bridge 把请求转换成 OpenAI 兼容或 Anthropic 兼容请求，转发到你在面板中选择的节点（BobAPI 官方节点或 TaijiAI 加速节点）。所以“Cursor 用不了第三方模型”通常要从 Bridge、补丁、模型、Key 四个环节逐一排查。完整的配置步骤见 <a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a>。</p>
 
-      <h2>二、确认 Bridge 正在运行</h2>
+      <h2 id="part-3">二、确认 Bridge 正在运行</h2>
       <p>Bridge 默认监听 <code>127.0.0.1:8969</code>，只接受本机回环地址的连接。可以在终端里访问它的健康检查地址：</p>
       <pre><code># Windows（PowerShell 中请使用 curl.exe）
 curl.exe http://127.0.0.1:8969/health
@@ -144,7 +148,7 @@ netstat -ano | findstr :8969
 lsof -nP -iTCP:8969 -sTCP:LISTEN</code></pre>
       <div class="note">端口自动切换后，Cursor 仍可能指向原来的端口。此时在 AI Helper 的 Cursor 面板点击「重启 Cursor」即可：它会先确认 Bridge 在线，发现 Cursor 指向的地址与实际端口不一致时重新修补，再重启 Cursor。直接从系统里重新打开 Cursor 不会触发这一步。</div>
 
-      <h2>三、确认客户端补丁已应用</h2>
+      <h2 id="part-4">三、确认客户端补丁已应用</h2>
       <p>打开 AI Helper 的 Cursor 面板，查看接入状态：「已挂接 Bridge」表示补丁有效，「原生官方直连」表示 Cursor 仍在使用官方连接，需要点击「接入 AI Helper」。接入时 AI Helper 会做以下修改（都会先备份）：</p>
       <ul>
         <li>把 Cursor 安装目录 <code>resources/app</code> 中 <code>workbench.desktop.main.js</code>（以及新架构下的 <code>workbench.glass.main.js</code>）里的 Cursor 后端地址替换为 <code>http://127.0.0.1:端口</code>，并同步更新 <code>product.json</code> 中的校验和。原文件备份在同目录的 <code>.ai-helper-backup</code> 中。</li>
@@ -157,7 +161,7 @@ lsof -nP -iTCP:8969 -sTCP:LISTEN</code></pre>
       <p>Cursor 更新会用新版本文件替换被修补的文件，面板状态会变回「原生官方直连」，这是第三方模型突然“消失”最常见的原因。重新点击「接入 AI Helper」即可，AI Helper 会校验新版本文件后重新建立备份。</p>
       <p>如果提示“原始备份不完整或版本不匹配，拒绝覆盖已修补文件”，说明当前文件仍带有补丁，但备份属于另一个 Cursor 版本。AI Helper 会拒绝覆盖以免丢失原始文件，此时请先尝试「恢复官方连接」，不行再重新安装当前版本的 Cursor，然后重新接入。</p>
 
-      <h2>四、重启 Cursor 并检查模型名</h2>
+      <h2 id="part-5">四、重启 Cursor 并检查模型名</h2>
       <p>修补和配置都要在 Cursor 重新启动后才生效。建议使用面板中的「重启 Cursor」而不是手动重开，原因见上文端口一节。</p>
       <p>Cursor 模型选择器中的列表由 Bridge 提供：Bridge 会用你的 API Key 读取所选节点的 <code>/v1/models</code>；读取失败时，只显示你在 AI Helper 中配置的模型。Bridge 按模型名选择上游接口：</p>
       <ul>
@@ -167,7 +171,7 @@ lsof -nP -iTCP:8969 -sTCP:LISTEN</code></pre>
       </ul>
       <p>上游没有对应的 Messages 或 Responses 端点（返回 404、405、501 等）时，Bridge 会改用 Chat Completions。模型名必须与节点模型列表中的名称完全一致，否则上游会返回模型不存在之类的错误。</p>
 
-      <h2>五、用连通性测试检查 API Key、节点与模型</h2>
+      <h2 id="part-6">五、用连通性测试检查 API Key、节点与模型</h2>
       <p>在 Cursor 面板点击「确认并保存 Cursor 配置」时，AI Helper 会先做一次连通性测试，<strong>测试不通过就不会修改本地配置</strong>。Cursor 的测试不只是发一句“Hi”，而是要求模型调用一个只读的探测函数，用来确认模型支持 Cursor Agent 需要的工具调用。测试日志会显示目标端点、HTTP 状态码、耗时和错误详情（Key 会被打码）：</p>
       <div class="table-wrap">
         <table>
@@ -191,14 +195,14 @@ lsof -nP -iTCP:8969 -sTCP:LISTEN</code></pre>
       </div>
       <p>面板中的两个节点是「BobAPI 官方节点」（<code>https://bob-api.com/</code>，推荐首选）和「TaijiAI 加速节点」（<code>https://taijiai.online/</code>，备用专线），都使用 HTTPS。Bridge 和测试会先去掉地址末尾的 <code>/v1</code> 再拼接具体路径。一个节点超时或频繁返回 5xx 时，可以切换到另一个节点后重新测试保存，但要注意 Key 的来源：从 Bob API 账号选择的 Key、一键配置使用的 Key，以及已确认用于 BobAPI 官方节点的 Key，都只能发往 BobAPI 官方节点；改用 TaijiAI 加速节点时，需要手动填写 Key，并在密钥输入处点击「确认用于此节点」。</p>
 
-      <h2>六、如何还原为 Cursor 官方连接</h2>
+      <h2 id="part-7">六、如何还原为 Cursor 官方连接</h2>
       <ul>
         <li><strong>只还原 Cursor：</strong>在 Cursor 面板点击「恢复官方连接」。AI Helper 会关闭 Cursor，从备份还原 <code>workbench</code> 文件和 <code>product.json</code>、<code>state.vscdb</code> 中的路由以及 Cursor 用户设置。</li>
         <li><strong>还原所有客户端：</strong>在 AI Helper 设置页使用「恢复所有客户端原生配置」，Cursor 部分还会停止 Bridge，并删除 <code>~/.ai-helper/cursor_config.json</code> 等 AI Helper 专用配置。</li>
       </ul>
       <p>如果提示“Cursor Glass 仍包含 AI Helper 补丁，但缺少原始备份，无法安全恢复”，说明备份文件已丢失，重新安装 Cursor 即可恢复为官方文件。</p>
 
-      <h2>常见问题</h2>
+      <h2 id="part-8">常见问题</h2>
       <h3>只在 Cursor 设置里填 OpenAI Base URL 为什么不够？</h3>
       <p>Cursor 的 Agent 等功能通过 Cursor 自己的 Connect-RPC 接口和内部消息格式与后端通信，并不是直接调用 OpenAI 兼容接口，所以只覆盖 OpenAI Base URL 无法让这些功能完整改用第三方模型。AI Helper 的做法是在本机运行 Bridge，把 Cursor 的请求转换成 OpenAI 兼容或 Anthropic 兼容请求后再转发到你选择的 BobAPI 节点。</p>
       <h3>端口 8969 被占用会怎样？</h3>
@@ -210,13 +214,13 @@ lsof -nP -iTCP:8969 -sTCP:LISTEN</code></pre>
       <h3>如何彻底还原 Cursor 官方连接？</h3>
       <p>在 Cursor 面板点击「恢复官方连接」，或在 AI Helper 设置页使用「恢复所有客户端原生配置」。AI Helper 会关闭正在运行的 Cursor，从备份还原被修补的文件、<code>state.vscdb</code> 中的路由和 Cursor 用户设置；设置页的恢复还会删除 <code>~/.ai-helper/cursor_config.json</code>。</p>
 
-      <h2>参考：Cursor 官方文档</h2>
+      <h2 id="part-9">参考：Cursor 官方文档</h2>
       <ul>
         <li><a href="https://cursor.com/help/models-and-usage/api-keys">Bring your own API key（Cursor 官方的自带 Key 方式）</a></li>
       </ul>
 
       <p><a class="cta" href="/#downloads">下载 AI Helper</a></p>
-      <p>相关教程：<a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a> · <a href="/guides/claude-code-401-timeout.html">Claude Code 401/超时排查</a> · <a href="/guides/codex-config-not-working.html">Codex config.toml 不生效排查</a></p>
+      <p>相关教程：<a href="/guides/cursor-custom-model.html">Cursor 配置第三方模型</a> · <a href="/guides/claude-code-401-timeout.html">Claude Code 401/超时排查</a> · <a href="/guides/codex-config-not-working.html">ChatGPT 桌面端 config.toml 不生效排查</a></p>
       <p>源码与问题反馈：<a href="https://github.com/TF49/AI-Helper">GitHub 仓库（MIT 开源）</a> · <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a></p>
     </article>
   </main>

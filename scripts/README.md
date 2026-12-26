@@ -113,6 +113,10 @@
 
 每次版本升级时，脚本会在 `docs/releases/` 目录创建对应的 markdown 文件。
 
+官网「产品更新」会在 `pnpm release` 时自动收录当前版本及之前的 `docs/releases/vX.Y.Z.md`。补改历史文档后运行 `pnpm sync:web`，将生成的 `website/assets/release-notes.js` 和首页随官网一起提交。使用 `pnpm serve:web` 后打开 http://localhost:3000/#updates 即可预览。
+
+建议在文档开头填写「发布日期」「本期主题」「更新速览」，列表也能识别「版本代号」和「核心关键词」。点击版本可阅读完整正文。
+
 **模板结构**:
 ```markdown
 # AI Helper vX.X.X
