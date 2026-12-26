@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PricingResponse } from "../types";
+import type { UserGroupOption } from "./api";
 import { isSvipGroup } from "./membership";
 
 export const GROUP_PRICING_MAX_AGE_MS = 5 * 60 * 1000;
@@ -16,6 +17,36 @@ export function emptyGroupPricing(): GroupPricingSnapshot {
 }
 
 type GroupRates = Pick<PricingResponse, "success" | "group_ratio" | "svip_group_ratio" | "usable_group">;
+
+// Keep the comparison separate from the account's effective rates. A live pair
+// from /self/groups takes precedence over the potentially cached price list.
+export function groupPickerRates(access: UserGroupOption[], pricing: GroupRates | null) {
+  const fallback = pricing?.success ? pricing : null;
+  const current = new Map<string, number>();
+  const previews = new Map<string, number>();
+  const memberRates = { ...fallback?.svip_group_ratio };
+  for (const { name, ratio, svip_ratio } of access) {
+    const live = typeof ratio === "number" && Number.isFinite(ratio) && ratio > 0;
+    const rate = live ? ratio : fallback?.group_ratio?.[name];
+    if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) continue;
+    current.set(name, rate);
+    // The live ratio already accounts for membership, even for an SVIP wallet.
+    if (live) delete memberRates[name];
+    const offer = live ? svip_ratio : fallback?.svip_group_ratio?.[name];
+    if (typeof offer === "number" && Number.isFinite(offer) && offer > 0 && offer < rate) {
+      previews.set(name, offer);
+    }
+  }
+  return {
+    rates: {
+      success: true,
+      group_ratio: Object.fromEntries(current),
+      svip_group_ratio: memberRates,
+      usable_group: fallback?.usable_group ?? {},
+    },
+    previews,
+  };
+}
 
 export function createGroupPricing(
   pricing: GroupRates | null,
@@ -51,7 +82,7 @@ export function useGroupPricing(walletGroup?: string | null) {
     ? createGroupPricing(source.rates, source.loadedAt, walletGroup)
     : emptyGroupPricing(), [source, walletGroup]);
 
-  const setPricing = useCallback((pricing: PricingResponse | null) => {
+  const setPricing = useCallback((pricing: GroupRates | null) => {
     current.current = null;
     if (!pricing?.success) return setSource(null);
     const { success, group_ratio, svip_group_ratio, usable_group } = pricing;

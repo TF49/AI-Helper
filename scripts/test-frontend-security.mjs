@@ -95,6 +95,7 @@ function environment() {
     getUserTokens: () => [fakeToken], getTokenKey: () => "sk-fake-test-only", setSelectedToken: () => undefined,
     applyApiKeyToAgents: (_key, targets) => ({ results: Object.fromEntries(targets.map(id => [id, true])), errors: {} }),
     getPricingData: () => pricing(), getChannelGroupOverview: () => [], getUserAvailableGroups: () => ["target", "auto"],
+    getUserGroupOptions: async () => (await env.api.getUserAvailableGroups()).map(name => ({ name })),
     updateUserTokenGroup: (id, group) => ({ ...fakeToken, id, group }), getAuthState: () => auth(null),
     getUserWallet: () => ({ balance: "fake-wallet" }), logoutAccount: () => undefined, openUrl: () => undefined,
     checkBobApiNetwork: () => ({ reachable: true }),
@@ -2434,6 +2435,77 @@ test("picker uses the latest wallet for late pricing and never grants a group fr
   assert.equal(env.count("getPricingData"), 1);
   assert.equal(env.count("getUserAvailableGroups"), 1);
   h.unmount();
+});
+
+test("Apple silicon picker compares live account rates with SVIP without applying them or granting access", async () => {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.authContext.wallet = rawWallet({ group: "default" });
+  env.impl.getUserGroupOptions = () => [
+    { name: "auto", ratio: null, svip_ratio: null },
+    { name: "target", ratio: 3.75, svip_ratio: 3 },
+    { name: "other", ratio: 0.375, svip_ratio: 0.25 },
+    { name: "same", ratio: 1, svip_ratio: 1 },
+    { name: "higher", ratio: 1, svip_ratio: 2 },
+    { name: "unknown", svip_ratio: 0.1 },
+    { name: "Claude code Max【DR】", ratio: 2.5, svip_ratio: 0.5 },
+  ];
+  env.impl.getPricingData = () => ({ ...pricing(5), user_group: "SVIP",
+    svip_group_ratio: { target: 0.7, exclusive: 0.05 } });
+  const h = await groupPicker(env, ["workbuddy", "cursor"]);
+  const text = textOf(h.tree);
+  assert.match(text, /当前倍率SVIP 参考/);
+  assert.ok(findButton(h.tree, "target3.75×3×8 折"));
+  assert.ok(findButton(h.tree, "other0.375×0.25×约6.7 折"));
+  assert.ok(findButton(h.tree, "same1×—"));
+  assert.ok(findButton(h.tree, "higher1×—"));
+  assert.ok(findButton(h.tree, "unknown——"));
+  assert.doesNotMatch(text, /exclusive|0\.7×|【DR】/);
+  assert.equal(env.count("getUserGroupOptions"), 1);
+  assert.equal(env.count("getUserAvailableGroups"), 0);
+  env.impl.getUserAvailableGroups = () => ["auto"];
+  await selectGroup(h, "target3.75×3×8 折");
+  assert.match(textOf(h.tree), /未开通 target/);
+  assert.equal(env.count("fetchDshModels"), 0);
+  h.unmount();
+});
+
+test("picker hides comparison for unconfirmed and SVIP wallets, on expiration and after refreshing", async () => {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.impl.getUserGroupOptions = () => [{ name: "target", ratio: 1, svip_ratio: 0.75 }];
+  env.impl.getPricingData = () => { throw new Error("pricing unavailable"); };
+  const h = await groupPicker(env, ["workbuddy"]);
+  for (const group of [null, " VIP ", "SVip", "default"]) {
+    env.authContext.wallet = group ? rawWallet({ group }) : null;
+    h.render();
+    assert.equal(textOf(h.tree).includes("SVIP 参考"), [" VIP ", "default"].includes(group));
+  }
+  assert.ok(findButton(h.tree, "target1×0.75×7.5 折"));
+  env.advance(h.groupPricing.GROUP_PRICING_MAX_AGE_MS);
+  await settle(h);
+  assert.doesNotMatch(textOf(h.tree), /SVIP|折|×/);
+  env.impl.getUserGroupOptions = () => [{ name: "target", ratio: 1, svip_ratio: 1 }];
+  findByTitle(h.tree, "刷新分组").props.onClick(); await settle(h);
+  assert.ok(findButton(h.tree, "target1×"));
+  assert.doesNotMatch(textOf(h.tree), /SVIP|折/);
+  h.unmount();
+});
+
+test("picker compares paired legacy prices only on Apple silicon and rejects invalid offers", async () => {
+  for (const mac of [false, true]) {
+    const env = environment();
+    env.mac = env.appleSilicon = mac;
+    env.authContext.wallet = rawWallet({ group: "default" });
+    env.impl.getPricingData = () => ({ ...pricing(1), svip_group_ratio: { target: 0.8 } });
+    const h = await groupPicker(env, ["workbuddy"]);
+    assert.equal(textOf(h.tree).includes("0.8×8 折"), mac);
+    for (const value of [0, -1, NaN, Infinity, "0.9", null, undefined]) {
+      const { previews } = h.groupPricing.groupPickerRates([{ name: "target", ratio: 1, svip_ratio: value }], null);
+      assert.equal(previews.size, 0);
+    }
+    h.unmount();
+  }
 });
 
 test("picker shows only authorized compatible groups and does nothing until a row is chosen", async () => {

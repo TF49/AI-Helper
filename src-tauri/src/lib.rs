@@ -948,6 +948,12 @@ async fn get_user_available_groups() -> Result<Vec<String>, String> {
     auth::get_user_available_groups().await
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[tauri::command]
+async fn get_user_group_options() -> Result<Vec<auth::AvailableGroup>, String> {
+    auth::get_user_group_options().await
+}
+
 #[tauri::command]
 async fn get_user_usage_logs(
     params: auth::UsageLogQueryParams,
@@ -1135,6 +1141,8 @@ pub fn run() {
             update_user_token_status,
             get_token_auto_groups,
             get_user_available_groups,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            get_user_group_options,
             get_user_usage_logs,
             get_user_usage_stat,
             get_pricing_data,

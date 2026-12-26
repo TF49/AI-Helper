@@ -3990,11 +3990,20 @@ pub async fn get_token_auto_groups() -> Result<Vec<String>, String> {
     Ok(vec![])
 }
 
+#[derive(Serialize)]
+pub struct AvailableGroup {
+    name: String,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    ratio: Option<f64>,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    svip_ratio: Option<f64>,
+}
+
 // /self/groups is the authorization source. Prices and old tokens may list
 // other groups. A failed lookup must not be treated as an empty permission set.
-fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<String>, String> {
+fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<AvailableGroup>, String> {
     const INVALID: &str = "账号分组列表格式异常，请稍后重试";
-    let mut names = Vec::new();
+    let mut groups: Vec<AvailableGroup> = Vec::new();
     let mut add = |name: &str, meta: &serde_json::Value| {
         let name = name.trim();
         let disabled = meta == false
@@ -4017,8 +4026,21 @@ fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<String>, S
                     .and_then(|v| v.as_i64())
                     .is_some_and(|t| t > 0 && t <= now)
             });
-        if !disabled && !name.is_empty() && !names.iter().any(|n| n == name) {
-            names.push(name.to_owned());
+        if !disabled && !name.is_empty() && !groups.iter().any(|group| group.name == name) {
+            // /self/groups can return translated text for automatic routing.
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            let rate = |key: &str| {
+                meta.get(key)?
+                    .as_f64()
+                    .filter(|v| v.is_finite() && *v > 0.0)
+            };
+            groups.push(AvailableGroup {
+                name: name.to_owned(),
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                ratio: rate("ratio"),
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                svip_ratio: rate("svip_ratio"),
+            });
         }
     };
     match data {
@@ -4039,11 +4061,19 @@ fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<String>, S
         }
         _ => return Err(INVALID.into()),
     }
-    names.sort_by_key(|name| name != "auto");
-    Ok(names)
+    groups.sort_by_key(|group| group.name != "auto");
+    Ok(groups)
 }
 
 pub async fn get_user_available_groups() -> Result<Vec<String>, String> {
+    Ok(get_user_group_options()
+        .await?
+        .into_iter()
+        .map(|group| group.name)
+        .collect())
+}
+
+pub async fn get_user_group_options() -> Result<Vec<AvailableGroup>, String> {
     let (token, client, user_id, epoch) = token_request_context().await?;
     let url = format!("{BASE_URL}/api/user/self/groups");
     let resp = send_bob_request(
@@ -4359,7 +4389,10 @@ mod tests {
     #[test]
     fn groups_keep_authorized_names_only_and_distinguish_missing_data() {
         use serde_json::json;
-        let groups = super::available_groups;
+        let groups = |data: &serde_json::Value, now| {
+            super::available_groups(data, now)
+                .map(|groups| groups.into_iter().map(|g| g.name).collect::<Vec<_>>())
+        };
         assert_eq!(
             groups(&json!(["team", "auto", "Team", "team", " "]), 100).unwrap(),
             ["auto", "team", "Team"]
@@ -4379,6 +4412,47 @@ mod tests {
         assert!(groups(&json!([]), 100).unwrap().is_empty());
         assert!(groups(&json!(null), 100).is_err());
         assert!(groups(&json!([{}]), 100).is_err());
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn group_options_only_expose_rates_for_authorized_groups() {
+        use serde_json::json;
+        let groups = available_groups(
+            &json!({
+                "auto": {"ratio": "自动", "svip_ratio": "自动"},
+                "team": {"ratio": 0.375, "svip_ratio": 0.3, "extra": "omit"},
+                "blocked": {"available": false, "ratio": 1, "svip_ratio": 0.1},
+                "old": {"expires_at": 100, "ratio": 1, "svip_ratio": 0.5}
+            }),
+            100,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(groups).unwrap(),
+            json!([
+                {"name": "auto", "ratio": null, "svip_ratio": null},
+                {"name": "team", "ratio": 0.375, "svip_ratio": 0.3}
+            ])
+        );
+        let groups = available_groups(
+            &json!([
+                {"group": " team ", "ratio": 1, "svip_ratio": 0.8},
+                {"name": "team", "svip_ratio": 0.1},
+                {"name": "bad", "ratio": -1, "svip_ratio": "0.5"},
+                "legacy"
+            ]),
+            100,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(groups).unwrap(),
+            json!([
+                {"name": "team", "ratio": 1.0, "svip_ratio": 0.8},
+                {"name": "bad", "ratio": null, "svip_ratio": null},
+                {"name": "legacy", "ratio": null, "svip_ratio": null}
+            ])
+        );
     }
 
     use super::*;

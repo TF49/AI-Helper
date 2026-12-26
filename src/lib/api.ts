@@ -1814,6 +1814,19 @@ export async function getUserAvailableGroups(): Promise<string[]> {
   return invoke<string[]>("get_user_available_groups");
 }
 
+export interface UserGroupOption {
+  name: string;
+  ratio?: number | null;
+  svip_ratio?: number | null;
+}
+
+// Only the picker needs the live, account-specific pair of rates. Permission
+// checks still request a fresh list of names before writing any configuration.
+export async function getUserGroupOptions(): Promise<UserGroupOption[]> {
+  if (isAppleSiliconMacBuild && isTauri) return invoke<UserGroupOption[]>("get_user_group_options");
+  return (await getUserAvailableGroups()).map(name => ({ name }));
+}
+
 export async function getUserUsageLogs(
   params: UsageLogQueryParams,
 ): Promise<UsageLogsResponse> {
