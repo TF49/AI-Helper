@@ -41,13 +41,13 @@ import { UserAvatar } from "./components/account/UserAvatar";
 import { useAuth } from "./lib/useAuth";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { ThemeToggle } from "./components/ThemeToggle";
-import "./components/svip-nav.css";
+import "./components/desk-nav.css";
 import { SkinMenu } from "./components/SvipSkins";
 import { useTheme } from "./components/theme-provider";
 import { AuroraBackground } from "./components/react-bits/AuroraBackground";
 import { cn } from "./lib/utils";
 import { checkBobApiNetwork, openUrl, isTauri, exitApp } from "./lib/api";
-import { isMac } from "./lib/platform";
+import { isAppleSiliconMacBuild, isMac } from "./lib/platform";
 import { ForceUpdateModal, useAppUpdater } from "./components/ForceUpdateModal";
 import { MacUpdateStatus } from "./components/MacUpdateStatus";
 import { useSettings } from "./lib/useSettings";
@@ -165,6 +165,7 @@ function AppContent() {
   };
   const [appVersion, setAppVersion] = useState("...");
   const { resolvedTheme, isSvip } = useTheme();
+  const showFullNavigation = isAppleSiliconMacBuild || isSvip;
   const isDark = resolvedTheme === "dark";
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -636,15 +637,15 @@ function AppContent() {
       <div className="flex-1 min-h-0 flex flex-row overflow-hidden relative z-10">
         <aside className={cn(
           "w-[82px] flex-shrink-0 flex flex-col justify-between items-center py-2 px-2.5 select-none z-20",
-          isSvip && "svip-nav",
+          showFullNavigation && "desk-nav",
         )}>
           <nav
             aria-label="主导航"
             className="w-full flex flex-col items-center space-y-4 pt-1"
-            onKeyDown={isSvip ? moveNavFocus : undefined}
+            onKeyDown={showFullNavigation ? moveNavFocus : undefined}
           >
             {sidebarItems.map(({ id, label, title, icon }) => {
-              if (!isSvip && (id === "logs" || id === "settings")) return null;
+              if (!showFullNavigation && (id === "logs" || id === "settings")) return null;
               const active = mainNav === id;
               return (
                 <button
@@ -675,8 +676,8 @@ function AppContent() {
               <Popover.Trigger asChild>
                 <button
                   type="button"
-                  aria-label={isSvip ? `${sidebarUserLabel}，账户菜单` : undefined}
-                  aria-current={isSvip && mainNav === "account" ? "page" : undefined}
+                  aria-label={showFullNavigation ? `${sidebarUserLabel}，账户菜单` : undefined}
+                  aria-current={showFullNavigation && mainNav === "account" ? "page" : undefined}
                   className={cn(
                     "w-[58px] py-2 rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer select-none outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50",
                     userMenuOpen || mainNav === "account"

@@ -204,7 +204,10 @@ class Harness {
           Channel: class { constructor(onmessage) { this.onmessage = onmessage; } },
         };
         if (name === "@tauri-apps/plugin-process") return { relaunch: env.api.relaunch, exit: env.api.exit };
-        if (name.endsWith("/platform")) return { isMac: () => !!env.mac };
+        if (name.endsWith("/platform")) return {
+          isMac: () => !!env.mac, isAppleSiliconMacBuild: !!env.appleSilicon,
+        };
+        if (name.endsWith("/theme-provider") && component === "HomeBanner") return { useTheme: env.theme };
         if (name.endsWith("/useAuth")) return { useAuth: () => env.authContext };
         if (name.endsWith("/useModelFetch")) return { useModelFetch: () => ({ models: [], refreshingModels: false }) };
         if (name.endsWith("/useDshKeyStatus")) return {
@@ -257,6 +260,7 @@ class Harness {
     const lobby = component === "AgentMatrixLobby";
     // Mounted as they are, without the closure-capturing transformer.
     const plain = { ThemeProvider: "src/components/theme-provider.tsx",
+      HomeBanner: "src/components/workbench/HomeBanner.tsx",
       useAppUpdater: "src/components/ForceUpdateModal.tsx",
       ForceUpdateModal: "src/components/ForceUpdateModal.tsx",
       TerminalTestModal: "src/components/TerminalTestModal.tsx",
@@ -2740,6 +2744,48 @@ test("a running Cursor connection on a different port still needs attention on t
     current_bridge_target: "http://127.0.0.1:8969" });
   const cards = await lobbyCards({ detected: ["cursor"], configs: { cursor: written }, env });
   assert.equal(cards["cursor-ide"].attention.actionLabel, "重试连接");
+});
+
+test("Apple silicon keeps the dashboard when the wallet is missing or is not SVIP", async () => {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.storage.set("ai_helper_more_apps_expanded", "false");
+  const lobby = await mountLobby({ env, detected: ["workbuddy", "cursor"], configs: { workbuddy: written } });
+  for (const group of [null, "svip", "default", "VIP", "SVIP-codex", ""]) {
+    env.authContext.wallet = group === null ? null : rawWallet({ group });
+    lobby.h.render();
+    assert.equal(lobby.nodes("AgentCard").length, 6);
+    assert.equal(lobby.nodes("HomeBanner").length, 1);
+    assert.equal(lobby.card("workbuddy-app").detection, "present");
+    assert.equal(lobby.card("cursor-ide").agent.status, "unconfigured");
+    assert.equal(lobby.card("claude-cli").detection, "missing");
+    assert.equal(findButton(lobby.h.tree, "一键配置所有软件").props.disabled, false);
+  }
+  findButton(lobby.h.tree, "一键配置所有软件").props.onClick();
+  await settle(lobby.h);
+  assert.deepEqual([...lobby.nodes("InitializationModal")[0].props.targets].sort(), ["cursor","workbuddy"]);
+  lobby.h.unmount();
+});
+
+test("Mac dashboard retains Bob AI and mounts member rates only for a signed-in SVIP wallet", async () => {
+  const { h, env, theme, setGroup } = await themeHarness();
+  env.theme = theme;
+  const banner = await ready("HomeBanner", env);
+  const check = (member) => {
+    banner.render();
+    assert.match(textOf(banner.tree), /Bob AI/);
+    assert.equal(banner.tree.props.children[0].props.children[0].type, "HolographicBrandLogo");
+    assert.equal(textOf(banner.tree).includes("SVIP"), member);
+    assert.equal(textOf(banner.tree).includes("累计用量"), !member);
+    assert.equal(banner.tree.props.children.some(node => node?.type?.name === "MemberRates"), member);
+  };
+  check(false);
+  setGroup(" SvIP "); check(true);
+  theme().setTheme("light"); h.flush(); check(true);
+  setGroup("default"); check(false);
+  setGroup("SVIP-codex"); check(false);
+  env.changeAuth(null); setGroup("svip"); check(false);
+  banner.unmount(); h.unmount();
 });
 
 test("SVIP home shows six clients even with more apps collapsed and batches only installed targets", async () => {

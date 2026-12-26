@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 440 180" fill="none">
+  <defs>
+    <linearGradient id="fold" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#548bfa" stop-opacity="0"/>
+      <stop offset=".45" stop-color="#4481ff" stop-opacity=".5"/>
+      <stop offset=".76" stop-color="#56e1fe" stop-opacity=".93"/>
+      <stop offset="1" stop-color="#2073ec" stop-opacity=".56"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#71e6ff" stop-opacity="0"/>
+      <stop offset=".6" stop-color="#83eeff"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <path id="wave" d="M0 170C295 225 258 8 480 1"/>
+    <g id="lines">
+      <use xlink:href="#wave"/>
+      <use xlink:href="#wave" y="4"/>
+      <use xlink:href="#wave" y="8"/>
+      <use xlink:href="#wave" y="12"/>
+    </g>
+  </defs>
+  <path d="M-20 141C243 201 329 3 476 -40V69C314 41 287 274 -20 187Z" fill="url(#fold)" opacity=".56"/>
+  <path d="M-20 179C287 238 273 -31 482 -12V64C285 48 325 216 -20 191Z" fill="url(#fold)"/>
+  <path d="M79 200C277 198 310 9 460 95V215H79Z" fill="url(#fold)" opacity=".65"/>
+  <g stroke="url(#edge)" stroke-width=".9">
+    <use xlink:href="#lines" y="-35" opacity=".65"/>
+    <use xlink:href="#lines" y="-19"/>
+    <use xlink:href="#lines" y="-3"/>
+    <use xlink:href="#lines" y="13"/>
+    <use xlink:href="#lines" y="29" opacity=".8"/>
+  </g>
+  <path d="M125 180C258 165 354 20 467 97" stroke="url(#edge)" stroke-width="2"/>
+</svg>

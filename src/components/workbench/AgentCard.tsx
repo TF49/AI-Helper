@@ -66,7 +66,7 @@ interface AgentCardProps {
   agent: AgentCardItem;
   index?: number;
   /** primary = 首屏主推的大卡；compact =「更多软件」里的小卡 */
-  size?: "primary" | "compact" | "member";
+  size?: "primary" | "compact" | "desk";
   detection?: "checking" | "unknown" | "present" | "missing";
   onRecheck?: () => void;
   phase?: CardPhase | null;
@@ -223,7 +223,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
     else if (view.mainAction === "attention") onResolveAttention(agent);
   };
 
-  if (size === "member") {
+  if (size === "desk") {
     const missing = detection === "missing";
     const uncertain = detection === "unknown" || detection === "checking";
     const failed = phase?.kind === "failed" || !!agent.attention;
@@ -247,7 +247,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
     const ActionIcon = opening || restoring ? Loader2 : uncertain ? RefreshCw : missing ? Download
       : view.mainAction === "open" ? ArrowUpRight : view.mainAction === "attention" ? RefreshCw : Layers;
     return (
-      <article data-agent-card={agent.id} data-size="member" data-state={state} className="desk-card">
+      <article data-agent-card={agent.id} data-size="desk" data-state={state} className="desk-card">
         <div className="desk-card-head">
           <span className="desk-app-icon" aria-hidden="true"><Icon size={24} /></span>
           <h3>{agent.name}</h3>

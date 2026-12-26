@@ -1,43 +1,43 @@
-/* 会员切回普通主题后仍可使用全部入口。 */
-.svip-nav {
+/* 共用导航的布局和焦点样式，颜色跟随当前主题。 */
+.desk-nav {
   --nav-accent: var(--gold, #174b91);
   --nav-label: var(--subtle, #48596f);
   --nav-divider: var(--stroke, #44547030);
 }
-.dark .svip-nav {
+.dark .desk-nav {
   --nav-accent: var(--gold, #c4dfff);
   --nav-label: var(--subtle, #bbc6d5);
   --nav-divider: var(--stroke, #ffffff26);
 }
-.svip-nav > nav {
+.desk-nav > nav {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
   padding-block: 5px;
 }
-.svip-nav > nav > button,
-.svip-nav > div > button {
+.desk-nav > nav > button,
+.desk-nav > div > button {
   position: relative;
   flex-shrink: 0;
   border-radius: min(var(--curve, 16px), 16px);
   transition: color .15s, background-color .15s;
 }
-.svip-nav > nav > button:not([aria-current]) {
+.desk-nav > nav > button:not([aria-current]) {
   color: var(--nav-label);
 }
-.svip-nav > nav > button:not([aria-current]):hover,
-.svip-nav > div > button[data-state="open"] {
+.desk-nav > nav > button:not([aria-current]):hover,
+.desk-nav > div > button[data-state="open"] {
   background: var(--soft-gold, #8298b926);
   color: var(--nav-accent);
 }
-.svip-nav button[aria-current="page"] {
+.desk-nav button[aria-current="page"] {
   color: var(--nav-accent);
 }
-.svip-nav button[aria-current="page"] > span:last-child {
+.desk-nav button[aria-current="page"] > span:last-child {
   color: inherit;
   font-weight: 650;
 }
-.svip-nav button[aria-current="page"]::before {
+.desk-nav button[aria-current="page"]::before {
   content: "";
   position: absolute;
   left: 0;
@@ -47,16 +47,16 @@
   border-radius: 4px;
   background: currentColor;
 }
-.svip-nav > div {
+.desk-nav > div {
   flex-shrink: 0;
   padding-top: 10px;
   border-top: 1px solid var(--nav-divider);
 }
-.svip-nav button:focus-visible {
+.desk-nav button:focus-visible {
   outline: 2px solid var(--nav-accent);
   outline-offset: -2px;
   box-shadow: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .svip-nav button { transition: none; }
+  .desk-nav button { transition: none; }
 }

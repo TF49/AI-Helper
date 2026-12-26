@@ -6,9 +6,10 @@ import type { QuickTarget as ApplyTarget } from "../../lib/quickConfig";
 import { detectedTargets, type ProductResult } from "../../lib/groupSetup";
 import { CURSOR_RESTORE_NOTICE, isChatgptKeyRestoreWarning, isResetApplied, requireSavedConfig } from "../../lib/utils";
 import { BrandHero } from "./BrandHero";
-import { SvipBanner } from "./SvipBanner";
+import { HomeBanner } from "./HomeBanner";
+import { isAppleSiliconMacBuild } from "../../lib/platform";
 import { isSvipGroup } from "../../lib/membership";
-import "./svip-home.css";
+import "./desk-home.css";
 import { AgentCard, type AgentCardItem, type CardPhase } from "./AgentCard";
 import {
   Dialog,
@@ -213,7 +214,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   const [installedTargets, setInstalledTargets] = useState<ApplyTarget[]>([]);
   const [setupTargets, setSetupTargets] = useState<ApplyTarget[]>([]);
   const { authState, authSessionGeneration, wallet } = useAuth();
-  const member = authState.is_logged_in && !!authState.user && isSvipGroup(wallet?.group);
+  const showDashboard = isAppleSiliconMacBuild ||
+    (authState.is_logged_in && !!authState.user && isSvipGroup(wallet?.group));
   // 区分「没有安装」和「检测未完成」。本地残留的模型配置不能证明仍然安装着客户端。
   const [unchecked, setUnchecked] = useState<ApplyTarget[] | null>(null);
   const [scanning, setScanning] = useState(true);
@@ -884,18 +886,18 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     if (target.toolKey) onSelectTool(target.toolKey);
   };
 
-  const renderCard = (agent: AgentCardItem, idx: number, size: "primary" | "compact" | "member") => (
+  const renderCard = (agent: AgentCardItem, idx: number, size: "primary" | "compact" | "desk") => (
     <AgentCard
       key={agent.id}
       agent={agent}
       index={idx}
       size={size}
-      detection={size !== "member" ? undefined : !unchecked ? "checking"
+      detection={size !== "desk" ? undefined : !unchecked ? "checking"
         : unchecked.includes(APPLY_TARGET_BY_CARD[agent.id]) ? "unknown"
         : installedTargets.includes(APPLY_TARGET_BY_CARD[agent.id]) ? "present" : "missing"}
       onRecheck={() => void refreshAgentStatuses()}
       phase={cardPhase[agent.id] ?? null}
-      disabled={isBusy || (size === "member" && scanning)}
+      disabled={isBusy || (size === "desk" && scanning)}
       opening={openingAgentId === agent.id}
       restoring={restoringId === agent.id}
       onConfigure={(target) => void handleCardAction(target)}
@@ -914,10 +916,10 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   const needsCheck = !!unchecked?.length;
 
   return (
-    <div className={member ? "agent-lobby svip-home" : "agent-lobby w-full h-full flex items-start [@media(min-width:900px)]:items-center justify-center min-h-0 select-none py-1 lg:py-2 px-1 sm:px-2 overflow-x-hidden overflow-y-auto"}>
-      {member ? (
-        <div className="member-desk">
-          <SvipBanner key={authSessionGeneration} onOpenAccount={onOpenAccount} />
+    <div className={showDashboard ? "agent-lobby desk-home" : "agent-lobby w-full h-full flex items-start [@media(min-width:900px)]:items-center justify-center min-h-0 select-none py-1 lg:py-2 px-1 sm:px-2 overflow-x-hidden overflow-y-auto"}>
+      {showDashboard ? (
+        <div className="desk-content">
+          <HomeBanner key={authSessionGeneration} onOpenAccount={onOpenAccount} />
           <div className="desk-tools">
             <h2>软件接入</h2>
             <span className="desk-count" role="status">
@@ -942,7 +944,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
             </div>
           </div>
           <div className="desk-grid">
-            {agents.map((agent, idx) => renderCard(agent, idx, "member"))}
+            {agents.map((agent, idx) => renderCard(agent, idx, "desk"))}
           </div>
           <div className="desk-note">
             <ShieldCheck size={16} />

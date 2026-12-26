@@ -73,16 +73,16 @@ function MemberRates() {
   );
 }
 
-export function SvipBanner({ onOpenAccount }: { onOpenAccount: () => void }) {
+export function HomeBanner({ onOpenAccount }: { onOpenAccount: () => void }) {
   const { authState, wallet } = useAuth();
-  const { skin } = useTheme();
+  const { isSvip, skin } = useTheme();
   const name = authState.user?.display_name || authState.user?.username || "个人中心";
   return (
-    <header className="desk-banner">
+    <header className="desk-banner" data-standard={isSvip ? undefined : ""}>
       <div className="desk-brand">
         <HolographicBrandLogo size={76} className="desk-logo" />
         <div className="desk-identity">
-          <h1>Bob AI <span><Crown size={14} />SVIP</span></h1>
+          <h1>Bob AI{isSvip && <span><Crown size={14} />SVIP</span>}</h1>
           <button type="button" title="个人中心与钱包" onClick={onOpenAccount}>
             <span>{name}</span>{skin && <span> · {skin.name}</span>}
           </button>
@@ -92,7 +92,12 @@ export function SvipBanner({ onOpenAccount }: { onOpenAccount: () => void }) {
         <span>可用额度 · USD<ArrowUpRight size={14} /></span>
         <strong>{wallet && Number.isFinite(wallet.quota_usd) ? `$${wallet.quota_usd.toFixed(4)}` : "—"}</strong>
       </button>
-      <MemberRates />
+      {isSvip ? <MemberRates /> : (
+        <button className="desk-stat" type="button" onClick={onOpenAccount} title="查看累计用量">
+          <span>累计用量 · USD<ArrowUpRight size={14} /></span>
+          <strong>{wallet && Number.isFinite(wallet.used_quota_usd) ? `$${wallet.used_quota_usd.toFixed(4)}` : "—"}</strong>
+        </button>
+      )}
     </header>
   );
 }

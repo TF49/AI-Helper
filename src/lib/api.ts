@@ -1,6 +1,8 @@
 import { invoke as tauriInvoke, Channel } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { POINTS_PER_USD, USD_PER_CNY, quotaAmounts } from "./quotaDisplay";
+import { isSvipGroup } from "./membership";
+import { isAppleSiliconMacBuild } from "./platform";
 import { rememberTokenKeyFingerprint } from "./tokenKeyFingerprint";
 import type {
   AgentWorkspaceGrant,
@@ -116,6 +118,11 @@ function previewScenarioResponse(
 ): { value: unknown } | null {
   const configured = (name: string) => Boolean(scenario.configured?.includes(name));
   switch (cmd) {
+    case "get_user_available_groups":
+      // Match the demo account in the Mac preview. Desktop access comes from the server.
+      return isAppleSiliconMacBuild && scenario.userGroup !== undefined && !isSvipGroup(scenario.userGroup)
+        ? { value: ["auto", "default"] }
+        : null;
     case "get_auth_state":
       return scenario.loggedIn
         ? { value: { is_logged_in: true, user: { id: 1, username: "preview", display_name: "预览用户" } } }
