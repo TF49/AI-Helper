@@ -186,8 +186,7 @@ fn invalid_credential() -> AppError {
 
 fn unavailable() -> AppError {
     #[cfg(target_os = "macos")]
-    let hint =
-        "系统钥匙串不可用或拒绝访问。请在系统设置-隐私与安全性中允许访问，或解锁钥匙串后重试";
+    let hint = "无法访问登录钥匙串中的凭据。请确认钥匙串已解锁后重试";
     #[cfg(target_os = "linux")]
     let hint = "Secret Service 不可用或拒绝访问。请确认 gnome-keyring 或 KWallet 正在运行，或检查系统权限设置";
     #[cfg(target_os = "windows")]
@@ -245,9 +244,65 @@ mod native_keyring {
         TEST_NAMESPACE.with(|current| current.borrow().is_some())
     }
 
-    // Backends have different concurrency semantics. Serialize complete accesses
-    // without ever switching keyring's global backend or falling back to a file.
+    // Keep the entire synchronous operation under the same lock, including
+    // restoration of the Keychain interaction setting on early returns.
     static KEYRING_ACCESS: Mutex<()> = Mutex::new(());
+
+    fn with_access<T>(
+        purpose: CredentialPurpose,
+        operation: impl FnOnce() -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let _guard = KEYRING_ACCESS.lock().map_err(|_| unavailable())?;
+        #[cfg(target_os = "macos")]
+        let _interaction = {
+            use security_framework::os::macos::keychain::SecKeychain;
+            // The User backend uses the file-based Keychain. Even deleting
+            // an item in keyring 3 first attempts to read its secret. Never
+            // request a password for Bob API sessions or cached account keys.
+            // Preserve the separate, explicit ChatGPT configuration flow.
+            if purpose != CredentialPurpose::CodexLogin
+                && SecKeychain::user_interaction_allowed().map_err(|_| unavailable())?
+            {
+                Some(SecKeychain::disable_user_interaction().map_err(|_| unavailable())?)
+            } else {
+                None
+            }
+        };
+        #[cfg(target_os = "linux")]
+        let _ = purpose;
+        operation()
+    }
+
+    #[cfg(all(target_os = "macos", test))]
+    #[test]
+    fn keychain_password_prompts_are_scoped_to_the_operation() {
+        use security_framework::os::macos::keychain::SecKeychain;
+
+        let allowed = || SecKeychain::user_interaction_allowed().unwrap();
+        let initial = allowed();
+        for purpose in [
+            CredentialPurpose::SessionId,
+            CredentialPurpose::RefreshCookie,
+            CredentialPurpose::Generic,
+        ] {
+            let result = with_access(purpose, || {
+                assert!(!allowed());
+                Err::<(), _>(unavailable())
+            });
+            assert!(result.is_err());
+            assert_eq!(allowed(), initial);
+        }
+        if initial {
+            let _outer = SecKeychain::disable_user_interaction().unwrap();
+            with_access(CredentialPurpose::SessionId, || {
+                assert!(!allowed());
+                Ok(())
+            })
+            .unwrap();
+            assert!(!allowed());
+        }
+        assert_eq!(allowed(), initial);
+    }
 
     #[allow(dead_code)]
     pub(super) fn kind() -> &'static str {
@@ -298,36 +353,40 @@ mod native_keyring {
         reference: &str,
         payload: &[u8],
     ) -> Result<String, AppError> {
-        let _guard = KEYRING_ACCESS.lock().map_err(|_| unavailable())?;
-        entry(purpose, reference)?
-            .set_secret(payload)
-            .map_err(|_| unavailable())?;
-        Ok(reference.to_owned())
+        with_access(purpose, || {
+            entry(purpose, reference)?
+                .set_secret(payload)
+                .map_err(|_| unavailable())?;
+            Ok(reference.to_owned())
+        })
     }
 
     pub(super) fn unprotect(
         purpose: CredentialPurpose,
         reference: &str,
     ) -> Result<Vec<u8>, AppError> {
-        let _guard = KEYRING_ACCESS.lock().map_err(|_| unavailable())?;
-        entry(purpose, reference)?.get_secret().map_err(|_error| {
-            // Only a confirmed missing item is recoverable. A locked Keychain
-            // must never cause a login reference to be discarded.
-            #[cfg(target_os = "macos")]
-            if purpose == CredentialPurpose::CodexLogin && matches!(_error, keyring::Error::NoEntry)
-            {
-                return invalid_credential();
-            }
-            unavailable()
+        with_access(purpose, || {
+            entry(purpose, reference)?.get_secret().map_err(|_error| {
+                // Only a confirmed missing item is recoverable. A locked Keychain
+                // must never cause a login reference to be discarded.
+                #[cfg(target_os = "macos")]
+                if purpose == CredentialPurpose::CodexLogin
+                    && matches!(_error, keyring::Error::NoEntry)
+                {
+                    return invalid_credential();
+                }
+                unavailable()
+            })
         })
     }
 
     pub(super) fn delete(purpose: CredentialPurpose, reference: &str) -> Result<(), AppError> {
-        let _guard = KEYRING_ACCESS.lock().map_err(|_| unavailable())?;
-        match entry(purpose, reference)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(_) => Err(unavailable()),
-        }
+        with_access(purpose, || {
+            match entry(purpose, reference)?.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(_) => Err(unavailable()),
+            }
+        })
     }
 
     #[cfg(test)]

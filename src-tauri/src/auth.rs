@@ -655,10 +655,38 @@ impl SessionStore {
                 let mut plain = Self::unprotect(&previous)?;
                 plain.session_generation = Some(Self::new_generation()?);
                 plain.storage_revision = Some(Self::new_generation()?);
-                // Even an already protected session must pass a fresh protected
-                // write/read cycle before any credential enters the CookieJar.
-                self.write_verified_locked(&plain)?;
-                Self::delete_references(&previous);
+                // On macOS unprotect has already authenticated every v2 envelope.
+                // Rotate the file generation to reject stale writers, but keep
+                // the verified Keychain references. Mixed/legacy files must
+                // still go through protected migration before activation.
+                let reuse = cfg!(target_os = "macos")
+                    && [
+                        previous.session_sid.as_deref(),
+                        previous.refresh_cookie.as_deref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .all(|v| {
+                        v.is_empty() || v.starts_with(crate::secret_storage::ENCRYPTED_PREFIX)
+                    });
+                if reuse {
+                    let mut protected = previous;
+                    protected
+                        .session_generation
+                        .clone_from(&plain.session_generation);
+                    protected
+                        .storage_revision
+                        .clone_from(&plain.storage_revision);
+                    let bytes = serde_json::to_vec_pretty(&protected)?;
+                    crate::safe_fs::atomic_write_locked(&self.path, &bytes)?;
+                    if Self::read_optional_locked(&self.path)?.as_deref() != Some(bytes.as_slice())
+                    {
+                        return Err(AppError::Other("会话元数据写入后校验失败".into()));
+                    }
+                } else {
+                    self.write_verified_locked(&plain)?;
+                    Self::delete_references(&previous);
+                }
                 Self::remove_optional_locked(&self.backup_path())?;
                 Ok(Some(plain))
             })();
@@ -1111,7 +1139,23 @@ impl AuthManager {
         let mut storage = self.session_storage(refresh_cookie.as_deref());
         storage.user = Some(data.user.clone());
         storage.session_sid = data.session_sid.clone();
-        if let Err(error) = self.storage.save(&storage, SessionWrite::Existing) {
+        // The first access-token refresh after a restart often changes only
+        // the account profile. Keep the same protected credentials in that case.
+        let saved = if cfg!(target_os = "macos")
+            && self.session_sid == storage.session_sid
+            && self.refresh_cookie == storage.refresh_cookie
+        {
+            self.persist_metadata(
+                storage.user.as_ref(),
+                storage.selected_token_id,
+                storage.selected_token_name.as_deref(),
+            )
+        } else {
+            self.storage
+                .save(&storage, SessionWrite::Existing)
+                .map_err(|error| error.to_string())
+        };
+        if let Err(error) = saved {
             self.reset_memory();
             let message = format!("无法安全保存刷新会话，请重新登录: {error}");
             self.session_restore_error = Some(message.clone());
@@ -5059,17 +5103,33 @@ mod tests {
         let second_protected = assert_native_session_snapshot(&scope, &store, &old_plaintext);
         cleanup.track(&second_protected);
         assert_ne!(first.session_generation, restarted.session_generation);
-        assert_ne!(first_protected.session_sid, second_protected.session_sid);
         assert_ne!(
-            first_protected.refresh_cookie,
-            second_protected.refresh_cookie
+            first_protected.storage_revision,
+            second_protected.storage_revision
         );
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(first_protected.session_sid, second_protected.session_sid);
+            assert_eq!(
+                first_protected.refresh_cookie,
+                second_protected.refresh_cookie
+            );
+        }
+        #[cfg(target_os = "linux")]
+        {
+            assert_ne!(first_protected.session_sid, second_protected.session_sid);
+            assert_ne!(
+                first_protected.refresh_cookie,
+                second_protected.refresh_cookie
+            );
+        }
         assert_eq!(restarted.session_sid, old_plaintext.session_sid);
         assert_eq!(
             cookies(&restarted).as_deref(),
             Some("new_api_refresh=fake-cookie-42621022")
         );
         assert!(first.validate_current_session().is_err());
+        #[cfg(target_os = "linux")]
         for (purpose, encoded) in [
             (
                 CredentialPurpose::SessionId,
@@ -5152,6 +5212,83 @@ mod tests {
     #[ignore = "requires AI_HELPER_NATIVE_CREDENTIAL_TESTS=1 and an isolated Secret Service"]
     fn native_secret_service_session_store() {
         native_session_store_migration_restore_and_local_logout();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn protected_restart_reuses_keychain_entries_and_invalidates_the_old_generation() {
+        for (sid, cookie) in [(true, true), (true, false), (false, true)] {
+            let scope = TestScope::new();
+            let _guard = scope.enter();
+            let (_directory, store) = fixture();
+            let mut original = AuthManager::with_storage_path(store.path.clone());
+            let mut login = login_data(42);
+            if !sid {
+                login.session_sid = None;
+            }
+            let refresh = legacy(42).refresh_cookie.filter(|_| cookie);
+            original.complete_login(&login, refresh.as_deref()).unwrap();
+            let before = read_fixture(&store);
+
+            // Restoring a verified pair must only read each present entry once.
+            scope.fail_reads_after(usize::from(sid) + usize::from(cookie));
+            let restarted = AuthManager::with_storage_path(store.path.clone());
+            assert!(restarted.session_restore_error.is_none());
+            assert_eq!(restarted.session_sid, login.session_sid);
+            assert_eq!(restarted.refresh_cookie, refresh);
+            restarted.validate_current_session().unwrap();
+            assert!(original.validate_current_session().is_err());
+            let after = read_fixture(&store);
+            assert_eq!(after.session_sid, before.session_sid);
+            assert_eq!(after.refresh_cookie, before.refresh_cookie);
+            assert_eq!(after.session_generation, restarted.session_generation);
+            assert_ne!(after.session_generation, before.session_generation);
+            assert!(after.storage_revision.is_some());
+            assert_ne!(after.storage_revision, before.storage_revision);
+            scope.clear_read_failure();
+            SessionStore::unprotect(&after).unwrap();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn denied_second_keychain_read_stops_retries_until_explicit_login() {
+        let scope = TestScope::new();
+        let _guard = scope.enter();
+        let (_directory, store) = fixture();
+        let mut original = AuthManager::with_storage_path(store.path.clone());
+        original
+            .complete_login(&login_data(42), legacy(42).refresh_cookie.as_deref())
+            .unwrap();
+        let before = read_fixture(&store);
+        scope.fail_reads_after(1);
+        let denied = AuthManager::with_storage_path(store.path.clone());
+        assert!(denied.auto_refresh_blocked);
+        assert!(denied.current_user.is_none());
+        assert!(denied.session_sid.is_none());
+        assert!(cookies(&denied).is_none());
+        assert!(store.marker_path().exists());
+
+        // The marker must prevent a second automatic attempt even if access
+        // returns. Both reads must still be available to our explicit check.
+        scope.fail_reads_after(2);
+        let mut restarted = AuthManager::with_storage_path(store.path.clone());
+        assert!(restarted.session_restore_error.is_some());
+        assert!(restarted.auto_refresh_blocked);
+        assert_eq!(
+            read_fixture(&store).storage_revision,
+            before.storage_revision
+        );
+        SessionStore::unprotect(&before).unwrap();
+        scope.clear_read_failure();
+
+        restarted.complete_login(&login_data(84), None).unwrap();
+        assert!(restarted.get_state().is_logged_in);
+        assert!(!store.marker_path().exists());
+        assert!(SessionStore::unprotect(&before).is_err());
+        let recovered = AuthManager::with_storage_path(store.path.clone());
+        assert_eq!(recovered.session_sid.as_deref(), Some("fake-sid-84"));
+        assert!(cookies(&recovered).is_none());
     }
 
     #[test]
@@ -5484,6 +5621,45 @@ mod tests {
         let verified = SessionStore::unprotect(&after).unwrap();
         assert_eq!(verified.refresh_cookie, manager.refresh_cookie);
         assert_eq!(verified.session_sid, manager.session_sid);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn refresh_only_rotates_keychain_entries_for_changed_credentials() {
+        let scope = TestScope::new();
+        let _guard = scope.enter();
+        let (_directory, store) = fixture();
+        let mut manager = AuthManager::with_storage_path(store.path.clone());
+        let mut data = login_data(42);
+        manager
+            .complete_login(&data, legacy(42).refresh_cookie.as_deref())
+            .unwrap();
+        let before = read_fixture(&store);
+        let epoch = manager.session_epoch;
+        data.access_token = "fresh-access".into();
+        data.user.role = Some(3);
+        scope.set_available(false);
+        manager
+            .complete_refresh(&data, None, epoch, Some(42))
+            .unwrap();
+        assert_eq!(manager.access_token.as_deref(), Some("fresh-access"));
+        let after = read_fixture(&store);
+        assert_eq!(after.user.as_ref(), Some(&data.user));
+        assert_eq!(after.session_sid, before.session_sid);
+        assert_eq!(after.refresh_cookie, before.refresh_cookie);
+
+        scope.set_available(true);
+        data.session_sid = Some("rotated-sid".into());
+        manager
+            .complete_refresh(&data, None, epoch, Some(42))
+            .unwrap();
+        let rotated = read_fixture(&store);
+        assert_ne!(rotated.session_sid, before.session_sid);
+        assert_eq!(
+            SessionStore::unprotect(&rotated).unwrap().session_sid,
+            data.session_sid
+        );
+        assert!(SessionStore::unprotect(&before).is_err());
     }
 
     #[test]
