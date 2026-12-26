@@ -23,6 +23,10 @@ const CLAUDE_VARS: [&str; 11] = [
     "CLAUDE_CODE_USE_VERTEX",
 ];
 
+/// 托管线路使用专用凭据，保留其他工具共用的 OPENAI_BASE_URL、OPENAI_API_KEY。
+/// CODEX_HOME 会让命令行改读另一个目录中的配置。
+const CODEX_VARS: [&str; 1] = ["CODEX_HOME"];
+
 const COMMENT_MARKER: &str = "# [AI Helper 已停用] ";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -37,6 +41,7 @@ pub struct EnvConflict {
 fn variables_for(client: &str) -> &'static [&'static str] {
     match client {
         "claude" | "Claude Code" => &CLAUDE_VARS,
+        "codex" | "Codex CLI" => &CODEX_VARS,
         _ => &[],
     }
 }
@@ -228,9 +233,18 @@ mod tests {
     }
 
     #[test]
-    fn only_claude_code_has_variables_to_check() {
+    fn codex_only_flags_the_config_directory_override() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(
+            home.path().join(".zprofile"),
+            "export OPENAI_API_KEY=sk-other-tool\nexport CODEX_HOME=$HOME/work/codex\n",
+        )
+        .unwrap();
+        let found = scan(home.path(), variables_for("codex"), |_| false);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "CODEX_HOME");
+        assert_eq!(found[0].line, Some(2));
         assert!(variables_for("claude").contains(&"CLAUDE_CONFIG_DIR"));
-        assert!(variables_for("codex").is_empty());
         assert!(variables_for("workbuddy").is_empty());
     }
 

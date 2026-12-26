@@ -1,6 +1,6 @@
 use crate::app_paths::{
-    detect_chatgpt_client_path, detect_claude_cli_path, get_target_pids, get_target_processes,
-    is_target_running, load_app_paths,
+    detect_chatgpt_client_path, detect_claude_cli_path, detect_codex_cli_path, get_target_pids,
+    get_target_processes, is_target_running, load_app_paths,
 };
 use std::path::Path;
 use std::process::Command;
@@ -15,13 +15,19 @@ use std::os::windows::process::CommandExt;
 /// 将用户输入、历史配置或自动探测结果规整为可真正启动的路径。
 /// Windows 上目录本身不能传给 `Command::new`，否则会得到 os error 5；
 /// 对常见安装根目录尝试补齐客户端文件名，其余无效目录交给自动探测自愈。
-fn normalize_launch_path(app_type: &str, raw_path: &str) -> Option<String> {
+pub(crate) fn normalize_launch_path(app_type: &str, raw_path: &str) -> Option<String> {
     let trimmed = raw_path.trim();
     if trimmed.is_empty() {
         return None;
     }
 
     let path = Path::new(trimmed);
+
+    // Claude 桌面版和它自带的 Claude Code 不是命令行版：早先的自动探测可能把它们
+    // 存成了 Claude CLI 路径，这里拒绝，改走重新探测。
+    if app_type == "claude" && crate::app_paths::is_claude_desktop_path(path) {
+        return None;
+    }
 
     #[cfg(target_os = "windows")]
     {
@@ -31,6 +37,7 @@ fn normalize_launch_path(app_type: &str, raw_path: &str) -> Option<String> {
         if path.is_dir() {
             let executable_names: &[&str] = match app_type {
                 "claude" => &["claude.exe", "claude.cmd"],
+                "codex" => &["codex.exe", "codex.cmd"],
                 "chatgpt" => &["ChatGPT.exe"],
                 "workbuddy" => &["WorkBuddyAI.exe", "WorkBuddy.exe"],
                 "acciowork" => &["Accio.exe", "AccioWork.exe"],
@@ -50,11 +57,6 @@ fn normalize_launch_path(app_type: &str, raw_path: &str) -> Option<String> {
 
     #[cfg(not(target_os = "windows"))]
     {
-        // `app_type` is only needed to map installation directories to
-        // executable names on Windows. Keep the parameter in the shared
-        // signature so callers remain platform-independent without tripping
-        // `-D warnings` on Unix/macOS builds.
-        let _ = app_type;
         path.exists().then(|| path.to_string_lossy().to_string())
     }
 }
@@ -218,6 +220,11 @@ pub fn resolve_app_path(app_type: &str, custom_path: Option<&str>) -> Option<Str
             .as_deref()
             .filter(|p| !p.trim().is_empty())
             .map(|s| s.to_string()),
+        "codex" => saved
+            .codex_cli_path
+            .as_deref()
+            .filter(|p| !p.trim().is_empty())
+            .map(|s| s.to_string()),
         "chatgpt" => saved
             .chatgpt_client_path
             .as_deref()
@@ -261,6 +268,7 @@ pub fn resolve_app_path(app_type: &str, custom_path: Option<&str>) -> Option<Str
     // 路径不存在或未配置：执行动态自动探测与自愈
     let detected = match app_type {
         "claude" => detect_claude_cli_path(),
+        "codex" => detect_codex_cli_path(),
         "chatgpt" => detect_chatgpt_client_path(),
         "workbuddy" => crate::app_paths::detect_workbuddy_client_path(),
         "acciowork" => crate::app_paths::detect_accio_client_path(),
@@ -286,6 +294,9 @@ pub fn resolve_app_path(app_type: &str, custom_path: Option<&str>) -> Option<Str
         } else if app_type == "claude" {
             updated.claude_cli_path = Some(detected_path.clone());
             let _ = crate::app_paths::save_app_paths(&updated);
+        } else if app_type == "codex" {
+            updated.codex_cli_path = Some(detected_path.clone());
+            let _ = crate::app_paths::save_app_paths(&updated);
         } else if app_type == "workbuddy" {
             updated.workbuddy_client_path = Some(detected_path.clone());
             let _ = crate::app_paths::save_app_paths(&updated);
@@ -304,6 +315,15 @@ pub fn resolve_app_path(app_type: &str, custom_path: Option<&str>) -> Option<Str
         None
     }
 }
+
+// Terminal may predate the current login credential. Fetch it inside the new
+// shell so neither the key nor a shell-interpolated path enters AppleScript.
+#[cfg(target_os = "macos")]
+const CODEX_MANAGED_START: &str = concat!(
+    r#"if [ -z "$CODEX_HOME" ] || [ "$CODEX_HOME" = "$HOME/.codex" ]; then "#,
+    r#"CUSTOM_OPENAI_API_KEY="$(/bin/launchctl getenv CUSTOM_OPENAI_API_KEY)" || exit 1; "#,
+    r#"export CUSTOM_OPENAI_API_KEY; fi; exec "$0" --no-daemon"#,
+);
 
 /// 拉起目标客户端或 CLI 工具
 pub fn launch_app(app_type: &str, custom_path: Option<&str>) -> Result<String, String> {
@@ -449,6 +469,70 @@ end tell"#,
                 Err("当前平台不支持自动拉起 Claude CLI".to_string())
             }
         }
+        "codex" => {
+            // Codex CLI 终端启动方案
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            let path_str = resolved_path.ok_or_else(|| {
+                "未找到 Codex CLI 安装路径，请先在路径管理中配置或执行自动探测".to_string()
+            })?;
+
+            #[cfg(target_os = "windows")]
+            {
+                // 在独立 CMD 窗口中启动 Codex CLI (追加 --no-daemon 避免在 Windows 管理员提权环境下触发 Daemon 安全限制)
+                let comspec = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string());
+                let mut cmd = Command::new(&comspec);
+                cmd.args([
+                    "/c",
+                    "start",
+                    "Codex CLI",
+                    &comspec,
+                    "/k",
+                    &path_str,
+                    "--no-daemon",
+                ]);
+                cmd.spawn()
+                    .map_err(|e| format!("启动 Codex CLI 终端失败: {}", e))?;
+                Ok(format!("Codex CLI 终端已在独立窗口中拉起 ({})", path_str))
+            }
+
+            #[cfg(target_os = "macos")]
+            {
+                #[cfg(not(test))]
+                let restored = crate::codex_login::restore_session()
+                    .map_err(|_| "无法恢复 Codex 的 API 密钥，请检查钥匙串和登录项权限")?;
+                #[cfg(test)]
+                let restored = false;
+                let command = if restored {
+                    CODEX_MANAGED_START
+                } else {
+                    r#"exec "$0" --no-daemon"#
+                };
+                let script = r#"on run argv
+    set execCommand to "exec /bin/sh -c " & quoted form of (item 1 of argv) & " " & quoted form of (item 2 of argv)
+    tell application "Terminal"
+        if running then
+            activate
+            do script execCommand
+        else
+            launch
+            do script execCommand
+            activate
+        end if
+    end tell
+end run"#;
+                Command::new("osascript")
+                    .args(["-e", script, command, &path_str])
+                    .spawn()
+                    .map_err(|e| format!("启动 Codex CLI 终端失败: {}", e))?;
+                Ok(format!("Codex CLI 终端已在独立窗口中拉起 ({})", path_str))
+            }
+
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            {
+                Err("当前平台不支持自动拉起 Codex CLI".to_string())
+            }
+        }
+
         "workbuddy" => {
             #[cfg(any(target_os = "windows", target_os = "macos"))]
             let path_str = resolved_path.ok_or_else(|| {
@@ -784,6 +868,7 @@ pub fn restart_target_app(app_type: &str, custom_path: Option<&str>) -> Result<S
 
 const ALLOWED_TERMINAL_OPS: &[(&str, &str)] = &[
     ("claude_npm", "npm i -g @anthropic-ai/claude-code"),
+    ("codex_npm", "npm i -g @openai/codex"),
     ("node_version", "node -v"),
     ("npm_version", "npm -v"),
     (
@@ -860,12 +945,44 @@ end tell"#,
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn codex_terminal_refreshes_the_key_only_for_the_managed_config_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let cli = dir.path().join("Codex CLI");
+        std::fs::write(&cli, "#!/bin/sh\nprintf '%s' \"$CUSTOM_OPENAI_API_KEY\"").unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let command = CODEX_MANAGED_START.replace(
+            "/bin/launchctl getenv CUSTOM_OPENAI_API_KEY",
+            "printf '%s' fresh",
+        );
+        for (config, expected) in [
+            ("", "fresh"),
+            ("/home/test/.codex", "fresh"),
+            ("/other", "old"),
+        ] {
+            let output = Command::new("/bin/sh")
+                .env_clear()
+                .env("HOME", "/home/test")
+                .env("CODEX_HOME", config)
+                .env("CUSTOM_OPENAI_API_KEY", "old")
+                .args(["-c", &command])
+                .arg(&cli)
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            assert_eq!(output.stdout, expected.as_bytes());
+        }
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
     fn client_directories_resolve_to_their_real_executable() {
         let directory = tempfile::tempdir().unwrap();
         for (app_type, executable_name) in [
             ("claude", "claude.cmd"),
+            ("codex", "codex.exe"),
             ("chatgpt", "ChatGPT.exe"),
             ("workbuddy", "WorkBuddyAI.exe"),
             ("acciowork", "Accio.exe"),
@@ -889,6 +1006,33 @@ mod tests {
         assert_eq!(
             normalize_launch_path("cursor", directory.path().to_str().unwrap()),
             None
+        );
+    }
+
+    #[test]
+    fn claude_desktop_paths_are_refused_as_the_claude_cli() {
+        let root = tempfile::tempdir().unwrap();
+        // 桌面版自带的 Claude Code：文件真实存在，也不能当命令行版启动
+        let bundled = root
+            .path()
+            .join("Claude/claude-code/2.1.335/abc/claude.app/Contents/MacOS/claude");
+        let cli = root.path().join("bin/claude");
+        for file in [&bundled, &cli] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"test").unwrap();
+        }
+        assert_eq!(
+            normalize_launch_path("claude", bundled.to_str().unwrap()),
+            None
+        );
+        assert_eq!(
+            normalize_launch_path("claude", cli.to_str().unwrap()),
+            Some(cli.to_string_lossy().to_string())
+        );
+        // 只对 Claude Code 生效，其他软件的路径规则不变
+        assert_eq!(
+            normalize_launch_path("codex", bundled.to_str().unwrap()),
+            Some(bundled.to_string_lossy().to_string())
         );
     }
 

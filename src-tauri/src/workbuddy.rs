@@ -151,8 +151,16 @@ pub fn workbuddy_primary_config_path() -> Result<PathBuf, AppError> {
     let home =
         config_home().ok_or_else(|| AppError::ConfigNotFound("无法获取用户主目录".to_string()))?;
 
-    // 默认主路径为官方标准 WorkBuddy 路径: ~/.workbuddy/models.json
-    Ok(home.join(".workbuddy").join("models.json"))
+    // Choose the profile before taking locks (which may create directories).
+    // A missing models.json inside a current installation can be a user deletion.
+    let standard = home.join(".workbuddy");
+    let legacy = home.join(".workbuddy-ai");
+    let directory = if !standard.try_exists()? && legacy.is_dir() {
+        legacy
+    } else {
+        standard
+    };
+    Ok(directory.join("models.json"))
 }
 
 #[allow(dead_code)]
@@ -165,17 +173,34 @@ type CleanFn = fn(&[u8]) -> Result<Option<Vec<u8>>, AppError>;
 /// Remove only legacy AI Helper-owned entries when no reset baseline exists.
 pub fn reset_legacy_configs(clean: CleanFn) -> Result<bool, AppError> {
     let paths = transaction_paths()?;
-    with_workbuddy_transaction_mode(&paths, false, |active| {
-        let mut changed = false;
+    // A reset must not create a new WorkBuddy profile on an unconfigured machine.
+    let mut present = paths.journal.try_exists()?;
+    for path in &paths.candidates {
+        let backup = model_backup(path);
+        present |=
+            path.try_exists()? || backup.try_exists()? || path.is_symlink() || backup.is_symlink();
+    }
+    if !present {
+        return Ok(false);
+    }
+    with_workbuddy_transaction(&paths, false, |active| {
+        // Parse and stage every profile before replacing any of them. A bad
+        // second profile must not leave the first profile partly reset.
+        let mut writes = Vec::new();
         for path in active {
             for target in [model_backup(path), path.clone()] {
                 if let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(&target)? {
                     if let Some(cleaned) = clean(&raw)? {
-                        crate::safe_fs::atomic_write_locked(&target, cleaned)?;
-                        changed = true;
+                        let staged = crate::safe_fs::prepare_write_locked(&target, cleaned)?;
+                        writes.push((target, raw, staged));
                     }
                 }
             }
+        }
+        let changed = !writes.is_empty();
+        for (target, raw, staged) in writes {
+            verify_file_snapshot(&target, Some(&raw))?;
+            staged.commit()?;
         }
         Ok(changed)
     })
@@ -183,7 +208,7 @@ pub fn reset_legacy_configs(clean: CleanFn) -> Result<bool, AppError> {
 
 pub fn prepare_for_reset() -> Result<(), AppError> {
     let paths = transaction_paths()?;
-    with_workbuddy_transaction(&paths, |_| Ok(()))
+    with_workbuddy_transaction(&paths, false, |_| Ok(()))
 }
 
 /// 获取 WorkBuddy 所有可能探测和同步写入的配置文件候选路径
@@ -219,8 +244,7 @@ fn candidate_paths(configured: Vec<PathBuf>, home: Option<PathBuf>) -> Vec<PathB
     paths
 }
 
-/// 读取并聚合 WorkBuddy 在所有候选路径（~/.workbuddy 与 ~/.workbuddy-ai）中的模型配置
-/// 返回 (聚合后的模型列表, 主路径, 是否至少存在一个配置文件)
+/// Read only the primary profile. Explicit edits also apply to existing secondary profiles.
 #[derive(Clone)]
 struct WorkbuddyPaths {
     primary: PathBuf,
@@ -430,9 +454,8 @@ fn verify_transaction_snapshot(
     documents: &[ModelDocument],
     committed_files: usize,
 ) -> Result<(), AppError> {
-    // A document can supply models to another profile without needing its
-    // own replacement. Keep that read dependency in every validation pass,
-    // separately from the targets recovery is allowed to rewrite.
+    // Verify unchanged profiles too. One file may already contain the requested
+    // changes while a second file still needs an update.
     for document in documents {
         if !transaction
             .files
@@ -460,8 +483,7 @@ fn restore_transaction(
     if committed {
         // A durable completion marker proves all replacements succeeded. Do
         // not replay snapshots over later edits. Missing/unreadable targets
-        // retain the marker and stop before normal backup recovery could
-        // recreate a file that another program intentionally deleted.
+        // retain the marker and stop for conflict resolution.
         for file in &transaction.files {
             if !matches!(transaction_path_is_link(&file.path), Ok(false)) {
                 return Err(transaction_conflict(&file.path));
@@ -530,10 +552,8 @@ fn recover_transaction(
     path: &std::path::Path,
     transaction: &WorkbuddyTransaction,
 ) -> Result<(), AppError> {
-    // A read dependency may have changed contents since the interrupted
-    // operation; use those contents in the next fresh merge. Missing,
-    // unreadable or redirected inputs instead preserve the journal and stop
-    // before normal backup recovery can recreate the old source credentials.
+    // A dependency may have changed since interruption. Missing, unreadable
+    // or redirected inputs preserve the journal and stop recovery.
     for dependency in &transaction.read_dependencies {
         if !matches!(transaction_path_is_link(dependency), Ok(false))
             || !std::fs::symlink_metadata(dependency).is_ok_and(|metadata| metadata.is_file())
@@ -582,49 +602,18 @@ fn remove_broken_symlink_locked(path: &std::path::Path) -> Result<(), AppError> 
 
 fn with_workbuddy_transaction<T>(
     paths: &WorkbuddyPaths,
+    editing: bool,
     operation: impl FnOnce(&[PathBuf]) -> Result<T, AppError>,
-) -> Result<T, AppError> {
-    with_workbuddy_transaction_inner(paths, true, false, |active, _, _| operation(active))
-}
-
-fn with_workbuddy_transaction_mode<T>(
-    paths: &WorkbuddyPaths,
-    recover_missing_backups: bool,
-    operation: impl FnOnce(&[PathBuf]) -> Result<T, AppError>,
-) -> Result<T, AppError> {
-    with_workbuddy_transaction_inner(paths, recover_missing_backups, false, |active, _, _| {
-        operation(active)
-    })
-}
-
-fn with_workbuddy_transaction_and_capture<T>(
-    paths: &WorkbuddyPaths,
-    operation: impl FnOnce(
-        &[PathBuf],
-        &mut Option<crate::reset::CaptureReceipt>,
-        bool,
-    ) -> Result<T, AppError>,
-) -> Result<T, AppError> {
-    with_workbuddy_transaction_inner(paths, true, true, operation)
-}
-
-fn with_workbuddy_transaction_inner<T>(
-    paths: &WorkbuddyPaths,
-    recover_missing_backups: bool,
-    capture_before_recovery: bool,
-    operation: impl FnOnce(
-        &[PathBuf],
-        &mut Option<crate::reset::CaptureReceipt>,
-        bool,
-    ) -> Result<T, AppError>,
 ) -> Result<T, AppError> {
     // All application profiles share this coordinator. Configuration and backup
     // locks are acquired in one stable order, including paths in a crash journal.
     crate::safe_fs::with_file_lock(&paths.journal, || {
         let mut pending = read_transaction(&paths.journal)?;
-        for path in &paths.candidates {
-            if let Some(parent) = path.parent() {
-                remove_broken_symlink_locked(parent)?;
+        if editing {
+            for path in &paths.candidates {
+                if let Some(parent) = path.parent() {
+                    remove_broken_symlink_locked(parent)?;
+                }
             }
         }
         let active = paths
@@ -633,8 +622,7 @@ fn with_workbuddy_transaction_inner<T>(
             .filter(|path| {
                 **path == paths.primary
                     || path.exists()
-                    || model_backup(path).exists()
-                    || path.parent().is_some_and(std::path::Path::exists)
+                    || (!editing && model_backup(path).exists())
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -669,73 +657,14 @@ fn with_workbuddy_transaction_inner<T>(
             }
             // Remove dangling links before snapshot capture: snapshots represent
             // the absent config, and safe_fs intentionally rejects every link.
-            for path in &active {
-                remove_broken_symlink_locked(path)?;
-            }
-            let mut capture = if capture_before_recovery {
-                Some(capture_reset_baseline(&active)?)
-            } else {
-                None
-            };
-            let mut recovered_missing_primary = false;
-            // Capture the exact pre-recovery primary/backup state before the
-            // generic backup recovery can recreate a missing primary file.
-            // Recovery must precede the read/merge snapshot, not the final write.
-            let recovery_result = (|| {
+            if editing {
                 for path in &active {
-                    if recover_missing_backups {
-                        let recovering = crate::safe_fs::read_optional_no_recovery_locked(path)?
-                            .is_none()
-                            && crate::safe_fs::read_optional_no_recovery_locked(&model_backup(
-                                path,
-                            ))?
-                            .is_some();
-                        if recovering {
-                            recovered_missing_primary = true;
-                        }
-                        crate::safe_fs::recover_missing_file_locked(path)?;
-                        // Recovery is an AI Helper write. Record it like a commit
-                        // so reset can tell the materialized file apart from a
-                        // later external edit and remove it again.
-                        if recovering && capture.is_some() {
-                            if let Some(contents) =
-                                crate::safe_fs::read_optional_no_recovery_locked(path)?
-                            {
-                                if let Err(error) =
-                                    crate::reset::record_file_write("WorkBuddy", path, &contents)
-                                {
-                                    log::warn!("WorkBuddy 恢复文件的哈希记录失败: {error}");
-                                }
-                            }
-                        }
-                    }
+                    remove_broken_symlink_locked(path)?;
                 }
-                Ok::<_, AppError>(())
-            })();
-            if let Err(error) = recovery_result {
-                if let Some(capture) = capture.take() {
-                    return Err(finish_failed_config_commit(
-                        paths,
-                        capture,
-                        error,
-                        recovered_missing_primary,
-                    ));
-                }
-                return Err(error);
             }
-            let result = operation(&active, &mut capture, recovered_missing_primary);
-            if let Err(error) = result {
-                if let Some(capture) = capture.take() {
-                    return Err(finish_failed_config_commit(
-                        paths,
-                        capture,
-                        error,
-                        recovered_missing_primary,
-                    ));
-                }
-                return Err(error);
-            }
-            result
+            // Only a pending transaction can restore files automatically.
+            // A .bak is the previous user configuration, not proof of a crash.
+            operation(&active)
         })
     })
 }
@@ -750,26 +679,9 @@ fn capture_reset_baseline(active: &[PathBuf]) -> Result<crate::reset::CaptureRec
     Ok(capture)
 }
 
-fn finish_failed_config_commit(
-    paths: &WorkbuddyPaths,
-    capture: crate::reset::CaptureReceipt,
-    error: AppError,
-    recovered_missing_primary: bool,
-) -> AppError {
-    // A remaining journal means commit/rollback is unresolved or its durable
-    // completion marker was ambiguous. Keep the baseline so reset can first
-    // recover that journal and then restore the original snapshot.
-    if paths.journal.exists() || recovered_missing_primary {
-        error
-    } else {
-        crate::reset::discard_capture_locked(capture, error)
-    }
-}
-
 fn validate_reset_capture_snapshot(
     documents: &[ModelDocument],
     capture: &crate::reset::CaptureReceipt,
-    recovered_missing_primary: bool,
 ) -> Result<(), AppError> {
     for document in documents {
         let backup = model_backup(&document.path);
@@ -778,12 +690,7 @@ fn validate_reset_capture_snapshot(
                 return Err(transaction_conflict(&backup));
             }
         }
-        if let Some(captured) = capture.captured_file(&document.path) {
-            let expected = if recovered_missing_primary && captured.is_none() {
-                capture.captured_file(&backup).flatten()
-            } else {
-                captured
-            };
+        if let Some(expected) = capture.captured_file(&document.path) {
             if document.raw != expected {
                 return Err(transaction_conflict(&document.path));
             }
@@ -803,7 +710,7 @@ fn load_documents(paths: &[PathBuf]) -> Result<Vec<ModelDocument>, AppError> {
     paths
         .iter()
         .map(|path| {
-            let raw = read_optional_bytes(path)?;
+            let raw = crate::safe_fs::read_optional_no_recovery_locked(path)?;
             let text = std::str::from_utf8(raw.as_deref().unwrap_or_default())
                 .map_err(|error| AppError::Other(format!("WorkBuddy 配置不是 UTF-8: {error}")))?;
             let entries = parse_workbuddy_entries_from_str(text)?;
@@ -822,20 +729,54 @@ fn load_documents(paths: &[PathBuf]) -> Result<Vec<ModelDocument>, AppError> {
         .collect()
 }
 
-fn aggregate_models(documents: &[ModelDocument]) -> Vec<WorkbuddyModelEntry> {
-    let mut merged = Vec::<WorkbuddyModelEntry>::new();
-    for document in documents {
-        for entry in &document.entries {
-            if !merged.iter().any(|existing| existing.id == entry.id) {
-                merged.push(entry.clone());
+/// Apply only the requested change to each profile. Never copy unrelated
+/// models, credentials or provider-specific fields between profiles.
+fn update_profiles<T>(
+    paths: &WorkbuddyPaths,
+    mut edit: impl FnMut(&mut Vec<WorkbuddyModelEntry>) -> T,
+) -> Result<Vec<T>, AppError> {
+    with_workbuddy_transaction(paths, true, |active| {
+        let capture = capture_reset_baseline(active)?;
+        let update = (|| {
+            let documents = load_documents(active)?;
+            validate_reset_capture_snapshot(&documents, &capture)?;
+            let mut results = Vec::new();
+            let mut changes = Vec::new();
+            for document in &documents {
+                let mut entries = document.entries.clone();
+                results.push(edit(&mut entries));
+                if entries != document.entries {
+                    changes.push((document, document_bytes(document, &entries)?));
+                }
             }
+            let changed = !changes.is_empty();
+            if changed {
+                commit_documents(paths, &documents, changes)?;
+            }
+            Ok((results, changed))
+        })();
+        match update {
+            Ok((results, changed)) => {
+                if !changed {
+                    crate::reset::discard_capture(capture)?;
+                }
+                Ok(results)
+            }
+            // If rollback or verification is pending, recovery still needs
+            // the original baseline. Otherwise discard this speculative capture.
+            Err(error) if paths.journal.exists() => Err(error),
+            Err(error) => Err(crate::reset::discard_capture_locked(capture, error)),
         }
-    }
-    merged
+    })
 }
 
 fn preserve_unmanaged_fields(updated: &mut WorkbuddyModelEntry, previous: &WorkbuddyModelEntry) {
-    updated.extra.extend(previous.extra.clone());
+    for (key, value) in &previous.extra {
+        if key == OWNER_FIELD && updated.extra.contains_key(OWNER_FIELD) {
+            continue;
+        }
+        updated.extra.insert(key.clone(), value.clone());
+    }
     updated.temperature = previous.temperature;
     updated.disabled = previous.disabled;
     if previous.api.is_some() {
@@ -852,16 +793,6 @@ fn document_bytes(
     document: &ModelDocument,
     entries: &[WorkbuddyModelEntry],
 ) -> Result<Vec<u8>, AppError> {
-    let mut entries = entries.to_vec();
-    for entry in &mut entries {
-        if let Some(previous) = document
-            .entries
-            .iter()
-            .find(|previous| previous.id == entry.id)
-        {
-            preserve_unmanaged_fields(entry, previous);
-        }
-    }
     let entries = serde_json::to_value(entries)?;
     let mut value = document.value.clone();
     match &mut value {
@@ -917,11 +848,10 @@ fn rollback_failed_transaction(
 fn commit_documents(
     paths: &WorkbuddyPaths,
     documents: &[ModelDocument],
-    entries: &[WorkbuddyModelEntry],
+    changes: Vec<(&ModelDocument, Vec<u8>)>,
 ) -> Result<(), AppError> {
     let mut files = Vec::new();
-    for document in documents {
-        let after = document_bytes(document, entries)?;
+    for (document, after) in changes {
         if document.raw.as_deref() == Some(after.as_slice()) {
             continue;
         }
@@ -1002,70 +932,58 @@ fn commit_documents(
     }
     #[cfg(test)]
     transaction_checkpoint(usize::MAX)?;
+    // Keep the committed journal and the original baseline if recording the
+    // verified files fails. Report the partial success instead of losing the
+    // recovery metadata and presenting a successful save.
+    crate::reset::record_file_writes(
+        "WorkBuddy",
+        transaction
+            .files
+            .iter()
+            .map(|file| (file.path.as_path(), file.after.as_slice())),
+    )
+    .map_err(|error| {
+        AppError::Other(format!("WorkBuddy 配置已更新，但无法记录恢复信息：{error}"))
+    })?;
     // The complete new state and commit marker are durable. Recovery can
     // validate and clean a leftover marker without replaying its old snapshot.
     if let Err(error) = crate::safe_fs::remove_file_locked(&paths.journal) {
         log::warn!("WorkBuddy 配置事务已提交，清理记录将在下次操作重试: {error}");
     }
 
-    // Record file write hashes for intelligent reset
-    for file in &transaction.files {
-        if let Err(e) = crate::reset::record_file_write("WorkBuddy", &file.path, &file.after) {
-            log::warn!("WorkBuddy 配置哈希记录失败: {e}");
-        }
-    }
-
     Ok(())
 }
 
-/// Read, backup recovery, merging, and synchronization share one transaction.
+fn read_primary(
+    paths: &WorkbuddyPaths,
+) -> Result<(Vec<WorkbuddyModelEntry>, PathBuf, bool), AppError> {
+    let raw = crate::safe_fs::read_optional_no_recovery_locked(&paths.primary)?;
+    let entries = match raw.as_deref() {
+        Some(bytes) => parse_workbuddy_entries_from_str(
+            std::str::from_utf8(bytes)
+                .map_err(|error| AppError::Other(format!("WorkBuddy 配置不是 UTF-8: {error}")))?,
+        )?,
+        None => Vec::new(),
+    };
+    Ok((entries, paths.primary.clone(), raw.is_some()))
+}
+
+/// Startup and focus refresh must not write model files or record a restore
+/// snapshot. Only finish an already pending transaction, under its normal locks.
 pub fn read_all_workbuddy_entries() -> Result<(Vec<WorkbuddyModelEntry>, PathBuf, bool), AppError> {
     let paths = transaction_paths()?;
     crate::reset::with_config_write(|| {
-        with_workbuddy_transaction_and_capture(
-            &paths,
-            |active, capture, recovered_missing_primary| {
-                let documents = load_documents(active)?;
-                if let Some(capture) = capture.as_ref() {
-                    validate_reset_capture_snapshot(
-                        &documents,
-                        capture,
-                        recovered_missing_primary,
-                    )?;
-                }
-                let entries = aggregate_models(&documents);
-                let mut exists = documents.iter().any(|document| document.raw.is_some());
-                let needs_sync = documents.iter().any(|document| {
-                    document.raw.is_none()
-                        || document.entries.len() != entries.len()
-                        || entries.iter().any(|entry| {
-                            !document
-                                .entries
-                                .iter()
-                                .any(|existing| existing.id == entry.id)
-                        })
-                });
-                if !entries.is_empty() && needs_sync {
-                    let capture = capture
-                        .take()
-                        .ok_or_else(|| AppError::Other("WorkBuddy 恢复基线未捕获".into()))?;
-                    commit_documents(&paths, &documents, &entries).map_err(|error| {
-                        finish_failed_config_commit(
-                            &paths,
-                            capture,
-                            error,
-                            recovered_missing_primary,
-                        )
-                    })?;
-                    exists = true;
-                } else if !recovered_missing_primary {
-                    if let Some(capture) = capture.take() {
-                        crate::reset::discard_capture(capture)?;
-                    }
-                }
-                Ok((entries, paths.primary.clone(), exists))
-            },
-        )
+        let current = crate::safe_fs::with_read_only_file_lock(&paths.journal, || {
+            if paths.journal.try_exists()? {
+                Ok(None)
+            } else {
+                read_primary(&paths).map(Some)
+            }
+        })?;
+        match current {
+            Some(value) => Ok(value),
+            None => with_workbuddy_transaction(&paths, false, |_| read_primary(&paths)),
+        }
     })
 }
 
@@ -1126,11 +1044,51 @@ pub fn read_workbuddy_entries(path: &PathBuf) -> Result<Vec<WorkbuddyModelEntry>
     parse_workbuddy_entries_from_str(&content)
 }
 
+fn default_model(entries: &[WorkbuddyModelEntry]) -> Option<&WorkbuddyModelEntry> {
+    entries
+        .iter()
+        .find(|entry| entry.vendor.eq_ignore_ascii_case("Custom"))
+        .or_else(|| entries.first())
+}
+
+/// Read the same selected entry as the settings panel, keeping its exact URL
+/// and protocol. A connection test must never repair or synchronize profiles.
+pub fn get_workbuddy_test_model() -> Result<Option<WorkbuddyModelEntry>, AppError> {
+    let paths = transaction_paths()?;
+    crate::safe_fs::with_read_only_file_lock(&paths.journal, || {
+        if paths.journal.try_exists()? {
+            return Err(AppError::Other(
+                "WorkBuddy 有未完成的配置更改，请稍后再测".into(),
+            ));
+        }
+        let (entries, _, _) = read_primary(&paths)?;
+        Ok(default_model(&entries).cloned())
+    })
+}
+
+fn workbuddy_base_url(entry: Option<&WorkbuddyModelEntry>) -> String {
+    let Some(entry) = entry else {
+        return crate::auth::MODEL_GATEWAY.to_owned();
+    };
+    // 只去掉自动添加的协议后缀，保留已保存的旧域名、子路径和自定义协议。
+    let url = entry.url.trim();
+    if entry.use_custom_protocol {
+        return url.to_owned();
+    }
+    let url = url.trim_end_matches('/');
+    let root = url.strip_suffix("/v1").unwrap_or(url);
+    if root.is_empty() {
+        return crate::auth::MODEL_GATEWAY.to_owned();
+    }
+    format!("{root}/")
+}
+
 pub fn get_workbuddy_config() -> Result<WorkbuddyUIConfig, AppError> {
     let (entries, primary_path, config_exists) = read_all_workbuddy_entries()?;
     let (is_installed, app_path) = detect_workbuddy_installation();
 
-    let mut base_url = "https://bob-api.com/".to_string();
+    let selected = default_model(&entries);
+    let base_url = workbuddy_base_url(selected);
     let mut api_key = String::new();
     let mut model = "glm-5.3".to_string();
 
@@ -1145,25 +1103,10 @@ pub fn get_workbuddy_config() -> Result<WorkbuddyUIConfig, AppError> {
     let mut max_input_tokens = Some(262144);
     let mut max_output_tokens = Some(32768);
 
-    if let Some(entry) = entries
-        .iter()
-        .find(|e| e.vendor == "Custom")
-        .or_else(|| entries.first())
-    {
+    if let Some(entry) = selected {
         model = entry.id.clone();
         if let Some(k) = &entry.api_key {
             api_key = k.clone();
-        }
-
-        // 规范化 URL 映射回预设节点
-        let raw_url = entry.url.trim_end_matches('/');
-        let stripped = raw_url.strip_suffix("/v1").unwrap_or(raw_url);
-        if stripped.starts_with("https://bob-api.com") {
-            base_url = "https://bob-api.com/".to_string();
-        } else if stripped.starts_with("https://taijiai.online") {
-            base_url = "https://taijiai.online/".to_string();
-        } else if !stripped.is_empty() {
-            base_url = format!("{}/", stripped);
         }
 
         supports_tool_call = entry.supports_tool_call;
@@ -1211,21 +1154,9 @@ pub fn get_workbuddy_config() -> Result<WorkbuddyUIConfig, AppError> {
 }
 
 pub fn set_workbuddy_config(payload: WorkbuddySavePayload) -> Result<(), AppError> {
-    set_workbuddy_config_inner(payload, false, None)
-}
-
-/// 一键配置专用：写入模型后将其提升为列表首项，使 `get_workbuddy_config`
-/// 和 WorkBuddy 默认选中同一个推荐模型，同时保留其他手动模型。
-#[cfg(test)]
-pub(crate) fn set_workbuddy_default_config(payload: WorkbuddySavePayload) -> Result<(), AppError> {
-    set_workbuddy_config_inner(payload, true, None)
-}
-
-fn set_workbuddy_config_inner(
-    payload: WorkbuddySavePayload,
-    make_default: bool,
-    generation: Option<u64>,
-) -> Result<(), AppError> {
+    if payload.model.trim().is_empty() {
+        return Err(AppError::Other("缺少 WorkBuddy 模型，已保留原配置".into()));
+    }
     crate::credential_policy::validate_key_destination(
         &payload.api_key,
         payload.url.trim(),
@@ -1235,117 +1166,107 @@ fn set_workbuddy_config_inner(
     .map_err(|e| AppError::Other(e.to_string()))?;
 
     let paths = transaction_paths()?;
-    let operation = || {
-        with_workbuddy_transaction_and_capture(
-            &paths,
-            |active, capture, recovered_missing_primary| {
-                let documents = load_documents(active)?;
-                if let Some(capture) = capture.as_ref() {
-                    validate_reset_capture_snapshot(
-                        &documents,
-                        capture,
-                        recovered_missing_primary,
-                    )?;
-                }
-                let mut entries = aggregate_models(&documents);
-                let normalized_url =
-                    normalized_workbuddy_url(&payload.url, payload.use_custom_protocol);
+    let normalized_url = normalized_workbuddy_url(&payload.url, payload.use_custom_protocol);
 
-                let model_id = payload.model.trim().to_string();
+    let model_id = payload.model.trim().to_string();
 
-                let reasoning_config = if payload.supports_reasoning {
-                    Some(WorkbuddyReasoning {
-                        supported_efforts: if payload.supported_efforts.is_empty() {
-                            None
-                        } else {
-                            Some(payload.supported_efforts)
-                        },
-                        default_effort: if payload
-                            .default_effort
-                            .as_deref()
-                            .unwrap_or("")
-                            .is_empty()
-                        {
-                            None
-                        } else {
-                            payload.default_effort
-                        },
-                        can_disable_thinking: if payload.can_disable_thinking {
-                            None // WorkBuddy 默认为 true
-                        } else {
-                            Some(false)
-                        },
-                        extra: serde_json::Map::new(),
-                    })
-                } else {
-                    None
-                };
-
-                let new_entry = WorkbuddyModelEntry {
-                    id: model_id.clone(),
-                    name: model_id.clone(),
-                    vendor: "Custom".to_string(),
-                    url: normalized_url,
-                    api: Some("openai-responses".to_string()),
-                    api_key: if payload.api_key.trim().is_empty() {
-                        None
-                    } else {
-                        Some(payload.api_key.trim().to_string())
-                    },
-                    supports_tool_call: payload.supports_tool_call,
-                    supports_images: payload.supports_images,
-                    supports_reasoning: payload.supports_reasoning,
-                    only_reasoning: if payload.only_reasoning {
-                        Some(true)
-                    } else {
-                        None
-                    },
-                    use_custom_protocol: payload.use_custom_protocol,
-                    reasoning: reasoning_config,
-                    max_input_tokens: payload.max_input_tokens,
-                    max_output_tokens: payload.max_output_tokens,
-                    temperature: None,
-                    disabled: None,
-                    extra: serde_json::Map::new(),
-                };
-
-                // 普通保存维持“更新原位置 / 新模型追加”的既有行为；一键配置则把目标模型
-                // 提升到首项，因为 WorkBuddy 与本应用都以首个 Custom 模型作为默认项。
-                if let Some(idx) = entries.iter().position(|e| e.id == model_id) {
-                    let mut updated = new_entry;
-                    preserve_unmanaged_fields(&mut updated, &entries[idx]);
-                    if make_default {
-                        entries.remove(idx);
-                        entries.insert(0, updated);
-                    } else {
-                        entries[idx] = updated;
-                    }
-                } else if make_default {
-                    entries.insert(0, new_entry);
-                } else {
-                    entries.push(new_entry);
-                }
-
-                let capture = capture
-                    .take()
-                    .ok_or_else(|| AppError::Other("WorkBuddy 恢复基线未捕获".into()))?;
-                commit_documents(&paths, &documents, &entries).map_err(|error| {
-                    finish_failed_config_commit(&paths, capture, error, recovered_missing_primary)
-                })?;
-                Ok(())
+    let reasoning_config = if payload.supports_reasoning {
+        Some(WorkbuddyReasoning {
+            supported_efforts: if payload.supported_efforts.is_empty() {
+                None
+            } else {
+                Some(payload.supported_efforts)
             },
-        )
-    };
-    if let Some(generation) = generation {
-        crate::reset::with_config_write_at_generation(generation, operation)
+            default_effort: if payload.default_effort.as_deref().unwrap_or("").is_empty() {
+                None
+            } else {
+                payload.default_effort
+            },
+            can_disable_thinking: if payload.can_disable_thinking {
+                None // WorkBuddy 默认为 true
+            } else {
+                Some(false)
+            },
+            extra: serde_json::Map::new(),
+        })
     } else {
-        crate::reset::with_config_write(operation)
-    }
+        None
+    };
+
+    let template = WorkbuddyModelEntry {
+        id: model_id.clone(),
+        name: model_id.clone(),
+        vendor: "Custom".to_string(),
+        url: normalized_url,
+        api: Some("openai-responses".to_string()),
+        api_key: if payload.api_key.trim().is_empty() {
+            None
+        } else {
+            Some(payload.api_key.trim().to_string())
+        },
+        supports_tool_call: payload.supports_tool_call,
+        supports_images: payload.supports_images,
+        supports_reasoning: payload.supports_reasoning,
+        only_reasoning: if payload.only_reasoning {
+            Some(true)
+        } else {
+            None
+        },
+        use_custom_protocol: payload.use_custom_protocol,
+        reasoning: reasoning_config,
+        max_input_tokens: payload.max_input_tokens,
+        max_output_tokens: payload.max_output_tokens,
+        temperature: None,
+        disabled: None,
+        extra: serde_json::Map::new(),
+    };
+
+    crate::reset::with_config_write(|| {
+        update_profiles(&paths, |entries| {
+            let mut new_entry = template.clone();
+            if let Some(idx) = entries.iter().position(|e| e.id == model_id) {
+                if new_entry.url == entries[idx].url {
+                    preserve_unmanaged_fields(&mut new_entry, &entries[idx]);
+                }
+                entries[idx] = new_entry;
+            } else {
+                // Only mark new entries. An existing user model edited
+                // through the advanced panel still belongs to the user.
+                if !crate::reset::managed_url(&new_entry.url) {
+                    new_entry
+                        .extra
+                        .insert(OWNER_FIELD.into(), MANUAL_OWNER.into());
+                }
+                entries.push(new_entry);
+            }
+        })?;
+        Ok(())
+    })
 }
 
 /// AI Helper 写入的 WorkBuddy 条目上的归属标记。WorkBuddy 不认识这个字段，
 /// 读写时原样保留；我们靠它区分"自己写的"和"用户自己配的"同名模型。
 pub const OWNER_FIELD: &str = "aiHelperManaged";
+const MANUAL_OWNER: &str = "manual";
+
+/// Reset also recognizes models created in the advanced panel on a custom
+/// endpoint, even if no original snapshot is available.
+pub(crate) fn is_managed_entry(entry: &serde_json::Value) -> bool {
+    if entry
+        .get(OWNER_FIELD)
+        .is_some_and(|tag| tag.as_bool() == Some(true) || tag.as_str() == Some(MANUAL_OWNER))
+    {
+        return true;
+    }
+    entry
+        .get("vendor")
+        .and_then(serde_json::Value::as_str)
+        .is_none_or(|vendor| vendor == "Custom")
+        && entry
+            .get("url")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(crate::reset::managed_url)
+}
 
 /// 写进 WorkBuddy 的能力参数，来自共用的 [`crate::model_limits`]：
 /// 网关给出的上限优先，其次按模型名查官方规格，认不出时取保守值。
@@ -1368,23 +1289,6 @@ pub fn model_profile(id: &str) -> ModelProfile {
         max_input_tokens: limits.context,
         max_output_tokens: limits.max_output,
     }
-}
-
-fn is_owned_entry(entry: &WorkbuddyModelEntry) -> bool {
-    entry
-        .extra
-        .get(OWNER_FIELD)
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
-        || (entry.vendor == "Custom" && crate::reset::managed_url(&entry.url))
-}
-
-fn is_tagged_entry(entry: &WorkbuddyModelEntry) -> bool {
-    entry
-        .extra
-        .get(OWNER_FIELD)
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
 }
 
 fn normalized_workbuddy_url(url: &str, custom_protocol: bool) -> String {
@@ -1429,20 +1333,16 @@ fn quick_entry(url: &str, api_key: &str, model_id: &str) -> WorkbuddyModelEntry 
     }
 }
 
-/// 一键配置的结果：写入了哪些、因为用户自己配过同名模型而跳过了哪些、
-/// 清掉了哪些上次写入但这次分组里已经没有（或用的是旧密钥）的模型。
+/// A complete catalog replaces the custom list. If discovery failed or
+/// only one key was applied, update the requested IDs and keep the rest.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct WorkbuddySyncResult {
     pub written: Vec<String>,
+    // Retain the existing IPC shape for older renderers.
     pub skipped: Vec<String>,
     pub removed: Vec<String>,
 }
 
-/// 把一组模型写进 WorkBuddy（同一个事务、一次提交）：
-/// - 用户自己配的同名模型不覆盖，记入 `skipped`；
-/// - `prune` 为真时，清掉 AI Helper 以前写入、这次不在列表里的模型
-///   （带归属标记的；以及没有标记、但用的不是这次密钥的旧条目）；
-/// - 每个模型按名字设置能力参数；`models[0]` 作为默认项放在最前。
 fn sync_entries(
     entries: &mut Vec<WorkbuddyModelEntry>,
     url: &str,
@@ -1450,57 +1350,44 @@ fn sync_entries(
     models: &[String],
     prune: bool,
 ) -> WorkbuddySyncResult {
-    let mut wanted = Vec::<String>::new();
-    for model in models {
-        let model = model.trim();
-        if !model.is_empty() && !wanted.iter().any(|existing| existing == model) {
-            wanted.push(model.to_string());
-        }
-    }
     let mut result = WorkbuddySyncResult::default();
-
-    if prune {
-        entries.retain(|entry| {
-            let stale = is_owned_entry(entry)
-                && !wanted.contains(&entry.id)
-                && (is_tagged_entry(entry) || entry.api_key.as_deref().unwrap_or("") != api_key);
-            if stale {
-                result.removed.push(entry.id.clone());
-            }
-            !stale
-        });
-    }
-
-    for (index, model) in wanted.iter().enumerate() {
-        let mut updated = quick_entry(url, api_key, model);
-        match entries.iter().position(|entry| &entry.id == model) {
-            Some(position) if !is_owned_entry(&entries[position]) => {
-                result.skipped.push(model.clone());
-                continue;
-            }
-            Some(position) => {
-                preserve_unmanaged_fields(&mut updated, &entries[position]);
-                if index == 0 {
-                    entries.remove(position);
-                    entries.insert(0, updated);
-                } else {
-                    entries[position] = updated;
-                }
-            }
-            None if index == 0 => entries.insert(0, updated),
-            None => entries.push(updated),
+    let mut wanted = std::collections::HashSet::new();
+    let mut updated = Vec::new();
+    for model in models {
+        let id = model.trim();
+        if !id.is_empty() && wanted.insert(id) {
+            result.written.push(id.to_string());
+            updated.push(quick_entry(url, api_key, id));
         }
-        result.written.push(model.clone());
     }
+    if updated.is_empty() {
+        return result;
+    }
+    for previous in entries.drain(..) {
+        if wanted.contains(previous.id.as_str()) {
+            // Rebuild same-ID entries from the chosen key. Old API protocols,
+            // disabled flags and provider-specific headers must not carry over.
+            continue;
+        }
+        if prune && previous.vendor.eq_ignore_ascii_case("custom") {
+            if !result.removed.contains(&previous.id) {
+                result.removed.push(previous.id);
+            }
+        } else {
+            updated.push(previous);
+        }
+    }
+    *entries = updated;
     result
 }
 
-/// 一键配置：`payload.model` 是已通过连接检查的默认模型，`extra_models` 是分组里的其余模型。
+/// 一键配置仅在拿到完整模型列表时替换所有自定义模型。
 pub fn sync_workbuddy_models(
     payload: WorkbuddySavePayload,
     extra_models: Vec<String>,
+    prune: bool,
 ) -> Result<WorkbuddySyncResult, AppError> {
-    sync_workbuddy_models_inner(payload, extra_models, true, None)
+    sync_workbuddy_models_inner(payload, extra_models, prune, None)
 }
 
 pub(crate) fn sync_workbuddy_models_at_generation(
@@ -1530,35 +1417,26 @@ fn sync_workbuddy_models_inner(
     let mut models = vec![payload.model.trim().to_string()];
     models.extend(extra_models);
 
+    if api_key.is_empty() || models[0].is_empty() {
+        return Err(AppError::Other(
+            "缺少 WorkBuddy 密钥或首选模型，已保留原配置".into(),
+        ));
+    }
     let paths = transaction_paths()?;
     let operation = || {
-        with_workbuddy_transaction_and_capture(
-            &paths,
-            |active, capture, recovered_missing_primary| {
-                let documents = load_documents(active)?;
-                if let Some(capture) = capture.as_ref() {
-                    validate_reset_capture_snapshot(
-                        &documents,
-                        capture,
-                        recovered_missing_primary,
-                    )?;
+        let results = update_profiles(&paths, |entries| {
+            sync_entries(entries, &url, &api_key, &models, prune)
+        })?;
+        let mut results = results.into_iter();
+        let mut result = results.next().expect("primary profile is always active");
+        for other in results {
+            for id in other.removed {
+                if !result.removed.contains(&id) {
+                    result.removed.push(id);
                 }
-                let mut entries = aggregate_models(&documents);
-                let before = entries.clone();
-                let result = sync_entries(&mut entries, &url, &api_key, &models, prune);
-                let capture = capture
-                    .take()
-                    .ok_or_else(|| AppError::Other("WorkBuddy 恢复基线未捕获".into()))?;
-                if entries == before {
-                    crate::reset::discard_capture(capture)?;
-                    return Ok(result);
-                }
-                commit_documents(&paths, &documents, &entries).map_err(|error| {
-                    finish_failed_config_commit(&paths, capture, error, recovered_missing_primary)
-                })?;
-                Ok(result)
-            },
-        )
+            }
+        }
+        Ok(result)
     };
     if let Some(generation) = generation {
         crate::reset::with_config_write_at_generation(generation, operation)
@@ -1570,38 +1448,14 @@ fn sync_workbuddy_models_inner(
 pub fn delete_workbuddy_model(model_id: String) -> Result<Vec<WorkbuddyModelEntry>, AppError> {
     let paths = transaction_paths()?;
     crate::reset::with_config_write(|| {
-        with_workbuddy_transaction_and_capture(
-            &paths,
-            |active, capture, recovered_missing_primary| {
-                let documents = load_documents(active)?;
-                if let Some(capture) = capture.as_ref() {
-                    validate_reset_capture_snapshot(
-                        &documents,
-                        capture,
-                        recovered_missing_primary,
-                    )?;
-                }
-                let mut entries = aggregate_models(&documents);
-                let original_len = entries.len();
-                entries.retain(|entry| entry.id != model_id.trim());
-                if entries.len() != original_len {
-                    let capture = capture
-                        .take()
-                        .ok_or_else(|| AppError::Other("WorkBuddy 恢复基线未捕获".into()))?;
-                    commit_documents(&paths, &documents, &entries).map_err(|error| {
-                        finish_failed_config_commit(
-                            &paths,
-                            capture,
-                            error,
-                            recovered_missing_primary,
-                        )
-                    })?;
-                } else if let Some(capture) = capture.take() {
-                    crate::reset::discard_capture(capture)?;
-                }
-                Ok(entries)
-            },
-        )
+        let results = update_profiles(&paths, |entries| {
+            entries.retain(|entry| entry.id != model_id.trim());
+            entries.clone()
+        })?;
+        Ok(results
+            .into_iter()
+            .next()
+            .expect("primary profile is always active"))
     })
 }
 
@@ -1643,6 +1497,15 @@ mod tests {
     }
 
     #[test]
+    fn blank_manual_model_is_rejected_before_writing() {
+        let root = tempfile::tempdir().unwrap();
+        in_profile(root.path(), || {
+            assert!(set_workbuddy_config(payload("   ")).is_err());
+            assert!(!root.path().join(".workbuddy/models.json").exists());
+        });
+    }
+
+    #[test]
     fn legacy_reset_cleans_both_workbuddy_profiles_and_backups() {
         let directory = tempfile::tempdir().unwrap();
         let standard = directory.path().join(".workbuddy/models.json");
@@ -1669,6 +1532,79 @@ mod tests {
             assert_eq!(value.as_array().unwrap().len(), 1);
             assert_eq!(value[0]["id"], "native");
         }
+    }
+
+    #[test]
+    fn reset_recognizes_manual_and_automatic_custom_urls_without_claiming_user_models() {
+        let directory = tempfile::tempdir().unwrap();
+        let primary = directory.path().join(".workbuddy/models.json");
+        std::fs::create_dir_all(primary.parent().unwrap()).unwrap();
+        let root = serde_json::json!({
+            "account": {"name": "local"},
+            "models": [
+                {"id":"own", "name":"own", "vendor":"Custom", "url":"https://example.org/v1"},
+                {"id":"auto", "name":"auto", "vendor":"Custom", "url":"https://example.org/v1", "aiHelperManaged":true}
+            ]
+        });
+        std::fs::write(&primary, serde_json::to_vec(&root).unwrap()).unwrap();
+        let state = directory.path().join("reset.json");
+        crate::reset::with_test_state_path(&state, || {
+            in_profile(directory.path(), || {
+                for id in ["manual", "own"] {
+                    let mut custom = payload(id);
+                    custom.url = "https://example.org".into();
+                    set_workbuddy_config(custom).unwrap();
+                }
+                let mut entries = read_workbuddy_entries(&primary).unwrap();
+                let result = sync_entries(
+                    &mut entries,
+                    "https://bob-api.com/v1",
+                    "new",
+                    &strings(&["another", "manual"]),
+                    true,
+                );
+                assert!(result.skipped.is_empty());
+                assert_eq!(result.written, ["another", "manual"]);
+                assert_eq!(result.removed, ["own", "auto"]);
+
+                std::fs::remove_file(&state).unwrap();
+                let result = crate::reset::restore_client("WorkBuddy", None).unwrap();
+                assert_eq!(result.clients[0].status, "cleaned");
+            })
+        });
+        for path in [&primary, &model_backup(&primary)] {
+            let value: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+            assert_eq!(value["account"], root["account"]);
+            assert_eq!(value["models"].as_array().unwrap().len(), 1);
+            assert_eq!(value["models"][0]["id"], "own");
+            assert!(value["models"][0].get(OWNER_FIELD).is_none());
+        }
+    }
+
+    #[test]
+    fn legacy_reset_preflights_every_profile_and_does_not_create_missing_configs() {
+        let directory = tempfile::tempdir().unwrap();
+        let [primary, compatibility] = profiles(directory.path());
+        in_profile(directory.path(), || {
+            assert!(!reset_legacy_configs(crate::reset::clean_legacy_workbuddy).unwrap());
+            assert!(!primary.parent().unwrap().exists());
+            let data = br#"[{"url":"https://bob-api.com/v1"}]"#;
+            for path in [&primary, &compatibility] {
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, data).unwrap();
+            }
+            let writable = std::fs::metadata(&compatibility).unwrap().permissions();
+            let mut readonly = writable.clone();
+            readonly.set_readonly(true);
+            std::fs::set_permissions(&compatibility, readonly).unwrap();
+            let error = reset_legacy_configs(crate::reset::clean_legacy_workbuddy).unwrap_err();
+            std::fs::set_permissions(&compatibility, writable).unwrap();
+            assert!(error.to_string().contains("只读"));
+            for path in [&primary, &compatibility] {
+                assert_eq!(std::fs::read(path).unwrap(), data);
+            }
+        });
     }
 
     #[test]
@@ -1733,7 +1669,7 @@ mod tests {
     }
 
     #[test]
-    fn read_recovery_keeps_original_missing_primary_in_reset_baseline() {
+    fn read_ignores_backups_and_explicit_save_keeps_missing_primary_in_reset_baseline() {
         let directory = tempfile::tempdir().unwrap();
         let primary = directory.path().join(".workbuddy/models.json");
         let backup = model_backup(&primary);
@@ -1747,8 +1683,11 @@ mod tests {
         let state_path = directory.path().join("reset-state.json");
         crate::reset::with_test_state_path(&state_path, || {
             in_profile(directory.path(), || {
-                let (_, _, _) = read_all_workbuddy_entries().unwrap();
-                assert!(primary.exists()); // normal backup recovery materialized it
+                let (entries, _, exists) = read_all_workbuddy_entries().unwrap();
+                assert!(entries.is_empty() && !exists);
+                assert!(!primary.exists() && !state_path.exists());
+                set_workbuddy_config(payload("new")).unwrap();
+                assert_eq!(ids(&primary), ["new"]);
                 crate::reset::restore_client_for_test("WorkBuddy").unwrap();
             })
         });
@@ -1779,7 +1718,7 @@ mod tests {
                     entries: Vec::new(),
                 };
 
-                assert!(validate_reset_capture_snapshot(&[document], &capture, false).is_err());
+                assert!(validate_reset_capture_snapshot(&[document], &capture).is_err());
                 crate::reset::discard_capture(capture).unwrap();
                 assert!(!paths.journal.exists());
             })
@@ -1928,6 +1867,12 @@ mod tests {
         let model = std::env::var("AI_HELPER_TEST_WORKBUDDY_MODEL").unwrap();
         match action.as_str() {
             "save" => set_workbuddy_config(payload(&model)).unwrap(),
+            "sync-conflict" => {
+                assert!(set_workbuddy_config(payload("source-only"))
+                    .unwrap_err()
+                    .to_string()
+                    .contains("其他程序修改"));
+            }
             "save-conflict" => {
                 assert!(set_workbuddy_config(payload(&model))
                     .unwrap_err()
@@ -1984,7 +1929,7 @@ mod tests {
     }
 
     #[test]
-    fn one_click_configuration_promotes_recommended_model_without_removing_others() {
+    fn fallback_promotes_recommended_model_without_removing_others() {
         let directory = tempfile::tempdir().unwrap();
         fixture(directory.path());
         in_profile(directory.path(), || {
@@ -2001,8 +1946,8 @@ mod tests {
                 );
             }
 
-            // 一键配置更新同名模型并提升为默认首项，其他模型必须保留。
-            set_workbuddy_default_config(payload("glm-5.3")).unwrap();
+            // 没有完整列表时只提升首选模型，其他模型必须保留。
+            sync_workbuddy_models(quick_payload("glm-5.3"), vec![], false).unwrap();
             for path in profiles(directory.path()) {
                 let entries = read_workbuddy_entries(&path).unwrap();
                 assert_eq!(
@@ -2017,7 +1962,7 @@ mod tests {
     }
 
     #[test]
-    fn recovery_happens_before_merging_compatibility_models() {
+    fn deleted_primary_is_not_recreated_from_backup_or_compatibility() {
         let directory = tempfile::tempdir().unwrap();
         fixture(directory.path());
         let [primary, compatibility] = profiles(directory.path());
@@ -2028,11 +1973,15 @@ mod tests {
         std::fs::write(&compatibility, serde_json::to_vec(&value).unwrap()).unwrap();
         let mut reader = child(directory.path(), "read", "unused", None);
         assert!(wait_child(&mut reader).success());
-        assert_eq!(ids(&primary), ["compatibility", "keep"]);
-        assert_eq!(ids(&compatibility), ["compatibility", "keep"]);
-        let value: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(primary).unwrap()).unwrap();
-        assert_eq!(value["permissions"]["deny"][0], "private-policy-0");
+        assert!(!primary.exists());
+        assert_eq!(ids(&model_backup(&primary)), ["keep"]);
+        assert_eq!(ids(&compatibility), ["compatibility"]);
+        in_profile(directory.path(), || {
+            assert!(get_workbuddy_test_model().unwrap().is_none());
+            set_workbuddy_config(payload("new")).unwrap();
+            assert_eq!(ids(&primary), ["new"]);
+            assert_eq!(ids(&compatibility), ["compatibility", "new"]);
+        });
     }
 
     #[test]
@@ -2460,12 +2409,17 @@ mod tests {
     }
 
     #[test]
-    fn read_synchronization_keeps_unchanged_source_and_updates_compatibility() {
+    fn only_an_explicit_save_updates_compatibility() {
         let directory = tempfile::tempdir().unwrap();
         let [primary_before, compatibility_before] = synchronization_fixture(directory.path());
         let [primary, compatibility] = profiles(directory.path());
         let mut reader = child(directory.path(), "read", "unused", None);
         assert!(wait_child(&mut reader).success());
+        assert_eq!(std::fs::read(&primary).unwrap(), primary_before);
+        assert_eq!(std::fs::read(&compatibility).unwrap(), compatibility_before);
+        assert!(!model_backup(&compatibility).exists());
+        let mut saver = child(directory.path(), "save", "source-only", None);
+        assert!(wait_child(&mut saver).success());
         assert_eq!(std::fs::read(&primary).unwrap(), primary_before);
         assert_eq!(ids(&primary), ["keep", "source-only"]);
         assert_eq!(ids(&compatibility), ["keep", "source-only"]);
@@ -2487,7 +2441,7 @@ mod tests {
             let directory = tempfile::tempdir().unwrap();
             let [_, compatibility_before] = synchronization_fixture(directory.path());
             let [primary, compatibility] = profiles(directory.path());
-            let mut reader = resumable_child(directory.path(), "read-conflict", checkpoint);
+            let mut reader = resumable_child(directory.path(), "sync-conflict", checkpoint);
             wait_ready(&mut reader, directory.path());
             let journal = directory
                 .path()
@@ -2538,26 +2492,25 @@ mod tests {
             assert!(wait_child(&mut recovery).success());
             assert!(!journal.exists());
             assert_eq!(std::fs::read(&primary).unwrap(), edited);
-            for path in [&primary, &compatibility] {
-                if delete_model {
-                    assert_eq!(ids(path), ["keep"]);
-                } else {
-                    assert_eq!(ids(path), ["keep", "source-only"]);
-                    let entries = read_workbuddy_entries(path).unwrap();
-                    let keep = entries.iter().find(|entry| entry.id == "keep").unwrap();
-                    assert_eq!(keep.api_key.as_deref(), Some("externally-rotated-fake-key"));
-                }
+            assert_eq!(std::fs::read(&compatibility).unwrap(), compatibility_before);
+            if delete_model {
+                assert_eq!(ids(&primary), ["keep"]);
+            } else {
+                assert_eq!(ids(&primary), ["keep", "source-only"]);
+                let entries = read_workbuddy_entries(&primary).unwrap();
+                let keep = entries.iter().find(|entry| entry.id == "keep").unwrap();
+                assert_eq!(keep.api_key.as_deref(), Some("externally-rotated-fake-key"));
             }
         }
     }
 
     #[test]
-    fn read_synchronization_rejects_rotated_credentials_in_unchanged_source() {
+    fn explicit_synchronization_rejects_rotated_credentials_in_unchanged_source() {
         unchanged_sync_source_conflicts(false);
     }
 
     #[test]
-    fn read_synchronization_does_not_resurrect_model_deleted_from_unchanged_source() {
+    fn explicit_synchronization_does_not_resurrect_model_deleted_from_unchanged_source() {
         unchanged_sync_source_conflicts(true);
     }
 
@@ -2567,7 +2520,7 @@ mod tests {
             let directory = tempfile::tempdir().unwrap();
             synchronization_fixture(directory.path());
             let [primary, _] = profiles(directory.path());
-            let mut reader = resumable_child(directory.path(), "read-conflict", checkpoint);
+            let mut reader = resumable_child(directory.path(), "sync-conflict", checkpoint);
             wait_ready(&mut reader, directory.path());
             let journal = directory
                 .path()
@@ -2605,7 +2558,7 @@ mod tests {
 
     fn interrupted_legacy_synchronization(root: &std::path::Path) -> PathBuf {
         synchronization_fixture(root);
-        let mut reader = child(root, "read", "unused", Some(1));
+        let mut reader = child(root, "save", "source-only", Some(1));
         wait_ready(&mut reader, root);
         reader.0.kill().unwrap();
         reader.0.wait().unwrap();
@@ -2630,7 +2583,7 @@ mod tests {
         assert!(!journal.exists());
         assert_eq!(std::fs::read(&primary).unwrap(), primary_before);
         assert_eq!(ids(&primary), ["keep", "source-only"]);
-        assert_eq!(ids(&compatibility), ["keep", "source-only"]);
+        assert_eq!(ids(&compatibility), ["keep"]);
     }
 
     #[test]
@@ -2936,34 +2889,246 @@ mod tests {
     }
 
     #[test]
-    fn sync_never_overwrites_the_users_own_same_named_model() {
-        let mut entries = vec![entry(
-            "deepseek-chat",
-            "https://api.deepseek.com/v1",
-            Some("mine"),
-            false,
-        )];
+    fn readback_uses_the_saved_gateway_and_keeps_custom_paths() {
+        assert_eq!(workbuddy_base_url(None), "https://api.bob-api.com/");
+        for root in [
+            "https://api.bob-api.com",
+            "https://bob-api.com",
+            "https://taijiai.online",
+            "https://bob-api.com/relay",
+            "https://bob-api.com.example",
+        ] {
+            let url = format!("{root}/v1");
+            let mut saved = entry("test", &url, None, false);
+            assert_eq!(workbuddy_base_url(Some(&saved)), format!("{root}/"));
+            saved.use_custom_protocol = true;
+            assert_eq!(workbuddy_base_url(Some(&saved)), url);
+        }
+    }
+
+    #[test]
+    fn refresh_and_restart_respect_external_deletions_even_when_the_list_is_empty() {
+        let root = tempfile::tempdir().unwrap();
+        let [primary, legacy] = profiles(root.path());
+        fixture(root.path());
+        let stale = entry("deleted", "https://old.example/v1", Some("old"), false);
+        let kept = entry("keep", "https://current.example/v1", Some("current"), false);
+        let old = serde_json::to_vec(&[&stale, &kept]).unwrap();
+        std::fs::write(&legacy, &old).unwrap();
+        std::fs::write(model_backup(&primary), &old).unwrap();
+        let state = root.path().join("reset.json");
+        for data in [
+            serde_json::to_vec(&[&kept]).unwrap(),
+            b"[]".to_vec(),
+            br#"{"models":[],"preferences":{"theme":"dark"}}"#.to_vec(),
+            b"  ".to_vec(),
+        ] {
+            std::fs::write(&primary, &data).unwrap();
+            let before = profile_and_backup_snapshot(root.path());
+            crate::reset::with_test_state_path(&state, || {
+                in_profile(root.path(), || {
+                    let (entries, _, exists) = read_all_workbuddy_entries().unwrap();
+                    assert!(exists);
+                    assert_eq!(entries, read_workbuddy_entries(&primary).unwrap());
+                    assert_eq!(
+                        get_workbuddy_test_model().unwrap(),
+                        entries.first().cloned()
+                    );
+                    assert!(!state.exists());
+                })
+            });
+            assert!(wait_child(&mut child(root.path(), "read", "unused", None)).success());
+            assert_eq!(profile_and_backup_snapshot(root.path()), before);
+        }
+        in_profile(root.path(), || {
+            set_workbuddy_config(payload("added")).unwrap();
+            assert_eq!(ids(&primary), ["added"]);
+            assert_eq!(ids(&legacy), ["added", "deleted", "keep"]);
+            assert!(delete_workbuddy_model("added".into()).unwrap().is_empty());
+            assert!(read_all_workbuddy_entries().unwrap().0.is_empty());
+            assert_eq!(ids(&legacy), ["deleted", "keep"]);
+        });
+    }
+
+    #[test]
+    fn legacy_only_installation_stays_in_its_own_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let [primary, legacy] = profiles(root.path());
+        std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        let saved = entry("legacy", "https://legacy.example/v1", None, false);
+        std::fs::write(&legacy, serde_json::to_vec(&[&saved]).unwrap()).unwrap();
+        in_profile(root.path(), || {
+            let (entries, path, exists) = read_all_workbuddy_entries().unwrap();
+            assert!(exists);
+            assert_eq!(path, absolute_path(legacy.clone()).unwrap());
+            assert_eq!(entries, std::slice::from_ref(&saved));
+            assert_eq!(get_workbuddy_test_model().unwrap(), Some(saved));
+            set_workbuddy_config(payload("added")).unwrap();
+            assert_eq!(ids(&legacy), ["added", "legacy"]);
+            assert!(!primary.parent().unwrap().exists());
+        });
+    }
+
+    #[test]
+    fn full_setup_backs_up_both_profiles_and_only_explicit_restore_brings_them_back() {
+        let root = tempfile::tempdir().unwrap();
+        let files = profiles(root.path());
+        fixture(root.path());
+        for (index, file) in files.iter().enumerate() {
+            let original = serde_json::json!({
+                "preferences":{"profile":index},
+                "models":[
+                    {"id":"chosen","name":"old plan","vendor":"custom","url":"https://old.example/v1",
+                     "api":"anthropic-messages","apiKey":"old","disabled":true,"headers":{"X-Old":"private"}},
+                    {"id":format!("stale-{index}"),"name":"old","vendor":"Custom","url":"https://old.example/v1"}
+                ]
+            });
+            std::fs::write(file, serde_json::to_vec(&original).unwrap()).unwrap();
+        }
+        let before = profile_and_backup_snapshot(root.path());
+        let state = root.path().join("reset.json");
+        crate::reset::with_test_state_path(&state, || {
+            in_profile(root.path(), || {
+                for invalid in [payload("chosen"), quick_payload(" ")] {
+                    assert!(sync_workbuddy_models(invalid, vec![], true).is_err());
+                    assert_eq!(profile_and_backup_snapshot(root.path()), before);
+                }
+                TEST_FAIL_AFTER_WRITES.with(|limit| limit.set(Some(2)));
+                let fail = sync_workbuddy_models(quick_payload("chosen"), vec![], true);
+                TEST_FAIL_AFTER_WRITES.with(|limit| limit.set(None));
+                assert!(fail.is_err());
+                assert_eq!(profile_and_backup_snapshot(root.path()), before);
+                let result = sync_workbuddy_models(quick_payload("chosen"), vec![], true).unwrap();
+                assert_eq!(result.written, ["chosen"]);
+                assert_eq!(result.removed, ["stale-0", "stale-1"]);
+                for (i, file) in files.iter().enumerate() {
+                    assert_eq!(std::fs::read(model_backup(file)).ok(), before[i * 2]);
+                    let json: serde_json::Value =
+                        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+                    assert_eq!(json["preferences"]["profile"], i);
+                    assert_eq!(
+                        read_workbuddy_entries(file).unwrap(),
+                        [quick_entry(
+                            "https://api.bob-api.com/v1",
+                            "workbuddy-test-key",
+                            "chosen"
+                        )]
+                    );
+                }
+                let updated = profile_and_backup_snapshot(root.path());
+                read_all_workbuddy_entries().unwrap();
+                sync_workbuddy_models(quick_payload("chosen"), vec![], true).unwrap();
+                assert_eq!(profile_and_backup_snapshot(root.path()), updated);
+                crate::reset::restore_client_for_test("WorkBuddy").unwrap();
+                assert_eq!(profile_and_backup_snapshot(root.path()), before);
+            })
+        });
+    }
+
+    #[test]
+    fn testing_reads_the_selected_model_without_syncing_or_recovering_profiles() {
+        let root = tempfile::tempdir().unwrap();
+        in_profile(root.path(), || {
+            assert!(get_workbuddy_test_model().unwrap().is_none());
+            assert_eq!(root.path().read_dir().unwrap().count(), 0);
+            let [primary, compatibility] = profiles(root.path());
+            for path in [&primary, &compatibility] {
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            }
+            let backup = model_backup(&primary);
+            let saved = entry(
+                "chosen",
+                "https://example.test/custom/v1",
+                Some("saved"),
+                false,
+            );
+            let bytes = serde_json::to_vec(&[&saved]).unwrap();
+            std::fs::write(&compatibility, &bytes).unwrap();
+            std::fs::write(&backup, b"[]").unwrap();
+            assert!(get_workbuddy_test_model().unwrap().is_none());
+            assert!(!primary.exists());
+            let baseline_dir = root.path().join(".ai-helper");
+            assert!(!baseline_dir.exists());
+            std::fs::write(&primary, b"[]").unwrap();
+            assert!(get_workbuddy_test_model().unwrap().is_none());
+            assert_eq!(std::fs::read(&primary).unwrap(), b"[]");
+            assert_eq!(std::fs::read(&compatibility).unwrap(), bytes);
+            assert_eq!(std::fs::read(&backup).unwrap(), b"[]");
+
+            let journal = transaction_paths().unwrap().journal;
+            std::fs::create_dir_all(baseline_dir).unwrap();
+            std::fs::write(&journal, b"pending").unwrap();
+            assert!(get_workbuddy_test_model().is_err());
+            assert_eq!(std::fs::read(journal).unwrap(), b"pending");
+        });
+    }
+
+    #[test]
+    fn complete_sync_replaces_other_providers_and_rebuilds_same_id() {
+        let mut prior = entry("chosen", "https://old.example/v1", Some("old-key"), false);
+        prior.vendor = "custom".to_string();
+        prior.name = "chosen (old plan)".to_string();
+        prior.api = Some("anthropic-messages".into());
+        prior.disabled = Some(true);
+        prior
+            .extra
+            .insert("headers".into(), serde_json::json!({"X-Test":"old"}));
+        let mut entries = vec![
+            prior.clone(),
+            prior,
+            entry("stale", "https://old.example", None, false),
+        ];
         let result = sync_entries(
             &mut entries,
             "https://bob-api.com/v1",
             "new",
-            &strings(&["glm-5.3", "deepseek-chat"]),
+            &strings(&["chosen", "chosen", "second"]),
             true,
         );
-        assert_eq!(result.written, ["glm-5.3"]);
-        assert_eq!(result.skipped, ["deepseek-chat"]);
-        let own = entries.iter().find(|e| e.id == "deepseek-chat").unwrap();
-        assert_eq!(own.url, "https://api.deepseek.com/v1");
-        assert_eq!(own.api_key.as_deref(), Some("mine"));
-        assert_eq!(entries[0].id, "glm-5.3");
+        assert_eq!(result.written, ["chosen", "second"]);
+        assert_eq!(result.removed, ["stale"]);
+        assert!(result.skipped.is_empty());
         assert_eq!(
-            entries[0].extra.get(OWNER_FIELD),
-            Some(&serde_json::Value::Bool(true))
+            entries,
+            ["chosen", "second"].map(|id| quick_entry("https://bob-api.com/v1", "new", id))
         );
     }
 
     #[test]
-    fn sync_removes_models_it_wrote_before_that_are_no_longer_in_the_group() {
+    fn partial_sync_overwrites_target_only_and_empty_sync_changes_nothing() {
+        let existing = entry("keep", "https://old.example", Some("keep-key"), false);
+        let mut entries = vec![
+            existing.clone(),
+            entry("chosen", "https://old.example", Some("old"), false),
+        ];
+        let before = entries.clone();
+        sync_entries(
+            &mut entries,
+            "https://bob-api.com/v1",
+            "new",
+            &strings(&[" ", ""]),
+            true,
+        );
+        assert_eq!(entries, before);
+        let result = sync_entries(
+            &mut entries,
+            "https://bob-api.com/v1",
+            "new",
+            &strings(&["chosen"]),
+            false,
+        );
+        assert!(result.skipped.is_empty() && result.removed.is_empty());
+        assert_eq!(
+            entries,
+            [
+                quick_entry("https://bob-api.com/v1", "new", "chosen"),
+                existing
+            ]
+        );
+    }
+
+    #[test]
+    fn complete_catalog_replaces_custom_models_but_keeps_other_vendors() {
         let mut entries = vec![
             entry("old-tagged", "https://bob-api.com/v1", Some("new"), true),
             entry("old-key", "https://bob-api.com/v1", Some("old"), false),
@@ -2980,6 +3145,9 @@ mod tests {
                 false,
             ),
         ];
+        let mut native = entry("native", "https://native.example", None, false);
+        native.vendor = "Anthropic".to_string();
+        entries.push(native);
         let result = sync_entries(
             &mut entries,
             "https://bob-api.com/v1",
@@ -2987,9 +3155,12 @@ mod tests {
             &strings(&["glm-5.3"]),
             true,
         );
-        assert_eq!(result.removed, ["old-tagged", "old-key"]);
+        assert_eq!(
+            result.removed,
+            ["old-tagged", "old-key", "manual-same-key", "user-elsewhere"]
+        );
         let ids: Vec<_> = entries.iter().map(|e| e.id.as_str()).collect();
-        assert_eq!(ids, ["glm-5.3", "manual-same-key", "user-elsewhere"]);
+        assert_eq!(ids, ["glm-5.3", "native"]);
 
         // 不清理模式（账号一键应用单个模型）不删除任何条目
         let mut entries = vec![entry(
@@ -3049,21 +3220,37 @@ mod tests {
         assert!(model_profile("o3-mini").only_reasoning);
     }
 
+    fn quick_payload(model: &str) -> WorkbuddySavePayload {
+        let mut value = payload(model);
+        value.url = crate::auth::MODEL_GATEWAY.to_owned();
+        value.api_key = "workbuddy-test-key".into();
+        crate::credential_policy::register_managed_key(&value.api_key);
+        value
+    }
+
     #[test]
     fn sync_writes_every_profile_in_one_transaction() {
         let directory = tempfile::tempdir().unwrap();
         fixture(directory.path());
         in_profile(directory.path(), || {
             let result =
-                sync_workbuddy_models(payload("glm-5.3"), strings(&["qwen3-max"])).unwrap();
+                sync_workbuddy_models(quick_payload("glm-5.3"), strings(&["qwen3-max"]), true)
+                    .unwrap();
             assert_eq!(result.written, ["glm-5.3", "qwen3-max"]);
+            assert_eq!(result.removed, ["keep"]);
             for path in profiles(directory.path()) {
-                assert_eq!(ids(&path), ["glm-5.3", "keep", "qwen3-max"]);
+                assert_eq!(ids(&path), ["glm-5.3", "qwen3-max"]);
             }
-            let result = sync_workbuddy_models(payload("glm-5.3"), Vec::new()).unwrap();
+            let result =
+                sync_workbuddy_models(quick_payload("glm-5.3"), Vec::new(), false).unwrap();
+            assert!(result.removed.is_empty());
+            for path in profiles(directory.path()) {
+                assert_eq!(ids(&path), ["glm-5.3", "qwen3-max"]);
+            }
+            let result = sync_workbuddy_models(quick_payload("glm-5.3"), Vec::new(), true).unwrap();
             assert_eq!(result.removed, ["qwen3-max"]);
             for path in profiles(directory.path()) {
-                assert_eq!(ids(&path), ["glm-5.3", "keep"]);
+                assert_eq!(ids(&path), ["glm-5.3"]);
             }
         });
     }
@@ -3107,13 +3294,7 @@ mod tests {
                 || primary_path.ends_with(".workbuddy/models.json"),
             "Primary path should be standard"
         );
-        // 如果当前环境中存在 .workbuddy-ai/models.json，自动同步后主路径也应存在
-        if !entries.is_empty() {
-            assert!(
-                primary_path.exists(),
-                "Primary path should have been auto-synced"
-            );
-        }
+        assert!(entries.is_empty() || primary_path.exists());
     }
 
     #[test]

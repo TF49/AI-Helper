@@ -6,6 +6,7 @@ use sysinfo::System;
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct AppPathsConfig {
     pub claude_cli_path: Option<String>,
+    pub codex_cli_path: Option<String>,
     pub chatgpt_client_path: Option<String>,
     #[serde(default)]
     pub workbuddy_client_path: Option<String>,
@@ -33,27 +34,40 @@ pub fn get_app_paths_file() -> Result<PathBuf, AppError> {
     Ok(home.join(".ai-helper").join("app_paths.json"))
 }
 
-pub fn load_app_paths() -> AppPathsConfig {
-    let Ok(path) = get_app_paths_file() else {
-        return AppPathsConfig::default();
+fn read_app_paths_at(path: &Path) -> Result<AppPathsConfig, AppError> {
+    let Some(bytes) = crate::safe_fs::read_optional_no_recovery_locked(path)? else {
+        return Ok(AppPathsConfig::default());
     };
-    if !path.exists() {
-        return AppPathsConfig::default();
-    }
-    match std::fs::read_to_string(&path) {
-        Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
-        Err(_) => AppPathsConfig::default(),
-    }
+    serde_json::from_slice(&bytes).map_err(|_| {
+        AppError::Other(format!(
+            "应用路径配置格式错误，已保留原文件：{}",
+            path.display()
+        ))
+    })
+}
+
+pub fn try_load_app_paths() -> Result<AppPathsConfig, AppError> {
+    read_app_paths_at(&get_app_paths_file()?)
+}
+
+pub fn load_app_paths() -> AppPathsConfig {
+    try_load_app_paths().unwrap_or_default()
+}
+
+fn update_app_paths_at(
+    path: &Path,
+    change: impl FnOnce(AppPathsConfig) -> Result<Option<AppPathsConfig>, AppError>,
+) -> Result<(), AppError> {
+    crate::safe_fs::with_file_lock(path, || {
+        if let Some(config) = change(read_app_paths_at(path)?)? {
+            crate::safe_fs::atomic_write_locked(path, serde_json::to_vec_pretty(&config)?)?;
+        }
+        Ok(())
+    })
 }
 
 pub fn save_app_paths(config: &AppPathsConfig) -> Result<(), AppError> {
-    let path = get_app_paths_file()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let content = serde_json::to_string_pretty(config)?;
-    std::fs::write(&path, content)?;
-    Ok(())
+    update_app_paths_at(&get_app_paths_file()?, |_| Ok(Some(config.clone())))
 }
 
 /// 查找环境变量 PATH 中的可执行文件 (支持 .cmd, .exe, .bat)
@@ -191,6 +205,42 @@ fn in_mac_bundle_identified(exe: Option<&Path>, names: &[&str], id_markers: &[&s
             .is_some_and(|bundle| mac_bundle_id_matches(&bundle, id_markers))
 }
 
+/// Bundle identifier of the Claude desktop app (`Claude.app`).
+const CLAUDE_DESKTOP_BUNDLE_ID: &str = "com.anthropic.claudefordesktop";
+
+/// macOS: the Claude desktop app bundle that `path` is, or is the main
+/// executable of. The copy of Claude Code the app keeps for its own sessions
+/// is wrapped in a `claude.app` as well, under a different identifier.
+fn claude_desktop_bundle_of(path: &Path) -> Option<PathBuf> {
+    let bundle = if path.extension().is_some_and(|ext| ext == "app") {
+        path.to_path_buf()
+    } else {
+        mac_main_bundle_of(path)?
+    };
+    let named_claude = bundle
+        .file_stem()
+        .is_some_and(|stem| stem.to_string_lossy().eq_ignore_ascii_case("claude"));
+    (named_claude && mac_bundle_id_matches(&bundle, &[CLAUDE_DESKTOP_BUNDLE_ID])).then_some(bundle)
+}
+
+/// Whether `path` belongs to the Claude desktop app rather than the Claude
+/// Code CLI: the app itself, or the private copy of Claude Code it downloads
+/// into its data folder for its own sessions. Neither is the user's CLI. The
+/// app pins its own API host, so the settings AI Helper writes do not reach
+/// it, and treating it as the CLI would make「重新打开」quit the app.
+pub fn is_claude_desktop_path(path: &Path) -> bool {
+    let text = path.to_string_lossy().to_lowercase().replace('\\', "/");
+    // macOS: ~/Library/Application Support/Claude/claude-code/<version>/<build>/claude.app/…
+    // Windows keeps the same folder in the app's data directory; `Claude-3p`
+    // is the app's third-party-inference profile.
+    text.contains("/claude/claude-code/")
+        || text.contains("/claude-3p/claude-code/")
+        // Windows installs: Squirrel (%LOCALAPPDATA%\AnthropicClaude) and MSIX.
+        || text.contains("/anthropicclaude/")
+        || text.contains("/windowsapps/claude_")
+        || claude_desktop_bundle_of(path).is_some()
+}
+
 /// macOS: the path to report for a detected app. A binary inside a bundle is
 /// reported as the bundle itself, which is what `open` expects; opening the
 /// inner binary would start it in a Terminal window instead.
@@ -219,6 +269,10 @@ fn matches_process(
     cmd_line: &str,
     exe_path: Option<&Path>,
 ) -> bool {
+    let exe_str = exe_path
+        .map(|p| p.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+
     match target {
         "chatgpt" => {
             (name_lower == "chatgpt.exe"
@@ -227,9 +281,25 @@ fn matches_process(
                 && !name_lower.contains("crashpad")
         }
         "claude" => {
-            name_lower == "claude.exe"
-                || name_lower == "claude"
-                || (name_lower == "node.exe" && cmd_line.contains("claude"))
+            // Claude 桌面版的主程序也叫 Claude，它给自己会话用的 Claude Code 进程也叫
+            // claude：都不是命令行版，不能被当成它来探测、重启或结束。
+            !exe_path.is_some_and(is_claude_desktop_path)
+                && (name_lower == "claude.exe"
+                    || name_lower == "claude"
+                    || (name_lower == "node.exe" && cmd_line.contains("claude")))
+        }
+        "codex" => {
+            // 排除 ChatGPT Store 客户端内置的辅助服务 (如 codex-windows-sandbox-service)
+            if exe_str.contains("windowsapps")
+                || name_lower.contains("sandbox")
+                || name_lower.contains("command-runner")
+                || name_lower.contains("service")
+            {
+                return false;
+            }
+            name_lower == "codex.exe"
+                || name_lower == "codex"
+                || (name_lower == "node.exe" && cmd_line.contains("codex"))
         }
         "workbuddy" => {
             if name_lower.contains("supervisor")
@@ -447,6 +517,170 @@ pub fn detect_claude_cli_path_internal(
 pub fn detect_claude_cli_path() -> DetectedPathInfo {
     let (is_running, running_exe) = inspect_target_process("claude");
     detect_claude_cli_path_internal(is_running, running_exe)
+}
+
+/// 为桌面版卡片单独报告安装和运行状态。它可以由用户打开，不参与 CLI 的重启。
+fn claude_desktop_info(running: Option<PathBuf>, installed: Option<PathBuf>) -> DetectedPathInfo {
+    let is_running = running.is_some();
+    let source = if is_running {
+        "running_process"
+    } else if installed.is_some() {
+        "standard_dir"
+    } else {
+        "not_found"
+    };
+    let bundle = running.or(installed);
+    DetectedPathInfo {
+        app_type: "claude_desktop".to_string(),
+        path: bundle
+            .as_deref()
+            .map(|path| path.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        exists: bundle.is_some(),
+        source: source.to_string(),
+        is_running,
+        extra_info: bundle.map(|_| "Claude 桌面版，不是命令行版 Claude Code".to_string()),
+    }
+}
+
+/// 打开 Claude 桌面版，已经开着时把它调到前台。
+///
+/// 只走系统的「打开」，从不结束它的进程：桌面版不由 AI Helper 配置，首页上的
+/// 这个按钮只是带用户过去，不能因为点了它而丢掉桌面版里正在进行的对话。
+/// 目前只支持 macOS（与探测一致）。
+pub fn open_claude_desktop() -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    {
+        // 按 Bundle ID 交给 LaunchServices 找，装在哪个目录都能打开，
+        // 也不会误开同名的其他 `Claude.app`。
+        let status = std::process::Command::new("/usr/bin/open")
+            .args(["-b", CLAUDE_DESKTOP_BUNDLE_ID])
+            .status()
+            .map_err(|e| format!("打开 Claude 桌面版失败: {}", e))?;
+        if status.success() {
+            Ok("已打开 Claude 桌面版".to_string())
+        } else {
+            Err(format!(
+                "系统未能打开 Claude 桌面版（{status}），请尝试从应用程序中打开"
+            ))
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("当前系统暂不支持从这里打开 Claude 桌面版".to_string())
+    }
+}
+
+/// 复用一次进程扫描结果探测 Claude 桌面版。目前只识别 macOS 上的安装。
+fn detect_claude_desktop_with_system(system: &System) -> DetectedPathInfo {
+    #[cfg(target_os = "macos")]
+    {
+        let running = system
+            .processes()
+            .values()
+            .find_map(|proc| proc.exe().and_then(claude_desktop_bundle_of));
+        let installed = find_mac_bundle(&["Claude.app"])
+            .filter(|bundle| mac_bundle_id_matches(bundle, &[CLAUDE_DESKTOP_BUNDLE_ID]));
+        claude_desktop_info(running, installed)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = system;
+        claude_desktop_info(None, None)
+    }
+}
+
+/// 探测 Codex CLI 路径 (内部复用进程扫描结果)
+pub fn detect_codex_cli_path_internal(
+    is_running: bool,
+    running_exe: Option<PathBuf>,
+) -> DetectedPathInfo {
+    // 1. 尝试从运行中进程获取
+    if let Some(path) = running_exe {
+        return DetectedPathInfo {
+            app_type: "codex".to_string(),
+            path: path.to_string_lossy().to_string(),
+            exists: true,
+            source: "running_process".to_string(),
+            is_running,
+            extra_info: Some("探测自当前运行中的进程".to_string()),
+        };
+    }
+
+    // 2. 检查全局 npm 目录 (Windows 优先 %APPDATA%\npm\codex.cmd)
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            let npm_codex = PathBuf::from(&appdata).join("npm").join("codex.cmd");
+            if npm_codex.exists() {
+                return DetectedPathInfo {
+                    app_type: "codex".to_string(),
+                    path: npm_codex.to_string_lossy().to_string(),
+                    exists: true,
+                    source: "npm_global".to_string(),
+                    is_running,
+                    extra_info: Some("探测自全局 npm 目录 (%APPDATA%\\npm)".to_string()),
+                };
+            }
+        }
+    }
+
+    // 2.1 检查 macOS 常见安装目录与 Node 运行环境
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(path) = find_cli_in_macos("codex") {
+            return DetectedPathInfo {
+                app_type: "codex".to_string(),
+                path: path.to_string_lossy().to_string(),
+                exists: true,
+                source: "standard_dir".to_string(),
+                is_running,
+                extra_info: Some(format!("探测自 macOS 系统环境 ({})", path.display())),
+            };
+        }
+    }
+
+    // 3. 检查 PATH 环境变量
+    if let Some(path) = find_in_path("codex") {
+        return DetectedPathInfo {
+            app_type: "codex".to_string(),
+            path: path.to_string_lossy().to_string(),
+            exists: true,
+            source: "path_env".to_string(),
+            is_running,
+            extra_info: Some("探测自系统 PATH 环境变量".to_string()),
+        };
+    }
+
+    if let Some(path) = load_app_paths()
+        .codex_cli_path
+        .as_deref()
+        .and_then(|saved| crate::process_manager::normalize_launch_path("codex", saved))
+    {
+        return DetectedPathInfo {
+            app_type: "codex".to_string(),
+            path,
+            exists: true,
+            source: "user_config".to_string(),
+            is_running,
+            extra_info: Some("来自已保存的安装路径".to_string()),
+        };
+    }
+
+    DetectedPathInfo {
+        app_type: "codex".to_string(),
+        path: String::new(),
+        exists: false,
+        source: "not_found".to_string(),
+        is_running: false,
+        extra_info: None,
+    }
+}
+
+/// 探测 Codex CLI 路径
+pub fn detect_codex_cli_path() -> DetectedPathInfo {
+    let (is_running, running_exe) = inspect_target_process("codex");
+    detect_codex_cli_path_internal(is_running, running_exe)
 }
 
 /// 探测 Microsoft Store 中的 ChatGPT (OpenAI.Codex) 客户端 (通过当前用户注册表无权限阻断快速定位)
@@ -686,6 +920,21 @@ pub fn detect_chatgpt_client_path_internal(
             source: "path_env".to_string(),
             is_running,
             extra_info: Some("探测自系统 PATH 环境变量".to_string()),
+        };
+    }
+
+    if let Some(path) = load_app_paths()
+        .chatgpt_client_path
+        .as_deref()
+        .and_then(|saved| crate::process_manager::normalize_launch_path("chatgpt", saved))
+    {
+        return DetectedPathInfo {
+            app_type: "chatgpt".to_string(),
+            path,
+            exists: true,
+            source: "user_config".to_string(),
+            is_running,
+            extra_info: Some("来自已保存的安装路径".to_string()),
         };
     }
 
@@ -1538,6 +1787,7 @@ pub fn detect_all_app_paths() -> Vec<DetectedPathInfo> {
     system.refresh_processes(sysinfo::ProcessesToUpdate::All);
 
     let (claude_run, claude_exe) = inspect_target_process_with_system("claude", &system);
+    let (codex_run, codex_exe) = inspect_target_process_with_system("codex", &system);
     let (chatgpt_run, chatgpt_exe) = inspect_target_process_with_system("chatgpt", &system);
     let (workbuddy_run, workbuddy_exe) = inspect_target_process_with_system("workbuddy", &system);
     let (accio_run, accio_exe) = inspect_target_process_with_system("acciowork", &system);
@@ -1546,32 +1796,35 @@ pub fn detect_all_app_paths() -> Vec<DetectedPathInfo> {
 
     let results = vec![
         detect_claude_cli_path_internal(claude_run, claude_exe),
+        detect_codex_cli_path_internal(codex_run, codex_exe),
         detect_chatgpt_client_path_internal(chatgpt_run, chatgpt_exe),
         detect_workbuddy_client_path_internal(workbuddy_run, workbuddy_exe),
         detect_accio_client_path_internal(accio_run, accio_exe),
         detect_cursor_client_path_internal(cursor_run, cursor_exe),
         detect_dsh_client_path_internal(dsh_run, dsh_exe),
+        detect_claude_desktop_with_system(&system),
     ];
 
-    // 静默自愈：若保存的配置路径物理失效或尚未持久化，自动写回已探测到的最新有效路径
-    let mut config = load_app_paths();
-    let mut modified = false;
-
-    for info in &results {
-        if info.exists && !info.path.is_empty() && info.app_type == "chatgpt" {
-            let should_heal = config
-                .chatgpt_client_path
-                .as_deref()
-                .is_some_and(|old| !Path::new(old).exists());
-            if should_heal || config.chatgpt_client_path.is_none() {
+    // Automatic discovery is optional. Recheck the saved path under the same
+    // lock as manual saves so a background scan cannot overwrite newer edits.
+    if let Some(info) = results
+        .iter()
+        .find(|i| i.exists && !i.path.is_empty() && i.app_type == "chatgpt")
+    {
+        let refresh = || {
+            update_app_paths_at(&get_app_paths_file()?, |mut config| {
+                if let Some(old) = config.chatgpt_client_path.as_deref() {
+                    if Path::new(old).try_exists()? {
+                        return Ok(None);
+                    }
+                }
                 config.chatgpt_client_path = Some(info.path.clone());
-                modified = true;
-            }
+                Ok(Some(config))
+            })
+        };
+        if let Err(error) = refresh() {
+            log::warn!("已探测到 ChatGPT，但无法自动更新应用路径：{error}");
         }
-    }
-
-    if modified {
-        let _ = save_app_paths(&config);
     }
 
     results
@@ -1594,6 +1847,11 @@ pub fn browse_path_dialog(app_type: &str) -> Result<Option<String>, String> {
             "命令与可执行文件 (*.cmd;*.exe;*.bat)",
             "*.cmd;*.exe;*.bat",
             "选择 Claude CLI 启动入口 (claude.cmd / claude.exe)",
+        ),
+        "codex" => (
+            "命令与可执行文件 (*.cmd;*.exe;*.bat)",
+            "*.cmd;*.exe;*.bat",
+            "选择 Codex CLI 启动入口 (codex.cmd / codex.exe)",
         ),
         "workbuddy" => (
             "可执行文件 (*.exe)",
@@ -1653,6 +1911,7 @@ pub fn browse_path_dialog(app_type: &str) -> Result<Option<String>, String> {
     let prompt = match app_type {
         "chatgpt" => "选择 ChatGPT 客户端应用 (ChatGPT.app)",
         "claude" => "选择 Claude CLI 执行文件",
+        "codex" => "选择 Codex CLI 执行文件",
         "workbuddy" => "选择 WorkBuddy 客户端应用",
         "acciowork" => "选择 Accio 客户端应用",
         "cursor" => "选择 Cursor 客户端应用 (Cursor.app)",
@@ -1690,6 +1949,13 @@ mod tests {
         let detected = detect_claude_cli_path();
         assert_eq!(detected.app_type, "claude");
         println!("Detected Claude: {:?}", detected);
+    }
+
+    #[test]
+    fn test_detect_codex_cli_path_does_not_panic() {
+        let detected = detect_codex_cli_path();
+        assert_eq!(detected.app_type, "codex");
+        println!("Detected Codex: {:?}", detected);
     }
 
     #[test]
@@ -1799,6 +2065,107 @@ mod tests {
     }
 
     #[test]
+    fn claude_desktop_app_is_never_the_claude_cli() {
+        // 桌面版主程序叫 Claude，进程名转小写后和命令行版一模一样
+        let desktop = Path::new("/Applications/Claude.app/Contents/MacOS/Claude");
+        assert!(is_claude_desktop_path(desktop));
+        assert!(!matches_process("claude", "claude", "", Some(desktop)));
+
+        // 桌面版给自己的会话用的那份 Claude Code
+        let bundled = Path::new(
+            "/Users/me/Library/Application Support/Claude/claude-code/2.1.335/b86f1352acdc/claude.app/Contents/MacOS/claude",
+        );
+        assert!(is_claude_desktop_path(bundled));
+        assert!(!matches_process("claude", "claude", "", Some(bundled)));
+
+        for windows in [
+            r"C:\Users\me\AppData\Local\AnthropicClaude\app-1.2.3\claude.exe",
+            r"C:\Program Files\WindowsApps\Claude_1.2.3.0_x64__pzs8sxrjxfjjc\app\Claude.exe",
+            r"C:\Users\me\AppData\Roaming\Claude\claude-code\2.1.335\claude.exe",
+            r"C:\Users\me\AppData\Local\Claude-3p\claude-code\2.1.335\abc\claude.exe",
+        ] {
+            let exe = Path::new(windows);
+            assert!(is_claude_desktop_path(exe), "{windows}");
+            assert!(!matches_process("claude", "claude.exe", "", Some(exe)));
+        }
+
+        // 真正的命令行版照常识别
+        for cli in [
+            "/opt/homebrew/bin/claude",
+            "/Users/me/.local/bin/claude",
+            "/Users/me/.local/share/claude/versions/2.1.335",
+            "/Users/me/.nvm/versions/node/v22.1.0/bin/claude",
+            "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js",
+            r"C:\Users\me\.local\bin\claude.exe",
+        ] {
+            let exe = Path::new(cli);
+            assert!(!is_claude_desktop_path(exe), "{cli}");
+            assert!(matches_process("claude", "claude", "", Some(exe)));
+        }
+        assert!(matches_process("claude", "claude", "", None));
+
+        // 本机开着 Claude 桌面版时，探测结果也不能是它
+        let detected = detect_claude_cli_path();
+        assert!(!is_claude_desktop_path(Path::new(&detected.path)));
+    }
+
+    #[test]
+    fn claude_desktop_bundle_is_told_apart_by_its_identifier() {
+        let root = tempfile::tempdir().unwrap();
+        let plist = |id: &str| {
+            format!("<?xml version=\"1.0\"?><plist><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>")
+        };
+        let desktop = root.path().join("Claude.app");
+        // 命令行版自己的 `claude.app` 外壳（标识不同），放在桌面版数据目录之外
+        let wrapper = root.path().join("cli/claude.app");
+        for (bundle, id) in [
+            (&desktop, "com.anthropic.claudefordesktop"),
+            (&wrapper, "com.anthropic.claude-code"),
+        ] {
+            std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+            std::fs::write(bundle.join("Contents/Info.plist"), plist(id)).unwrap();
+        }
+
+        let main = desktop.join("Contents/MacOS/Claude");
+        assert_eq!(claude_desktop_bundle_of(&main), Some(desktop.clone()));
+        // 保存下来的路径也可能是 .app 本身
+        assert_eq!(claude_desktop_bundle_of(&desktop), Some(desktop.clone()));
+        assert!(is_claude_desktop_path(&desktop));
+
+        let wrapped_cli = wrapper.join("Contents/MacOS/claude");
+        assert_eq!(claude_desktop_bundle_of(&wrapped_cli), None);
+        assert!(!is_claude_desktop_path(&wrapped_cli));
+        assert!(matches_process("claude", "claude", "", Some(&wrapped_cli)));
+
+        // 桌面版的辅助进程属于它自己的 Helper.app，不算主程序
+        let helper =
+            desktop.join("Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper");
+        assert_eq!(claude_desktop_bundle_of(&helper), None);
+    }
+
+    #[test]
+    fn claude_desktop_is_reported_separately_from_the_cli() {
+        let missing = claude_desktop_info(None, None);
+        assert_eq!(missing.app_type, "claude_desktop");
+        assert!(!missing.exists && !missing.is_running && missing.path.is_empty());
+        assert_eq!(missing.source, "not_found");
+
+        let installed = claude_desktop_info(None, Some(PathBuf::from("/Applications/Claude.app")));
+        assert!(installed.exists && !installed.is_running);
+        assert_eq!(installed.path, "/Applications/Claude.app");
+        assert_eq!(installed.source, "standard_dir");
+
+        // 正在运行的那一份优先于标准目录里的
+        let running = claude_desktop_info(
+            Some(PathBuf::from("/Users/me/Applications/Claude.app")),
+            Some(PathBuf::from("/Applications/Claude.app")),
+        );
+        assert!(running.exists && running.is_running);
+        assert_eq!(running.path, "/Users/me/Applications/Claude.app");
+        assert_eq!(running.source, "running_process");
+    }
+
+    #[test]
     fn dsh_process_matching_ignores_cli_and_helpers() {
         let exe = Path::new("E:\\Developer Tool\\DeepSeek Harness\\DeepSeek Harness.exe");
         assert!(matches_process(
@@ -1822,9 +2189,36 @@ mod tests {
     }
 
     #[test]
+    fn verified_path_update_keeps_invalid_or_read_only_config_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app_paths.json");
+        let save = || {
+            update_app_paths_at(&path, |mut cfg| {
+                cfg.codex_cli_path = Some("example-cli".into());
+                Ok(Some(cfg))
+            })
+        };
+        save().unwrap();
+        assert_eq!(
+            read_app_paths_at(&path).unwrap().codex_cli_path.as_deref(),
+            Some("example-cli")
+        );
+        let permissions = std::fs::metadata(&path).unwrap().permissions();
+        let mut readonly = permissions.clone();
+        readonly.set_readonly(true);
+        std::fs::set_permissions(&path, readonly).unwrap();
+        assert!(save().unwrap_err().to_string().contains("只读"));
+        std::fs::set_permissions(&path, permissions).unwrap();
+        std::fs::write(&path, b"broken").unwrap();
+        assert!(save().unwrap_err().to_string().contains("格式错误"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"broken");
+    }
+
+    #[test]
     fn test_app_paths_config_serde() {
         let cfg = AppPathsConfig {
             claude_cli_path: Some("C:\\bin\\claude.cmd".to_string()),
+            codex_cli_path: Some("C:\\bin\\codex.cmd".to_string()),
             chatgpt_client_path: Some("C:\\Program Files\\ChatGPT\\ChatGPT.exe".to_string()),
             workbuddy_client_path: Some(
                 "E:\\Developer Tool\\Workbuddy\\WorkBuddyAI\\WorkBuddyAI.exe".to_string(),
@@ -1842,6 +2236,7 @@ mod tests {
         let deserialized: AppPathsConfig = serde_json::from_str(&json).expect("deserialize");
 
         assert_eq!(deserialized.claude_cli_path, cfg.claude_cli_path);
+        assert_eq!(deserialized.codex_cli_path, cfg.codex_cli_path);
         assert_eq!(deserialized.chatgpt_client_path, cfg.chatgpt_client_path);
         assert_eq!(
             deserialized.workbuddy_client_path,

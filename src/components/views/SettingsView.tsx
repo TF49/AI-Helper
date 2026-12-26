@@ -26,9 +26,8 @@ import {
   openUrl,
   previewClientReset,
   resetAllClientConfigs,
-  resetClientLabel,
 } from "../../lib/api";
-import { cn } from "../../lib/utils";
+import { cn, CURSOR_RESTORE_NOTICE, isResetApplied } from "../../lib/utils";
 import type { MainNav } from "../../types";
 import type { ResetPreview, ResetResult } from "../../types";
 import { ButtonToLoaderToSuccess } from "../ui/ButtonToLoaderToSuccess";
@@ -600,6 +599,7 @@ function ClientResetSection() {
 
   const runReset = async () => {
     setRunning(true);
+    setResult(null);
     try {
       const next = await resetAllClientConfigs();
       setResult(next);
@@ -613,20 +613,35 @@ function ClientResetSection() {
       };
       if (isTauri) {
         for (const item of next.clients) {
-          if (item.status !== "failed") {
+          if (isResetApplied(item.status)) {
             for (const key of storageKeys[item.client] ?? []) {
-              localStorage.removeItem(`bound_token_${key}`);
+              try {
+                localStorage.removeItem(`bound_token_${key}`);
+              } catch {
+                toast.warning(`${item.client} 配置已恢复，但未能清除密钥绑定记录`);
+              }
             }
           }
         }
       }
       setOpen(false);
+      const failed = next.clients.filter((item) => !isResetApplied(item.status) && item.status !== "skipped");
+      const missing = Object.keys(storageKeys).filter((client) => !next.clients.some((item) => item.client === client));
+      const applied = next.clients.filter((item) => isResetApplied(item.status)).length;
       if (!isTauri) {
         toast.info("当前是浏览器预览，本机配置未被修改");
-      } else if (next.clients.some((item) => item.status === "failed")) {
-        toast.warning("部分客户端未能清除，请根据结果重试");
+      } else if (failed.length || missing.length) {
+        toast.error("部分客户端的恢复未能确认", {
+          description: failed.length
+            ? `${failed[0].client}：${failed[0].message || "没有收到有效的恢复结果"}`
+            : `未收到恢复结果：${missing.join("、")}`,
+        });
+      } else if (next.warnings.length) {
+        toast.warning("请检查客户端恢复结果", { description: next.warnings[0] });
+      } else if (!applied) {
+        toast.info("没有需要恢复的客户端配置");
       } else {
-        toast.success("客户端配置已恢复为原生状态");
+        toast.success(`已恢复并核对 ${applied} 个客户端的配置`);
       }
     } catch (error) {
       toast.error(`清除配置失败：${String(error)}`);
@@ -651,7 +666,7 @@ function ClientResetSection() {
                 恢复所有客户端原生配置
               </div>
               <p className="text-[11px] text-slate-600 dark:text-gray-400 mt-0.5">
-                清除 AI Helper 写入的地址、密钥、模型和本地 Bridge 设置。首次接管前的配置会优先恢复。
+                优先使用可信备份恢复配置。没有可用备份时，清理 AI Helper 写入的连接设置，让客户端使用官方默认连接。
               </p>
             </div>
           </div>
@@ -673,11 +688,11 @@ function ClientResetSection() {
                 className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]"
               >
                 <span className="text-slate-700 dark:text-gray-300">
-                  {resetClientLabel(item.client)}
+                  {item.client}
                 </span>
                 <span
                   className={
-                    item.status === "failed"
+                    !isResetApplied(item.status) && item.status !== "skipped"
                       ? "text-red-600 dark:text-red-400"
                       : item.status === "skipped"
                         ? "text-slate-500 dark:text-gray-400"
@@ -712,7 +727,7 @@ function ClientResetSection() {
               确认清除所有客户端配置？
             </DialogTitle>
             <DialogDescription>
-              此操作会停止本地 Bridge、还原 Cursor 补丁，并移除 AI Helper 管理的客户端凭据。还原补丁时将强制关闭正在运行的 Cursor，请先保存各客户端中的未完成工作。
+              此操作会停止本地 Bridge、还原 Cursor 补丁，并移除 AI Helper 管理的客户端凭据。{CURSOR_RESTORE_NOTICE}
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
@@ -728,7 +743,7 @@ function ClientResetSection() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
                   <span className="font-semibold text-slate-900 dark:text-white">
-                    {resetClientLabel(plan.client)}
+                    {plan.client}
                   </span>
                   <span
                     className={
@@ -762,7 +777,7 @@ function ClientResetSection() {
             ))}
           </div>
           <div className="rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 p-3 text-xs text-red-700 dark:text-red-300">
-            接管后被外部修改过的文件只清理 AI Helper 管理的字段，其他修改保留；没有首次接管快照的旧版本配置只能清理明确识别的 AI Helper 项，无法还原被覆盖的原值。确认后会按执行时的文件状态重新判断。
+            如果你后来修改过配置，恢复时只处理 AI Helper 管理的字段，保留其他修改。执行时会重新检查文件，恢复后会回读并核对结果。
           </div>
           <DialogFooter>
             <button

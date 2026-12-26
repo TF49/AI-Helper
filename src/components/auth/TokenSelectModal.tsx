@@ -27,12 +27,19 @@ import {
   applyApiKeyToAgents,
   openUrl,
   updateUserTokenGroup,
-  getChannelGroupOverview,
   getPricingData,
   getUserAvailableGroups,
 } from "../../lib/api";
 import type { TokenItem } from "../../types";
-import { cn } from "../../lib/utils";
+import {
+  currentUsableToken,
+  requireAvailableGroup,
+  requirePlainTokenKey,
+  requireUsableToken,
+  tokenStatus,
+  tokenUnavailableReason,
+} from "../../lib/tokenStatus";
+import { cn, summarizeAgentSync } from "../../lib/utils";
 import { SpotlightCard } from "../react-bits/SpotlightCard";
 import { ButtonToLoaderToSuccess } from "../ui/ButtonToLoaderToSuccess";
 import { CircleToSearchBar } from "../ui/CircleToSearchBar";
@@ -235,7 +242,7 @@ export function TokenSelectModal({
   }, [accentColor]);
 
   // 加载令牌列表
-  // force=true 跳过本地缓存直接回源，仅用于用户手动刷新/重新加载
+  // force=true 跳过本地缓存直接回源
   const loadTokens = useCallback(async (force = false) => {
     const request = captureWindow();
     const sequence = ++listRequest.current;
@@ -440,10 +447,28 @@ export function TokenSelectModal({
     void loadTokens(true);
   };
 
+  // 列表可能来自本地缓存。关联和同步前用当前账号的最新状态核对选中的密钥。
+  const verifySelection = async (selected: TokenItem, isCurrent: () => boolean) => {
+    const latest = await getUserTokens(undefined, true);
+    if (!isCurrent()) return null;
+    setTokens(latest);
+    const token = currentUsableToken(latest, selected, userId);
+    const plainKey = await getTokenKey(token.id);
+    if (!isCurrent()) return null;
+    requirePlainTokenKey(plainKey);
+    requireUsableToken(token);
+    return { token, plainKey };
+  };
+
   // 选择某个 Token
   const handleSelectToken = async (token: TokenItem, skipRestrictionCheck = false) => {
     const request = renderedWindow;
     if (!isWindowCurrent(request)) return;
+    const unavailable = tokenUnavailableReason(token);
+    if (unavailable) {
+      toast.error(`这把 API Key ${unavailable}，请重新选择`);
+      return;
+    }
     const restriction = getGroupClientRestriction(token.group, {
       toolId,
       toolName,
@@ -459,13 +484,12 @@ export function TokenSelectModal({
     setPendingRestrictionConfirm(null);
     setFetchingKeyId(token.id);
     try {
-      // 1. 获取明文 Key
-      const plainKey = await getTokenKey(token.id);
-      if (!isCurrent()) return;
-
-      // 2. 记录当前选中状态
+      const verified = await verifySelection(token, isCurrent);
+      if (!verified || !isCurrent()) return;
+      token = verified.token;
       await setSelectedToken(token.id, token.name);
       if (!isCurrent()) return;
+      requireUsableToken(token);
 
       if (restriction) {
         toast.warning(`已关联「${token.name}」（${restriction.badgeText}）`, {
@@ -475,11 +499,11 @@ export function TokenSelectModal({
       } else {
         toast.success(`已为「${toolName}」成功关联 API Key：${token.name}`);
       }
-      onSelectKey(plainKey, token);
+      onSelectKey(verified.plainKey, token);
       handleSmoothClose();
     } catch (err: unknown) {
       if (!isCurrent()) return;
-      const msg = typeof err === "string" ? err : "读取该 API Key 明文失败";
+      const msg = typeof err === "string" ? err : err instanceof Error ? err.message : "无法核对这把 API Key，请刷新后重试";
       toast.error(msg);
     } finally {
       if (isCurrent()) setFetchingKeyId(null);
@@ -490,6 +514,11 @@ export function TokenSelectModal({
   const handleApplyToAll = async (token: TokenItem, skipRestrictionCheck = false) => {
     const request = renderedWindow;
     if (!isWindowCurrent(request)) return;
+    const unavailable = tokenUnavailableReason(token);
+    if (unavailable) {
+      toast.error(`这把 API Key ${unavailable}，请重新选择`);
+      return;
+    }
     if (!skipRestrictionCheck && isClaudeCodeOnlyGroup(token.group, pricingInfo.usableGroup)) {
       const restriction = getGroupClientRestriction(token.group, {
         toolId: "all",
@@ -507,35 +536,32 @@ export function TokenSelectModal({
     setPendingRestrictionConfirm(null);
     setSyncingKeyId(token.id);
     try {
-      const plainKey = await getTokenKey(token.id);
-      if (!isCurrent()) return;
+      const verified = await verifySelection(token, isCurrent);
+      if (!verified || !isCurrent()) return;
+      token = verified.token;
+      const { plainKey } = verified;
       await setSelectedToken(token.id, token.name);
       if (!isCurrent()) return;
+      requireUsableToken(token);
 
-      const results = await applyApiKeyToAgents(plainKey);
+      const targets = ["chatgpt", "claude", "workbuddy", "acciowork"];
+      const outcome = await applyApiKeyToAgents(plainKey, targets);
       // Already dispatched IPC writes cannot be cancelled; stale results cannot start more work.
       if (!isCurrent()) return;
-      const toolIds = ["chatgpt", "claude", "workbuddy", "acciowork"].filter((id) => results[id]);
+      const { toolIds, description } = summarizeAgentSync(targets, outcome);
       const successCount = toolIds.length;
-      if (successCount === 0) throw new Error("未能同步到任何本地 Agent");
-      if (successCount === 4) toast.success(`已将「${token.name}」同步到全部 4 个本地 Agent`);
-      else toast.warning(`本地同步成功 ${successCount}/4，请检查其余工具配置`);
+      if (successCount === 0) {
+        toast.error("未能同步到任何本地 Agent", { description });
+        return;
+      }
+      if (!description) toast.success(`已将「${token.name}」同步到全部 4 个本地 Agent`);
+      else toast.warning(`本地同步成功 ${successCount}/4，请检查其余工具配置`, { description });
 
-      // 核心安全修复：仅对实际写入成功的工具更新本地 boundToken 记录，失败工具绝不伪造绑定
-      ["chatgpt", "claude", "workbuddy", "acciowork"].forEach((tid) => {
-        if (results[tid]) {
-          try {
-            localStorage.setItem(
-              `bound_token_${tid}`,
-              JSON.stringify({ id: token.id, name: token.name, group: token.group ?? undefined }),
-            );
-          } catch {}
-        }
-      });
-      if (successCount > 0) {
+      // 只绑定后端已确认写入的工具。
+      for (const tid of [...toolIds, "default"]) {
         try {
           localStorage.setItem(
-            `bound_token_default`,
+            `bound_token_${tid}`,
             JSON.stringify({ id: token.id, name: token.name, group: token.group ?? undefined }),
           );
         } catch {}
@@ -552,7 +578,7 @@ export function TokenSelectModal({
       );
 
       if (!isCurrent()) return;
-      if (toolId ? results[toolId.toLowerCase()] : successCount === 4) onSelectKey(plainKey, token);
+      if (toolId ? toolIds.includes(toolId.toLowerCase()) : !description) onSelectKey(plainKey, token);
       handleSmoothClose();
     } catch (err: unknown) {
       if (!isCurrent()) return;
@@ -633,42 +659,19 @@ export function TokenSelectModal({
     setPricingInfo(emptyGroupPricing());
     setPricingLoading(true);
     try {
-      const pricing = await getPricingData();
+      const [groups, pricing] = await Promise.all([
+        getUserAvailableGroups(),
+        getPricingData().catch(() => null),
+      ]);
       if (!isCurrent()) return;
-      if (pricing) {
-        const snapshot = createGroupPricing(pricing);
-        setPricingInfo(snapshot);
-
-        const groupsSet = new Set<string>();
-        if (pricing.user_available_groups && pricing.user_available_groups.length > 0) {
-          pricing.user_available_groups.forEach((g) => groupsSet.add(g));
-        } else if (pricing.usable_group) {
-          Object.keys(pricing.usable_group).forEach((g) => groupsSet.add(g));
-        }
-        Object.keys(snapshot.groupRatio).forEach((g) => groupsSet.add(g));
-        if (groupsSet.size > 0) {
-          setAvailableGroups(Array.from(groupsSet));
-        }
-      }
+      // 公开价格表和监控中也包含当前账号无权使用的分组。
+      const permitted = Array.from(new Set(groups.map((group) => group.trim()).filter(Boolean)));
+      setAvailableGroups(permitted);
+      setPricingInfo(createGroupPricing(pricing));
     } catch {
       if (!isCurrent()) return;
+      setAvailableGroups([]);
       setPricingInfo(emptyGroupPricing());
-      try {
-        const userGroups = await getUserAvailableGroups();
-        if (!isCurrent()) return;
-        if (userGroups && userGroups.length > 0) {
-          setAvailableGroups(userGroups);
-        }
-      } catch {
-        if (!isCurrent()) return;
-        try {
-          const overview = await getChannelGroupOverview(1);
-          if (!isCurrent()) return;
-          if (overview && overview.length > 0) {
-            setAvailableGroups(overview.map((g) => g.group_name));
-          }
-        } catch {}
-      }
     } finally {
       if (isCurrent()) setPricingLoading(false);
     }
@@ -699,15 +702,30 @@ export function TokenSelectModal({
     }
 
     try {
-      await updateUserTokenGroup(editingGroupToken.id, targetGroup);
+      requireUsableToken(editingGroupToken);
+      requireAvailableGroup(availableGroups, targetGroup);
+      const [groups, latest] = await Promise.all([
+        getUserAvailableGroups().catch(() => []),
+        getUserTokens(undefined, true),
+      ]);
+      if (!isCurrent()) return;
+      setAvailableGroups(Array.from(new Set(groups.map((group) => group.trim()).filter(Boolean))));
+      setTokens(latest);
+      requireAvailableGroup(groups, targetGroup);
+      currentUsableToken(latest, editingGroupToken, userId);
+      const rateError = getGroupSwitchError(pricingInfo, targetGroup, rateConfirmed);
+      if (rateError) throw new Error(rateError);
+      const updated = await updateUserTokenGroup(editingGroupToken.id, targetGroup);
       // The server mutation may have succeeded even after this window was closed.
       if (!isCurrent()) return;
-      toast.success(`已成功将「${editingGroupToken.name}」的分组修改为「${targetGroup}」！即时生效！`);
-
-      // 更新本地 tokens 列表
-      setTokens((prev) =>
-        prev.map((t) => (t.id === editingGroupToken.id ? { ...t, group: targetGroup } : t)),
-      );
+      if (updated?.id !== editingGroupToken.id || (updated.group?.trim() || "default") !== targetGroup ||
+          (updated.user_id != null && updated.user_id !== userId)) {
+        throw new Error("已提交修改，但未能确认目标分组，请刷新列表核对");
+      }
+      setTokens((prev) => prev.map((t) => t.id === updated.id ? updated : t));
+      const reason = tokenUnavailableReason(updated);
+      if (reason) toast.warning(`分组已修改，但这把 API Key ${reason}，请检查密钥状态`);
+      else toast.success(`已将「${updated.name}」的分组修改为「${targetGroup}」`);
 
       // 同步更新本地各 Agent 绑定的 boundToken 缓存
       ["chatgpt", "claude", "workbuddy", "acciowork", "default"].forEach((tid) => {
@@ -736,28 +754,11 @@ export function TokenSelectModal({
     } catch (err: unknown) {
       if (!isCurrent()) throw err;
       if (err instanceof Error && (err.message === "noop" || err.message === "请确认费率")) throw err;
-      const msg = typeof err === "string" ? err : "更新分组失败";
+      const msg = typeof err === "string" ? err : err instanceof Error ? err.message : "更新分组失败";
       toast.error(msg);
       throw err;
     }
   };
-
-  // 聚合所有可选分组列表（权威服务可用分组 + 监控获取 + 当前已有凭据使用的分组）
-  // 杜绝硬编码未校验分组
-  const groupOptions = useMemo(() => {
-    const set = new Set<string>();
-    if (availableGroups.length > 0) {
-      availableGroups.forEach((g) => {
-        if (g) set.add(g);
-      });
-    } else {
-      set.add("default");
-    }
-    tokens.forEach((t) => {
-      if (t.group) set.add(t.group);
-    });
-    return Array.from(set);
-  }, [tokens, availableGroups]);
 
   // 过滤后的 Token 列表
   const filteredTokens = useMemo(() => {
@@ -771,14 +772,14 @@ export function TokenSelectModal({
         if (!matchesName && !matchesKey && !matchesGroup) return false;
       }
       // 状态选项卡过滤
-      if (filterMode === "active") return t.status === 1;
+      if (filterMode === "active") return tokenStatus(t) === 1;
       if (filterMode === "selected") return selectedTokenId === t.id;
       return true;
     });
   }, [tokens, searchQuery, filterMode, selectedTokenId]);
 
   const activeCount = useMemo(
-    () => tokens.filter((token) => token.status === 1).length,
+    () => tokens.filter((token) => tokenStatus(token) === 1).length,
     [tokens],
   );
   const selectedCount = useMemo(
@@ -1023,7 +1024,8 @@ export function TokenSelectModal({
               const isSelected = selectedTokenId === token.id;
               const isFetchingThis = fetchingKeyId === token.id;
               const isSyncingThis = syncingKeyId === token.id;
-              const isUsable = token.status === 1;
+              const status = tokenStatus(token);
+              const isUsable = status === 1;
               const plainRevealedKey = revealedKeys[token.id];
               const isCopied = copiedId === token.id;
               const cardRestriction = getGroupClientRestriction(token.group, {
@@ -1053,22 +1055,22 @@ export function TokenSelectModal({
                         </span>
 
                         {/* 状态徽标 */}
-                        {token.status === 1 ? (
+                        {isUsable ? (
                           <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-semibold bg-emerald-100/90 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400 border border-emerald-300/40 dark:border-emerald-500/30">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                             正常可用
                           </span>
-                        ) : token.status === 2 ? (
+                        ) : status === 2 ? (
                           <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400 border border-rose-300/40">
                             已禁用
                           </span>
-                        ) : token.status === 3 ? (
+                        ) : status === 3 ? (
                           <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400 border border-amber-300/40">
                             已过期
                           </span>
                         ) : (
                           <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400 border border-rose-300/40">
-                            额度耗尽
+                            {tokenUnavailableReason(token)}
                           </span>
                         )}
 
@@ -1094,6 +1096,8 @@ export function TokenSelectModal({
                             <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                               无限额度 ♾️
                             </span>
+                          ) : token.remain_quota == null ? (
+                            "剩余额度未知"
                           ) : (
                             <span>
                               剩余:{" "}
@@ -1108,6 +1112,8 @@ export function TokenSelectModal({
                           <Clock size={12} className="opacity-70" />
                           {token.expired_time === -1 ? (
                             "永久有效"
+                          ) : !(token.expired_time > 0) ? (
+                            "有效期未知"
                           ) : (
                             <span>
                               {new Date(token.expired_time * 1000).toLocaleDateString("zh-CN")} 到期
@@ -1124,6 +1130,7 @@ export function TokenSelectModal({
                               void handleOpenEditGroup(token);
                             }}
                             className="text-blue-500 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300 hover:underline cursor-pointer font-medium ml-0.5"
+                            disabled={!isUsable}
                             title="修改该 Key 的通道分组"
                           >
                             修改
@@ -1320,14 +1327,19 @@ export function TokenSelectModal({
               <button type="button" disabled={pricingLoading || isUpdatingGroup}
                 onClick={() => void handleOpenEditGroup(editingGroupToken)}
                 className="text-xs text-blue-500 disabled:opacity-50">
-                {pricingLoading ? "正在刷新费率…" : "刷新费率"}
+                {pricingLoading ? "正在刷新…" : "刷新分组和费率"}
               </button>
             </div>
+            {!pricingLoading && !availableGroups.length && (
+              <p role="alert" className="text-[11px] text-amber-700 dark:text-amber-300">
+                未能确认当前账号的可用分组，请刷新分组和费率后重试。
+              </p>
+            )}
             {selectedGroupRatio === null && (
               <p className="text-[11px] text-amber-700 dark:text-amber-300">费率未知、正在刷新或已过期，取得有效费率后才能修改分组。</p>
             )}
             <div className="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto pr-1">
-              {groupOptions.map((grp) => {
+              {availableGroups.map((grp) => {
                 const isChosen = selectedNewGroup === grp;
                 const isCurrent = (editingGroupToken.group || "default") === grp;
                 const ratio = getValidGroupRatio(pricingInfo, grp);
@@ -1335,6 +1347,7 @@ export function TokenSelectModal({
                 return (
                   <button
                     key={grp}
+                    disabled={isUpdatingGroup}
                     type="button"
                     onClick={() => {
                       setSelectedNewGroup(grp);
@@ -1444,7 +1457,8 @@ export function TokenSelectModal({
                 accent="blue"
                 disabled={
                   isUpdatingGroup || pricingLoading ||
-                  !selectedNewGroup.trim() ||
+                  !availableGroups.includes(selectedNewGroup.trim()) ||
+                  tokenStatus(editingGroupToken) !== 1 ||
                   getGroupSwitchError(pricingInfo, selectedNewGroup, rateConfirmed) !== null
                 }
                 className="px-4 py-1.5 min-w-[120px] shadow-md shadow-blue-600/20"

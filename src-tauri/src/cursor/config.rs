@@ -25,7 +25,7 @@ pub struct CursorConfig {
 }
 
 fn default_base_url() -> String {
-    "https://bob-api.com/".to_string()
+    crate::auth::MODEL_GATEWAY.to_owned()
 }
 
 fn default_model() -> String {
@@ -75,6 +75,7 @@ pub struct CursorUIConfig {
     pub config_exists: bool,
     pub config_path: String,
     pub is_installed: bool,
+    pub cursor_path: Option<String>,
     pub app_path: Option<String>,
     pub bridge_running: bool,
     pub actual_port: Option<u16>,
@@ -89,24 +90,32 @@ pub fn get_cursor_config_path() -> Result<PathBuf, AppError> {
     Ok(home.join(".ai-helper").join("cursor_config.json"))
 }
 
-pub fn load_cursor_config() -> CursorConfig {
-    let Ok(path) = get_cursor_config_path() else {
-        return CursorConfig::default();
+pub(crate) fn try_load_cursor_config() -> Result<CursorConfig, AppError> {
+    let path = get_cursor_config_path()?;
+    let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(&path)? else {
+        return Ok(CursorConfig::default());
     };
-    if !path.exists() {
-        return CursorConfig::default();
-    }
-    match std::fs::read_to_string(&path) {
-        Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
-        Err(_) => CursorConfig::default(),
-    }
+    serde_json::from_slice(&raw).map_err(|_| {
+        AppError::Other(format!(
+            "Cursor 配置格式错误，已保留原文件：{}",
+            path.display()
+        ))
+    })
+}
+
+pub fn load_cursor_config() -> CursorConfig {
+    try_load_cursor_config().unwrap_or_default()
 }
 
 pub fn merge_config_update(
     payload: serde_json::Value,
     existing: &CursorConfig,
 ) -> Result<CursorConfig, AppError> {
+    let path_supplied = payload.get("cursor_path").is_some();
     let mut config: CursorConfig = serde_json::from_value(payload)?;
+    if !path_supplied {
+        config.cursor_path.clone_from(&existing.cursor_path);
+    }
     let source_changed = model_source_fingerprint(&config.base_url, &config.api_key)
         != model_source_fingerprint(&existing.base_url, &existing.api_key);
 
@@ -178,19 +187,18 @@ pub(crate) fn save_cursor_config_unlocked(
     })
 }
 
-pub fn get_cursor_ui_config(bridge_running: bool, actual_port: Option<u16>) -> CursorUIConfig {
-    let config = load_cursor_config();
-    let config_path = get_cursor_config_path()
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|_| "~/.ai-helper/cursor_config.json".to_string());
-    let config_exists = get_cursor_config_path()
-        .map(|p| p.exists())
-        .unwrap_or(false);
-
+pub fn get_cursor_ui_config(
+    bridge_running: bool,
+    actual_port: Option<u16>,
+) -> Result<CursorUIConfig, AppError> {
+    let config = try_load_cursor_config()?;
+    let path = get_cursor_config_path()?;
+    let config_path = path.display().to_string();
+    let config_exists = path.try_exists()?;
     let patch_info = crate::cursor::patcher::get_patch_status(config.cursor_path.as_deref());
     let is_running = crate::app_paths::is_target_running("cursor");
 
-    CursorUIConfig {
+    Ok(CursorUIConfig {
         base_url: config.base_url,
         api_key: config.api_key,
         model: config.model,
@@ -200,13 +208,14 @@ pub fn get_cursor_ui_config(bridge_running: bool, actual_port: Option<u16>) -> C
         config_exists,
         config_path,
         is_installed: patch_info.is_installed,
+        cursor_path: config.cursor_path,
         app_path: patch_info.cursor_app_path,
         bridge_running,
         actual_port,
         is_patched: patch_info.is_patched,
         patch_detail: Some(patch_info.message),
         is_process_running: is_running,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -224,16 +233,37 @@ mod tests {
     }
 
     #[test]
+    fn custom_path_survives_partial_updates_until_explicitly_cleared() {
+        let existing = CursorConfig {
+            cursor_path: Some("Custom/Cursor.app".into()),
+            ..CursorConfig::default()
+        };
+        let mut payload = serde_json::to_value(&existing).unwrap();
+        payload.as_object_mut().unwrap().remove("cursor_path");
+        assert_eq!(
+            merge_config_update(payload.clone(), &existing)
+                .unwrap()
+                .cursor_path,
+            existing.cursor_path
+        );
+        payload["cursor_path"] = serde_json::Value::Null;
+        assert_eq!(
+            merge_config_update(payload, &existing).unwrap().cursor_path,
+            None
+        );
+    }
+
+    #[test]
     fn merge_config_update_preserves_cache_for_same_source() {
         let existing = CursorConfig {
             api_key: "sk-existing".to_string(),
             custom_models: vec!["custom-model".to_string()],
             cached_models: vec!["cached-model".to_string()],
-            cached_models_fingerprint: "https://bob-api.com||sk-existing".to_string(),
+            cached_models_fingerprint: "https://api.bob-api.com||sk-existing".to_string(),
             ..CursorConfig::default()
         };
         let payload = serde_json::json!({
-            "base_url": "https://bob-api.com/v1/",
+            "base_url": "https://api.bob-api.com/v1/",
             "api_key": "sk-existing",
             "model": "selected-model",
             "bridge_port": 8969,
@@ -247,13 +277,32 @@ mod tests {
         assert_eq!(merged.cached_models, vec!["cached-model"]);
         assert_eq!(
             merged.cached_models_fingerprint,
-            "https://bob-api.com||sk-existing"
+            "https://api.bob-api.com||sk-existing"
         );
+    }
+
+    #[test]
+    fn switching_to_model_gateway_invalidates_legacy_cache_even_with_the_same_key() {
+        let existing = CursorConfig {
+            base_url: "https://bob-api.com/v1".to_string(),
+            api_key: "sk-existing".to_string(),
+            cached_models: vec!["legacy-model".to_string()],
+            cached_models_fingerprint: "https://bob-api.com||sk-existing".to_string(),
+            ..CursorConfig::default()
+        };
+        let payload = serde_json::json!({
+            "base_url": crate::auth::MODEL_GATEWAY,
+            "api_key": "sk-existing",
+        });
+        let merged = merge_config_update(payload, &existing).unwrap();
+        assert!(merged.cached_models.is_empty());
+        assert!(merged.cached_models_fingerprint.is_empty());
     }
 
     #[test]
     fn merge_config_update_clears_cache_for_changed_source() {
         let existing = CursorConfig {
+            base_url: "https://bob-api.com/".to_string(),
             api_key: "sk-old".to_string(),
             cached_models: vec!["old-model".to_string()],
             cached_models_fingerprint: "https://bob-api.com||sk-old".to_string(),

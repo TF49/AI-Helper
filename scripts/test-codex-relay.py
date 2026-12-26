@@ -16,7 +16,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "fake-managed-relay-new"
 MODEL = "gpt-5.6-sol"
-GATEWAY = "https://bob-api.com/v1"
+GATEWAY = "https://api.bob-api.com/v1"
 
 
 class Endpoint(http.server.BaseHTTPRequestHandler):
