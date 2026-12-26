@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 280">
+  <defs>
+    <radialGradient id="light" cx=".83" cy=".4" r=".65">
+      <stop stop-color="#57422b"/><stop offset=".45" stop-color="#29231d"/><stop offset="1" stop-color="#111112"/>
+    </radialGradient>
+    <linearGradient id="gold" x2="1" y2=".22">
+      <stop stop-color="#543418"/><stop offset=".17" stop-color="#b07b32"/><stop offset=".31" stop-color="#ffe9a3"/>
+      <stop offset=".44" stop-color="#b87d34"/><stop offset=".65" stop-color="#ffdfa0"/><stop offset=".72" stop-color="#fff8da"/>
+      <stop offset=".83" stop-color="#c6934d"/><stop offset="1" stop-color="#694722"/>
+    </linearGradient>
+    <linearGradient id="shadow" x2=".3" y2="1">
+      <stop stop-color="#0f0e0e"/><stop offset=".48" stop-color="#493016"/><stop offset=".76" stop-color="#a0753d"/><stop offset="1" stop-color="#151412"/>
+    </linearGradient>
+    <path id="silk" d="M-30 319 C202 253 259 344 410 116 S608 50 680 68"/>
+    <g id="threads">
+      <use xlink:href="#silk"/><use xlink:href="#silk" transform="translate(3 3)"/>
+      <use xlink:href="#silk" transform="translate(6 6)"/><use xlink:href="#silk" transform="translate(9 9)"/>
+    </g>
+    <g id="fold" stroke="url(#gold)" fill="none" stroke-width=".92">
+      <use xlink:href="#threads"/><use xlink:href="#threads" transform="translate(12 12)"/>
+      <use xlink:href="#threads" transform="translate(24 24)"/><use xlink:href="#threads" transform="translate(36 36)"/>
+    </g>
+    <radialGradient id="glint"><stop stop-color="#fffbda"/><stop offset="1" stop-color="#f4be62" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path fill="url(#light)" d="M0 0h600v280H0z"/>
+  <use xlink:href="#fold" opacity=".29" transform="translate(-61 -18) scale(1 .96)"/>
+  <path d="M-30 318 C195 226 241 341 393 114 S595 42 680 52V330Z" fill="url(#shadow)" stroke="url(#gold)"/>
+  <use xlink:href="#fold"/>
+  <use xlink:href="#fold" transform="translate(48 48)" opacity=".55"/>
+  <path d="M-5 320 C190 235 296 396 462 124 Q530 12 615 -10V290Z" fill="#171614" stroke="url(#gold)" stroke-width="2"/>
+  <use xlink:href="#fold" transform="translate(80 67) scale(1 .85)" opacity=".46"/>
+  <path d="M285 300 C483 279 518 86 624 46V310" fill="url(#shadow)" stroke="url(#gold)"/>
+  <use xlink:href="#fold" transform="translate(105 70) scale(1.05 .93)" opacity=".68"/>
+  <path d="M345 300 Q528 211 621 97V320" fill="#0d0d0d" stroke="url(#gold)" stroke-width="2"/>
+  <ellipse cx="412" cy="92" rx="52" ry="5" fill="url(#glint)" transform="rotate(-54 412 92)"/>
+  <ellipse cx="496" cy="201" rx="62" ry="4" fill="url(#glint)" transform="rotate(-39 496 201)"/>
+</svg>

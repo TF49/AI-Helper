@@ -5,6 +5,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { detectAllAppPaths, getPricingData, getUserAvailableGroups } from "../lib/api";
 import { applyGroup, detectedTargets, PRODUCT_NAMES, type ProductResult } from "../lib/groupSetup";
+import { getValidGroupRatio, useGroupPricing } from "../lib/groupPricing";
 import { getGroupClientRestriction } from "../lib/groupRestrictions";
 import { isValidGroup, QUICK_GROUP, type QuickTarget } from "../lib/quickConfig";
 import { useAuth } from "../lib/useAuth";
@@ -18,15 +19,15 @@ interface InitializationModalProps {
   onFinish?: (results: ProductResult[], group: string) => void;
 }
 
-type Option = { name: string; ratio?: number };
 type View = "loading" | "choose" | "running" | "result" | "error";
 
 export function InitializationModal({ open, targets, onClose, onFinish }: InitializationModalProps) {
-  const { authState, authSessionGeneration, loginModalOpen, setLoginModalOpen } = useAuth();
+  const { authState, wallet, authSessionGeneration, loginModalOpen, setLoginModalOpen } = useAuth();
   const user = authState.is_logged_in ? authState.user?.id : undefined;
+  const { pricingInfo, setPricing } = useGroupPricing(user ? wallet?.group : null);
   const [view, setView] = useState<View>("loading");
   const [products, setProducts] = useState<QuickTarget[]>([]);
-  const [options, setOptions] = useState<Option[]>([]);
+  const [options, setOptions] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [chosen, setChosen] = useState("");
@@ -48,6 +49,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
     setQuery("");
     setChosen("");
     setOptions([]);
+    setPricing(null);
     setProducts([]);
     setResults([]);
     setProgress(null);
@@ -78,10 +80,8 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
           return !rule || rule.isTargetCompatible;
         }));
         allowed.sort((a, b) => Number(b === QUICK_GROUP) - Number(a === QUICK_GROUP));
-        setOptions(allowed.map(name => ({
-          name,
-          ratio: pricing?.success ? pricing.group_ratio?.[name] : undefined,
-        })));
+        setPricing(pricing);
+        setOptions(allowed);
         if (!allowed.length) {
           setError(groups.length ? "这些软件没有共同可用的分组，请为每款软件单独选择。" : "当前账号没有可用分组。请在 Bob API 开通分组后刷新。");
           setView("error");
@@ -100,7 +100,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
       window.removeEventListener("ai_helper_auth_changed", invalidate);
       invalidate();
     };
-  }, [identity, refresh]);
+  }, [identity, refresh, setPricing]);
 
   const close = () => {
     if (busy.current) return;
@@ -118,7 +118,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
     setRefresh(n => n + 1);
   };
   const choose = async (group: string) => {
-    if (view !== "choose" || !user || session.current !== identity || busy.current || !products.length || !options.some(o => o.name === group)) return;
+    if (view !== "choose" || !user || session.current !== identity || busy.current || !products.length || !options.includes(group)) return;
     busy.current = true;
     const revision = ++generation.current;
     const active = () => revision === generation.current && session.current === identity;
@@ -150,7 +150,12 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
   const title = done
     ? success === products.length ? "配置成功" : success === 0 ? "配置失败" : "部分配置成功"
     : running ? "正在配置" : "选择分组";
-  const filtered = options.filter(o => o.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const filtered = options.filter(name => name.toLowerCase().includes(query.trim().toLowerCase()))
+    .map(name => ({
+      name,
+      ratio: getValidGroupRatio(pricingInfo, name),
+      base: pricingInfo.baseBeforeDiscount[name],
+    }));
   const login = !user || (view === "error" && error.includes("重新登录"));
 
   return (
@@ -202,13 +207,21 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
               </button>
             </div>
             <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-2" aria-label="可用分组">
-              {filtered.map(({name, ratio}) => (
+              {filtered.map(({name, ratio, base}) => (
                 <button key={name} type="button" onClick={() => void choose(name)}
                   className="group flex min-h-12 w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none dark:hover:bg-white/10 dark:focus-visible:bg-white/10">
                   <span className="min-w-0 flex-1 break-words font-medium text-slate-900 dark:text-white">{name}</span>
                   {name === QUICK_GROUP && <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">默认</span>}
-                  {typeof ratio === "number" && Number.isFinite(ratio) && ratio >= 0 &&
-                    <span className="text-xs tabular-nums text-slate-500 dark:text-neutral-400" title="分组倍率">{ratio}×</span>}
+                  {ratio !== null && (
+                    <span className="flex items-center gap-2 text-xs tabular-nums text-slate-500 dark:text-neutral-400" title="分组倍率">
+                      {typeof base === "number" ? (
+                        <>
+                          <s>{base}×</s>
+                          <span className="font-semibold text-amber-700 dark:text-amber-300">SVIP {ratio}×</span>
+                        </>
+                      ) : <>{ratio}×</>}
+                    </span>
+                  )}
                   <ArrowRight size={15} className="text-slate-400 group-hover:text-blue-600 group-focus-visible:text-blue-600" />
                 </button>
               ))}

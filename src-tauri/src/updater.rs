@@ -14,7 +14,7 @@ use crate::update_trust::{
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 本站自托管更新元数据（第一优先级，国内直连稳定）
 const UPDATER_JSON_LOCAL_URL: &str = "https://helper.bob-api.com/downloads/latest.json";
 const UPDATER_JSON_MIRROR_URL: &str =
@@ -431,7 +431,7 @@ async fn check_for_updates_internal() -> Result<UpdateInfo, String> {
 
     let selection =
         select_trusted_update(CURRENT_VERSION, official.clone(), &claims, &state, platform)
-            .map_err(|e| e.to_string())?;
+            .map_err(manifest_error)?;
 
     let (latest_version, has_update, notes, published_at, download_url, source) = match &selection {
         UpdateSelection::NoUpdate { latest_version } => (
@@ -571,6 +571,17 @@ async fn fetch_signed_manifest(
     )
 }
 
+fn manifest_error(error: TrustError) -> String {
+    #[cfg(target_os = "macos")]
+    if !matches!(
+        error,
+        TrustError::ReadFailed(_) | TrustError::MissingManifest
+    ) {
+        return format!("更新清单验证失败：{error}");
+    }
+    error.to_string()
+}
+
 async fn resolve_verified_artifact(
     version: &str,
 ) -> Result<(VerifiedManifest, update_trust::PlatformArtifact), String> {
@@ -584,19 +595,31 @@ async fn resolve_verified_artifact(
         UPDATER_JSON_MIRROR_BACKUP2_URL,
     ];
     let mut found: Option<VerifiedManifest> = None;
+    #[cfg(target_os = "macos")]
+    let mut failure = TrustError::MissingManifest;
+    #[cfg(not(target_os = "macos"))]
+    let failure = TrustError::MissingManifest;
     for url in sources {
-        if let Ok(verified) = fetch_signed_manifest(url, url).await {
-            if update_trust::normalize_version(&verified.manifest.version)
-                == update_trust::normalize_version(version)
+        match fetch_signed_manifest(url, url).await {
+            Ok(verified)
+                if update_trust::normalize_version(&verified.manifest.version)
+                    == update_trust::normalize_version(version) =>
             {
                 found = Some(verified);
                 break;
             }
+            #[cfg(target_os = "macos")]
+            Ok(_) => failure = TrustError::InvalidManifest("请求的版本与清单不符".into()),
+            #[cfg(target_os = "macos")]
+            Err(e) if !matches!(e, TrustError::ReadFailed(_) | TrustError::MissingManifest) => {
+                failure = e;
+            }
+            _ => {}
         }
     }
-    let verified = found.ok_or_else(|| TrustError::MissingManifest.to_string())?;
+    let verified = found.ok_or_else(|| manifest_error(failure))?;
     update_trust::assert_artifact_allowed(&verified, CURRENT_VERSION, &state, platform)
-        .map_err(|e| e.to_string())?;
+        .map_err(manifest_error)?;
     let artifact = verified
         .manifest
         .platforms
@@ -691,16 +714,122 @@ pub fn parse_expected_hash(sums_text: &str, file_name: &str) -> Option<String> {
     None
 }
 
-/// 多源容灾自动下载并在验签通过后启动更新安装包。
-/// 未通过签名、平台或防重放检查的文件不会进入可启动路径。
-pub async fn download_and_install_update(
+/// Hold the authenticated manifest and its private staging directory together.
+/// No caller can supply an installation path over IPC.
+pub(crate) struct DownloadedUpdate {
+    staging: tempfile::TempDir,
+    pub(crate) verified: VerifiedManifest,
+    digest: String,
+}
+
+impl DownloadedUpdate {
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn test_fixture(version: &str) -> Self {
+        let platform = current_platform_key();
+        Self {
+            staging: tempfile::tempdir().unwrap(),
+            verified: VerifiedManifest {
+                platform_key: platform.into(),
+                manifest: serde_json::from_value(serde_json::json!({
+                    "version": version,
+                    "pub_date": chrono::Utc::now().to_rfc3339(),
+                    "platforms": { (platform): { "signature": "invalid", "url": "https://example.invalid/update.dmg" } }
+                })).unwrap(),
+            },
+            digest: "abcd".into(),
+        }
+    }
+
+    pub(crate) fn path(&self) -> std::path::PathBuf {
+        update_trust::staging_payload_path(self.staging.path(), current_platform_key())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn reverify(&self) -> Result<(), String> {
+        let platform = current_platform_key();
+        let path = self.path();
+        if !path.symlink_metadata().is_ok_and(|meta| meta.is_file())
+            || !update_trust::is_executable_staging_path(&path)
+        {
+            return Err("更新安装包已移动或丢失，请重新下载".into());
+        }
+        let artifact = self
+            .verified
+            .manifest
+            .platforms
+            .get(platform)
+            .ok_or_else(|| manifest_error(TrustError::MissingPlatformEntry(platform.into())))?;
+        let digest = update_trust::verify_installer_file(&path, artifact, TAURI_UPDATER_PUBKEY_B64)
+            .map_err(|e| format!("执行前复验失败：{e}"))?;
+        if digest != self.digest {
+            return Err("执行前文件内容已变化，已拒绝安装".into());
+        }
+        self.validate_state(
+            &load_trust_state(&trust_app_dir(), CURRENT_VERSION).map_err(|e| e.to_string())?,
+        )
+    }
+
+    #[cfg(target_os = "macos")]
+    fn validate_state(&self, state: &update_trust::TrustState) -> Result<(), String> {
+        let manifest = &self.verified.manifest;
+        let platform = current_platform_key();
+        update_trust::validate_manifest(manifest, platform, chrono::Utc::now())
+            .map_err(manifest_error)?;
+        update_trust::assert_artifact_allowed(&self.verified, CURRENT_VERSION, state, platform)
+            .map_err(manifest_error)?;
+        if !is_newer(&manifest.version, CURRENT_VERSION) {
+            return Err(manifest_error(TrustError::ReplayOrDowngrade));
+        }
+        // Older manifests may omit the optional per-platform SHA-256 field.
+        if state
+            .last_accepted_version
+            .as_ref()
+            .is_some_and(|prev| update_trust::version_cmp(prev, &manifest.version).is_eq())
+            && state
+                .last_accepted_sha256
+                .as_ref()
+                .is_some_and(|prev| !prev.eq_ignore_ascii_case(&self.digest))
+        {
+            return Err(manifest_error(TrustError::SameVersionDifferentContent));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn record_accepted(&self) -> Result<(), String> {
+        let verified = &self.verified;
+        let mut state =
+            load_trust_state(&trust_app_dir(), CURRENT_VERSION).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        self.validate_state(&state)?;
+        record_accepted_install(
+            &mut state,
+            &verified.manifest.version,
+            if verified.manifest.release_seq > 0 {
+                verified.manifest.release_seq
+            } else {
+                update_trust::version_to_seq(&verified.manifest.version)
+            },
+            &self.digest,
+        );
+        save_trust_state(&trust_app_dir(), &state).map_err(|e| e.to_string())
+    }
+}
+
+/// 多源容灾下载。未通过签名、平台或防重放检查的文件不会进入可启动路径。
+pub(crate) async fn download_verified_update(
     version: String,
-    on_event: tauri::ipc::Channel<UpdateDownloadEvent>,
-) -> Result<(), String> {
+    on_event: &tauri::ipc::Channel<UpdateDownloadEvent>,
+) -> Result<DownloadedUpdate, String> {
     let clean_ver = version.trim_start_matches('v');
     let (verified, artifact) = resolve_verified_artifact(clean_ver).await?;
     let platform = current_platform_key();
     let staging = update_trust::create_secure_update_staging_dir().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(staging.path(), std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("无法保护更新目录：{e}"))?;
+    }
     let temp_file_path = update_trust::staging_payload_path(staging.path(), platform);
 
     let mut candidate_mirrors = vec![CandidateMirror {
@@ -901,70 +1030,11 @@ pub async fn download_and_install_update(
             return Err("执行前文件内容已变化，已拒绝安装".to_string());
         }
 
-        let mut state =
-            load_trust_state(&trust_app_dir(), CURRENT_VERSION).map_err(|e| e.to_string())?;
-        record_accepted_install(
-            &mut state,
-            &verified.manifest.version,
-            if verified.manifest.release_seq > 0 {
-                verified.manifest.release_seq
-            } else {
-                update_trust::version_to_seq(&verified.manifest.version)
-            },
-            &digest,
-        );
-        save_trust_state(&trust_app_dir(), &state).map_err(|e| e.to_string())?;
-
-        let _ = on_event.send(UpdateDownloadEvent::Finished);
-
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            log::info!("Launching verified installer: {:?}", temp_file_path);
-            let spawn_res = std::process::Command::new(&temp_file_path)
-                .args(WINDOWS_UPDATE_INSTALLER_ARGS)
-                .creation_flags(0x00000008 | 0x00000200)
-                .spawn();
-
-            match spawn_res {
-                Ok(_) => {
-                    std::mem::forget(staging);
-                    log::info!("Installer launched successfully. Exiting current process.");
-                    std::process::exit(0);
-                }
-                Err(e) => {
-                    let err = format!("启动安装程序失败: {}", e);
-                    log::error!("{}", err);
-                    return Err(err);
-                }
-            }
-        }
-
-        #[cfg(target_os = "macos")]
-        {
-            log::info!("Opening macOS DMG: {:?}", temp_file_path);
-            let spawn_res = std::process::Command::new("open")
-                .arg(&temp_file_path)
-                .spawn();
-
-            match spawn_res {
-                Ok(_) => {
-                    std::mem::forget(staging);
-                    log::info!("DMG package opened successfully. Exiting current process.");
-                    std::process::exit(0);
-                }
-                Err(e) => {
-                    let err = format!("打开安装包失败: {}", e);
-                    log::error!("{}", err);
-                    return Err(err);
-                }
-            }
-        }
-
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-        {
-            return Err("当前平台请手动安装更新包".to_string());
-        }
+        return Ok(DownloadedUpdate {
+            staging,
+            verified,
+            digest,
+        });
     }
 
     Err(format!(
@@ -973,9 +1043,71 @@ pub async fn download_and_install_update(
     ))
 }
 
+#[cfg(not(target_os = "macos"))]
+pub async fn download_and_install_update(
+    version: String,
+    on_event: tauri::ipc::Channel<UpdateDownloadEvent>,
+) -> Result<(), String> {
+    let download = download_verified_update(version, &on_event).await?;
+    download.record_accepted()?;
+    let _ = on_event.send(UpdateDownloadEvent::Finished);
+    #[cfg(target_os = "windows")]
+    let temp_file_path = download.path();
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        log::info!("Launching verified installer: {:?}", temp_file_path);
+        let spawn_res = std::process::Command::new(&temp_file_path)
+            .args(WINDOWS_UPDATE_INSTALLER_ARGS)
+            .creation_flags(0x00000008 | 0x00000200)
+            .spawn();
+
+        match spawn_res {
+            Ok(_) => {
+                std::mem::forget(download.staging);
+                log::info!("Installer launched successfully. Exiting current process.");
+                std::process::exit(0);
+            }
+            Err(e) => {
+                let err = format!("启动安装程序失败: {}", e);
+                log::error!("{}", err);
+                return Err(err);
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    Err("当前平台请手动安装更新包".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn staged_mac_update_rechecks_expiry_replay_digest_and_signature() {
+        let version = "42.0.0";
+        let mut package = DownloadedUpdate::test_fixture(version);
+        let mut state = update_trust::TrustState::initial(CURRENT_VERSION);
+        package.validate_state(&state).unwrap();
+        std::fs::write(package.path(), b"changed payload").unwrap();
+        assert!(package.reverify().unwrap_err().contains("执行前复验失败"));
+        state.last_accepted_seq = u64::MAX;
+        assert!(package
+            .validate_state(&state)
+            .unwrap_err()
+            .starts_with("更新清单验证失败"));
+        state = update_trust::TrustState::initial(version);
+        state.last_accepted_sha256 = Some("1234".into());
+        assert!(package.validate_state(&state).is_err());
+        state.last_accepted_sha256 = Some("abcd".into());
+        package.validate_state(&state).unwrap();
+        package.verified.manifest.pub_date = Some("2000-01-01T00:00:00Z".into());
+        assert!(package.validate_state(&state).is_err());
+        assert!(!manifest_error(TrustError::ReadFailed("timeout".into()))
+            .starts_with("更新清单验证失败"));
+    }
 
     #[test]
     fn test_windows_update_installer_args_enable_restart() {

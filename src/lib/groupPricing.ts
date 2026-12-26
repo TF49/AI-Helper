@@ -1,34 +1,77 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PricingResponse } from "../types";
+import { isSvipGroup } from "./membership";
 
 export const GROUP_PRICING_MAX_AGE_MS = 5 * 60 * 1000;
 
 export interface GroupPricingSnapshot {
   groupRatio: Record<string, number>;
+  baseBeforeDiscount: Record<string, number>;
   usableGroup: Record<string, string>;
   loadedAt: number | null;
 }
 
 export function emptyGroupPricing(): GroupPricingSnapshot {
-  return { groupRatio: {}, usableGroup: {}, loadedAt: null };
+  return { groupRatio: {}, baseBeforeDiscount: {}, usableGroup: {}, loadedAt: null };
 }
 
+type GroupRates = Pick<PricingResponse, "success" | "group_ratio" | "svip_group_ratio" | "usable_group">;
+
 export function createGroupPricing(
-  pricing: PricingResponse | null,
+  pricing: GroupRates | null,
   now = Date.now(),
+  walletGroup?: string | null,
 ): GroupPricingSnapshot {
   if (!pricing?.success || !Number.isFinite(now)) return emptyGroupPricing();
   const groupRatio: Record<string, number> = {};
-  const ratios = { ...pricing.group_ratio, ...pricing.svip_group_ratio };
+  const baseBeforeDiscount: Record<string, number> = {};
+  const ratios = isSvipGroup(walletGroup)
+    ? { ...pricing.group_ratio, ...pricing.svip_group_ratio }
+    : pricing.group_ratio ?? {};
   for (const [group, ratio] of Object.entries(ratios)) {
     if (typeof ratio === "number" && Number.isFinite(ratio) && ratio > 0) {
       groupRatio[group] = ratio;
+      const base = pricing.group_ratio?.[group];
+      if (Number.isFinite(base) && base > ratio) baseBeforeDiscount[group] = base;
     }
   }
   return {
     groupRatio,
+    baseBeforeDiscount,
     usableGroup: pricing.usable_group || {},
     loadedAt: Object.keys(groupRatio).length > 0 ? now : null,
   };
+}
+
+// 钱包和价格表可能先后到达。只保留费率字段，分组变化时本地重算，不延长原有有效期。
+export function useGroupPricing(walletGroup?: string | null) {
+  const [source, setSource] = useState<{ rates: GroupRates; loadedAt: number } | null>(null);
+  const current = useRef<GroupPricingSnapshot | null>(null);
+  const pricingInfo = useMemo(() => source
+    ? createGroupPricing(source.rates, source.loadedAt, walletGroup)
+    : emptyGroupPricing(), [source, walletGroup]);
+
+  const setPricing = useCallback((pricing: PricingResponse | null) => {
+    current.current = null;
+    if (!pricing?.success) return setSource(null);
+    const { success, group_ratio, svip_group_ratio, usable_group } = pricing;
+    setSource({ rates: { success, group_ratio, svip_group_ratio, usable_group }, loadedAt: Date.now() });
+  }, []);
+
+  useLayoutEffect(() => { current.current = pricingInfo; }, [pricingInfo]);
+  useEffect(() => {
+    if (!source) return;
+    const timer = window.setTimeout(() => setPricing(null),
+      Math.max(0, source.loadedAt + GROUP_PRICING_MAX_AGE_MS - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [source, setPricing]);
+
+  // 在异步权限复核前后都检查，避免用先前会员身份确认的低费率提交。
+  const checkSwitch = (group: string, confirmed: boolean) => pricingInfo !== current.current
+    ? "费率已变化，请确认最新费率后再提交"
+    : getGroupSwitchError(pricingInfo, group, confirmed);
+
+  return { pricingInfo, setPricing, checkSwitch };
 }
 
 export function getValidGroupRatio(

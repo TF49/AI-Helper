@@ -1,15 +1,8 @@
 /**
  * ForceUpdateModal — 自动更新组件
  *
- * 全面升级为「多源容灾竞速 + 死代理自愈」机制：
- *   1. 应用启动静默检测（毫秒级延时，2.5s 超时强制放行不阻断用户启动）
- *   2. 无更新 → 完全静默，不弹窗、不打扰用户
- *   3. 发现更新 → 立即展示更新卡片，并自动调用 Rust 强化版多源容灾下载器
- *   4. 容灾降级 → 官方直链、ghfast、gh-proxy、ghproxy.net 自动竞速探测；若某源受限自动秒级切换至下一可用镜像
- *   5. 下载进度实时显示（百分比 + 已下载字节 / 总字节 + 当前连接通道）
- *   6. 安装完成 → 提示"更新已准备就绪"，提供"立即重启生效"（或 2s 后自动重启）
- *   7. 异常处理 → 显示错误信息，提供重试按键与全部多通道高速下载入口
- *   8. 状态栏手动触发 → 点击"检查更新"若已是最新版则通过 Toast 明确提示
+ * macOS 在后台检查、下载、验签，由标题栏提供安装入口。只有用户主动点击才会重启。
+ * Windows 保持原有的多源下载、安装弹窗和倒计时重启。
  */
 
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -32,10 +25,13 @@ import {
   openUrl,
   isTauri,
   downloadAndInstallUpdate,
+  prepareMacosUpdate,
+  installMacosUpdate,
   type UpdateDownloadEvent,
   type CandidateMirror,
 } from "../lib/api";
 import { isMac } from "../lib/platform";
+import { readPreference, writePreference } from "../lib/localPreferences";
 
 // ── 类型定义 ─────────────────────────────────────────────────────────────────
 
@@ -56,6 +52,8 @@ export type UpdatePhase =
   | "idle" // 无更新/未激活
   | "checking" // 检查版本中
   | "downloading" // 正在下载更新
+  | "downloaded" // 已验签，等待用户点击安装
+  | "opened" // 已打开 DMG，等待用户手动替换
   | "installing" // 下载完成，正在安装
   | "ready" // 安装就绪，等待重启
   | "error" // 更新失败
@@ -70,6 +68,26 @@ function formatBytes(bytes: number): string {
 }
 
 const GITHUB_RELEASES_URL = "https://github.com/TF49/AI-Helper/releases/latest";
+
+const MACOS_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
+const MACOS_AUTO_INSTALL = "ai_helper_macos_auto_install";
+const MACOS_NOTICE = "macos-update";
+const MACOS_INSTALL_NOTICE = "macos-update-install";
+
+export function releasePage(info: BackendUpdateInfo | null) {
+  const version = info?.latest_version;
+  return info?.has_update && version && /^\d+\.\d+\.\d+$/.test(version)
+    ? `https://github.com/TF49/AI-Helper/releases/tag/v${version}`
+    : GITHUB_RELEASES_URL;
+}
+
+function notifyDmgOpened(version: string) {
+  toast.info(`已打开验证过的 v${version} 安装包`, {
+    id: MACOS_INSTALL_NOTICE,
+    duration: 20000,
+    description: "请先按 ⌘Q 退出 AI Helper，再将 DMG 中的应用拖入「应用程序」文件夹，替换旧版。",
+  });
+}
 
 function getAcceleratedDownloadUrls(version?: string) {
   if (!version) return [];
@@ -114,70 +132,188 @@ export function useAppUpdater() {
   const [totalBytes, setTotalBytes] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const [isManualChecking, setIsManualChecking] = useState(false);
-  const [isBootCheckComplete, setIsBootCheckComplete] = useState(!isTauri);
+  const [isBootCheckComplete, setIsBootCheckComplete] = useState(!isTauri || isMac());
+  const [autoInstall, setAutoInstallState] = useState(
+    () => isMac() && readPreference(MACOS_AUTO_INSTALL) === "true",
+  );
+  const autoInstallRef = useRef(autoInstall);
+  // Keep the transaction synchronous across double-clicks, stale toasts and timer callbacks.
+  const macUpdate = useRef<{
+    version: string;
+    state: "downloaded" | "opened" | "installing" | "ready";
+  } | null>(null);
+  const restarting = useRef(false);
 
   const downloadStarted = useRef(false);
   const hasBootChecked = useRef(false);
+  const activeCheck = useRef<Promise<void> | null>(null);
+  const manualRequested = useRef(false);
 
-  /**
-   * 执行检查与下载流程
-   * @param manual 是否为用户手动点击检查更新
-   */
-  const checkForUpdates = useCallback(async (manual = false) => {
-    if (!isTauri) {
-      setIsBootCheckComplete(true);
-      if (manual) {
-        setIsManualChecking(false);
-        toast.info("当前运行于 Web 浏览器预览环境");
+  const handleRestart = useCallback(async () => {
+    if (restarting.current) return;
+    restarting.current = true;
+    try {
+      await relaunch();
+    } catch {
+      if (isMac()) {
+        toast.error("新版已安装，请退出 AI Helper 后重新打开", {
+          id: "macos-restart-failed",
+          description: "按 ⌘Q 完全退出，关闭窗口可能只会隐藏到菜单栏。",
+        });
+      } else {
+        await exit(0);
       }
-      return;
+    } finally {
+      restarting.current = false;
     }
-    if (downloadStarted.current) return;
+  }, []);
 
-    if (manual) {
-      setIsManualChecking(true);
+  const installPrepared = useCallback(async (automatic: boolean, version: string) => {
+    const update = macUpdate.current;
+    if (!update || update.version !== version) return;
+    if (update.state !== "downloaded" && (automatic || update.state !== "opened")) return;
+    update.state = "installing";
+    setPhase("installing");
+    toast.dismiss(MACOS_NOTICE);
+    try {
+      const installed = await installMacosUpdate(version, automatic);
+      if (!installed) {
+        update.state = automatic ? "downloaded" : "opened";
+        setPhase(update.state);
+        if (automatic) {
+          toast.info(`v${version} 需要手动安装`, {
+            id: MACOS_INSTALL_NOTICE,
+            description: "请先保存工作，再点击标题栏的「安装更新」。",
+          });
+        } else {
+          notifyDmgOpened(version);
+        }
+        return;
+      }
+      update.state = "ready";
+      setPhase("ready");
+      if (automatic) {
+        toast.success(`v${version} 已自动安装`, {
+          id: MACOS_INSTALL_NOTICE,
+          description: "可继续工作，下次启动生效。",
+          action: { label: "立即重启", onClick: () => void handleRestart() },
+        });
+      } else {
+        await handleRestart();
+      }
+    } catch (err) {
+      macUpdate.current = null;
+      const message = err instanceof Error ? err.message : String(err);
+      setErrorMessage(message);
+      setPhase("error");
+      toast.error("更新安装失败", {
+        id: MACOS_INSTALL_NOTICE,
+        description: message,
+        action: { label: "查看发布页", onClick: () => void openUrl(releasePage(null)) },
+      });
     }
-    setErrorMessage("");
+  }, [handleRestart]);
+
+  const handleInstall = useCallback(() => {
+    const update = macUpdate.current;
+    if (update) return installPrepared(false, update.version);
+  }, [installPrepared]);
+
+  const setAutoInstall = useCallback((enabled: boolean) => {
+    if (!isMac()) return;
+    autoInstallRef.current = enabled;
+    setAutoInstallState(enabled);
+    writePreference(MACOS_AUTO_INSTALL, String(enabled));
+    if (readPreference(MACOS_AUTO_INSTALL) !== String(enabled)) {
+      toast.warning("设置未能保存，仅在本次运行中生效");
+    }
+    const update = macUpdate.current;
+    if (enabled && update?.state === "downloaded") {
+      void installPrepared(true, update.version);
+    }
+  }, [installPrepared]);
+
+  const notifyDownloaded = useCallback((version: string) => {
+    toast.success(`v${version} 已下载并验证`, {
+      id: MACOS_NOTICE,
+      duration: 10000,
+      description: "安装成功后会重启 AI Helper，请先保存工作。",
+      action: { label: "安装更新", onClick: () => void installPrepared(false, version) },
+    });
+  }, [installPrepared]);
+
+  const markDownloaded = useCallback(async (version: string) => {
+    macUpdate.current = { version, state: "downloaded" };
+    setPhase("downloaded");
+    if (autoInstallRef.current) await installPrepared(true, version);
+    else notifyDownloaded(version);
+  }, [installPrepared, notifyDownloaded]);
+
+  const runCheck = useCallback(async () => {
+    const staged = macUpdate.current;
+    if (!staged) {
+      setErrorMessage("");
+      setBackendInfo(null);
+    }
+    let foundUpdate = false;
 
     try {
-      // Step 1: 调用 Rust 后端多源版本检测（updater.json -> GitHub API -> Raw -> jsDelivr）
-      const info = await invoke<BackendUpdateInfo>("check_for_updates");
+      // 首次检查可恢复已验证的安装包，后续轮询需越过缓存查找更高版本。
+      const info = staged
+        ? await invoke<BackendUpdateInfo>("check_for_updates", { refresh: true })
+        : await invoke<BackendUpdateInfo>("check_for_updates");
+      setIsBootCheckComplete(true);
+      const manual = manualRequested.current;
 
-      if (info.has_update && info.manifest_verified === false) {
-        throw new Error("更新清单未通过签名校验，已拒绝自动安装");
+      if (isMac() && info.has_update && info.manifest_verified && info.source === "macos_installed") {
+        macUpdate.current = { version: info.latest_version, state: "ready" };
+        setBackendInfo(info);
+        setPhase("ready");
+        return;
+      }
+
+      // A long-running Mac may see a newer release while the previous one waits.
+      // Ignore stale responses while installation is pending.
+      if (staged) {
+        if (staged.state !== "downloaded" || staged !== macUpdate.current ||
+          !info.has_update || !info.manifest_verified ||
+          info.latest_version.localeCompare(staged.version, "en", { numeric: true }) <= 0) return;
+        macUpdate.current = null;
       }
 
       if (!info.has_update) {
         setPhase("idle");
-        setIsBootCheckComplete(true);
-        if (manual) {
-          setIsManualChecking(false);
-          toast.success(
-            `当前已是最新版本 (v${info.current_version})，无需更新`,
-          );
-        }
+        if (manual) toast.success(`当前已是最新版本 (v${info.current_version})，无需更新`);
         return;
       }
 
       // 发现新版本！
+      foundUpdate = true;
       setBackendInfo(info);
-      if (manual) {
-        setIsManualChecking(false);
+      if (isMac() ? info.manifest_verified !== true : info.manifest_verified === false) {
+        throw new Error("更新清单未通过签名校验，已拒绝自动安装");
       }
 
-      if (downloadStarted.current) return;
-      downloadStarted.current = true;
-
+      if (isMac() && info.source === "macos_prepared") {
+        // WebView 重新加载后复用 Rust 持有的已验证安装包。
+        await markDownloaded(info.latest_version);
+        return;
+      }
       setPhase("downloading");
       setDownloadProgress(0);
       setProgressBytes(0);
       setTotalBytes(0);
 
-      let contentLength = 0;
-
-      // Step 2: 调用 Rust 强化版多源容灾下载器 download_and_install_update
-      // 拥有代理健康嗅探、死代理自动回退直连、多镜像智能容灾降级
-      await downloadAndInstallUpdate(
+      const mac = isMac();
+      if (mac) {
+        toast.info(`发现新版本 v${info.latest_version}`, {
+          id: MACOS_NOTICE, description: "正在后台下载，完成后会通知你。",
+        });
+      } else {
+        downloadStarted.current = true;
+      }
+      const download = mac ? prepareMacosUpdate : downloadAndInstallUpdate;
+      await download(
         info.latest_version,
         (event: UpdateDownloadEvent) => {
           switch (event.event) {
@@ -185,8 +321,7 @@ export function useAppUpdater() {
               if (event.data.source) {
                 setCurrentSource(event.data.source);
               }
-              contentLength = event.data.contentLength ?? 0;
-              setTotalBytes(contentLength);
+              setTotalBytes(event.data.contentLength ?? 0);
               break;
             case "Progress":
               setProgressBytes(event.data.downloaded);
@@ -206,23 +341,29 @@ export function useAppUpdater() {
               setCurrentSource(event.data.toSource);
               break;
             case "Finished":
-              setPhase("installing");
+              // Only the successful Rust response confirms a verified, staged Mac package.
+              if (!mac) setPhase("installing");
               break;
           }
         },
       );
 
-      // 安装完成，准备重启（在 Windows 下二进制启动器会自动调起安装程序并退出；这里为 UI 状态收尾）
+      if (mac) {
+        await markDownloaded(info.latest_version);
+        return;
+      }
       setPhase("ready");
     } catch (err: unknown) {
       downloadStarted.current = false;
-      if (manual) {
-        setIsManualChecking(false);
-      }
       const msg = err instanceof Error ? err.message : String(err);
 
-      // 启动时的静默检查如果只是网络不通且无更新，不打扰用户并放行后续初始化
-      if (!downloadStarted.current && !manual) {
+      const trustFailure = isMac() && msg.includes("更新清单验证失败");
+      if (staged && !foundUpdate) {
+        if (trustFailure) toast.error("新版本未通过验证", { description: msg });
+        return;
+      }
+      // 启动时离线不打断用户。清单验证失败则必须明确报告。
+      if (!foundUpdate && !manualRequested.current && !trustFailure) {
         console.warn("Silent update check skipped:", msg);
         setPhase("idle");
         setIsBootCheckComplete(true);
@@ -231,10 +372,54 @@ export function useAppUpdater() {
 
       setErrorMessage(msg || "更新下载失败，请检查网络或配置代理");
       setPhase("error");
+      if (isMac()) {
+        toast.error(foundUpdate ? "无法下载更新" : "无法检查更新", {
+          id: MACOS_NOTICE,
+          description: msg,
+          action: { label: "查看发布页", onClick: () => void openUrl(releasePage(null)) },
+        });
+      }
     }
-  }, []);
+  }, [markDownloaded]);
 
-  // 应用启动时快速执行静默检测，确保先检查更新，再决定是否进入初始化
+  const checkForUpdates = useCallback((manual = false): Promise<void> => {
+    if (!isTauri) {
+      if (manual) toast.info("当前运行于 Web 浏览器预览环境");
+      return Promise.resolve();
+    }
+    const update = macUpdate.current;
+    if (update && (manual || update.state !== "downloaded")) {
+      if (manual) {
+        if (update.state === "downloaded") notifyDownloaded(update.version);
+        else if (update.state === "opened") notifyDmgOpened(update.version);
+        else if (update.state === "installing") toast.info("正在安装更新");
+        else toast.success(`v${update.version} 已安装，下次启动生效`, {
+          id: MACOS_INSTALL_NOTICE,
+          action: { label: "立即重启", onClick: () => void handleRestart() },
+        });
+      }
+      return Promise.resolve();
+    }
+    if (downloadStarted.current) {
+      if (manual && !activeCheck.current) setPhase("ready");
+      return activeCheck.current ?? Promise.resolve();
+    }
+    if (manual) {
+      manualRequested.current = true;
+      setIsManualChecking(true);
+    }
+    if (!activeCheck.current) {
+      activeCheck.current = runCheck().finally(() => {
+        activeCheck.current = null;
+        manualRequested.current = false;
+        setIsManualChecking(false);
+        setIsBootCheckComplete(true);
+      });
+    }
+    return activeCheck.current;
+  }, [runCheck, notifyDownloaded, handleRestart]);
+
+  // macOS 从首帧起即可登录或工作，定时检查不占用主界面。
   useEffect(() => {
     if (!isTauri) {
       setIsBootCheckComplete(true);
@@ -248,6 +433,9 @@ export function useAppUpdater() {
     const timer = setTimeout(() => {
       void checkForUpdates(false);
     }, 100);
+    const interval = isMac()
+      ? setInterval(() => void checkForUpdates(false), MACOS_CHECK_INTERVAL)
+      : undefined;
 
     // 2.5秒超时兜底：即使极端网络环境卡住检测请求，也确保超时后放行进入主界面/初始化
     const safetyTimer = setTimeout(() => {
@@ -267,24 +455,16 @@ export function useAppUpdater() {
       hasBootChecked.current = false;
       clearTimeout(timer);
       clearTimeout(safetyTimer);
+      clearInterval(interval);
     };
   }, [checkForUpdates]);
 
   const handleRetry = useCallback(() => {
-    downloadStarted.current = false;
     void checkForUpdates(true);
   }, [checkForUpdates]);
 
-  const handleRestart = useCallback(async () => {
-    try {
-      await relaunch();
-    } catch {
-      await exit(0);
-    }
-  }, []);
-
   const handleClose = useCallback(() => {
-    setPhase("idle");
+    if (!isMac()) setPhase("idle");
     setIsBootCheckComplete(true);
   }, []);
 
@@ -306,6 +486,9 @@ export function useAppUpdater() {
     errorMessage,
     isManualChecking,
     isBootCheckComplete,
+    autoInstall,
+    setAutoInstall,
+    handleInstall,
     checkForUpdates,
     handleRetry,
     handleRestart,

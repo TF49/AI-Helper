@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 280">
+  <defs>
+    <radialGradient id="space" cx=".8" cy=".42" r=".72">
+      <stop stop-color="#4c75b9"/><stop offset=".36" stop-color="#1d345e"/><stop offset=".86" stop-color="#0d162c"/><stop offset="1" stop-color="#090e1d"/>
+    </radialGradient>
+    <radialGradient id="sphere" cx=".25" cy=".25" r=".76">
+      <stop stop-color="#fff4cd"/><stop offset=".35" stop-color="#e9ba71"/><stop offset=".7" stop-color="#835736"/><stop offset="1" stop-color="#2d2730"/>
+    </radialGradient>
+    <linearGradient id="gold" x2="1" y2=".4">
+      <stop stop-color="#8f6943"/><stop offset=".45" stop-color="#ffe3a6"/><stop offset="1" stop-color="#bd8951"/>
+    </linearGradient>
+    <pattern id="stars" width="143" height="119" patternUnits="userSpaceOnUse">
+      <path d="M42 8h1m90 14h1M16 66h1m52 42h1m31-44h1" stroke="#ffffe2" stroke-width="1.4"/>
+      <path d="M6 15h1m78 76h1M64 20h1m65 65h1M72 58h1M19 110h1" stroke="#abc9ff"/>
+    </pattern>
+    <path id="star" d="M0-13Q1 0 10 0Q1 0 0 13Q-1 0-10 0Q-1 0 0-13" fill="#fff3ca"/>
+  </defs>
+  <path fill="url(#space)" d="M0 0h600v280H0z"/>
+  <path fill="url(#stars)" opacity=".65" d="M0 0h600v280H0z"/>
+  <g transform="translate(447 139) rotate(-29)" stroke="url(#gold)" fill="none">
+    <circle r="152" opacity=".56"/><circle r="136" stroke-dasharray=".7 6.42" stroke-width="8"/>
+    <circle r="128"/><circle r="101" opacity=".5"/>
+    <ellipse rx="223" ry="66"/><ellipse rx="113" ry="56" transform="rotate(105)"/>
+    <ellipse rx="154" ry="38" stroke-width="1.7"/>
+    <circle r="50" fill="url(#sphere)" stroke="#fff9d3" stroke-width="1.4"/>
+    <path d="M-154 0A154 38 0 0 0 154 0" stroke="#fff0ba" stroke-width="2.5"/>
+    <path d="M-142 0A142 30 0 0 0 142 0" stroke="#ffda8c"/>
+    <circle cx="-101" cy="0" r="8" fill="url(#sphere)"/>
+    <circle cx="112" cy="-65" r="5" fill="#fff1b7"/>
+    <circle cx="-53" cy="-91" r="3" fill="#fff1b7"/>
+    <circle cx="16" cy="127" r="9" fill="#101e35"/>
+    <circle cx="16" cy="127" r="4" fill="#fff8dc"/>
+  </g>
+  <use xlink:href="#star" x="292" y="57"/><use xlink:href="#star" x="552" y="178"/>
+  <use xlink:href="#star" x="396" y="208"/><use xlink:href="#star" x="476" y="44"/>
+  <path d="M210 192l40-45 26 12 33-72 29-14" fill="none" stroke="#c4daff" opacity=".54"/>
+  <g fill="#fff5cd"><circle cx="250" cy="147" r="2"/><circle cx="276" cy="159" r="2"/><circle cx="309" cy="87" r="2.7"/></g>
+</svg>

@@ -1,5 +1,12 @@
-// Currency conversion stays unavailable until its server contract is confirmed.
-export const QUOTA_CONVERSION_UNAVAILABLE = "换算不可用";
+// 仅按基础充值比例折算额度。分组与模型优惠由服务端结算，不能再乘一次折扣。
+export const POINTS_PER_USD = 500_000;
+export const USD_PER_CNY = 1;
+export const BASE_RATE_LABEL = `¥1 = $${USD_PER_CNY}`;
+
+export function quotaAmounts(points: number) {
+  const usd = points / POINTS_PER_USD;
+  return { usd, cny: usd / USD_PER_CNY };
+}
 
 export function isPlatformQuota(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value);

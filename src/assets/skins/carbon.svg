@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 280">
+  <defs>
+    <linearGradient id="metal" x2=".68" y2=".9">
+      <stop stop-color="#1e2024"/><stop offset=".48" stop-color="#090a0b"/><stop offset=".8" stop-color="#38393a"/><stop offset="1" stop-color="#17181a"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".4" y2="1">
+      <stop stop-color="#fff1a2"/><stop offset=".42" stop-color="#ffb126"/><stop offset=".68" stop-color="#d25c01"/><stop offset="1" stop-color="#ffb740"/>
+    </linearGradient>
+    <pattern id="twill" width="12" height="12" patternTransform="rotate(35)" patternUnits="userSpaceOnUse">
+      <path d="M0 0H6V6H0zM6 6H12V12H6z" fill="#000" opacity=".53"/>
+      <path d="M6 1H12M0 7H6" stroke="#fff" opacity=".1"/>
+    </pattern>
+    <pattern id="hatch" width="7" height="7" patternTransform="rotate(27)" patternUnits="userSpaceOnUse">
+      <path d="M1 0V7" stroke="#ffaf3c" stroke-width="2"/>
+    </pattern>
+    <path id="chevron" d="M0 0H80L130 140 0 280H-80L50 140Z"/>
+  </defs>
+  <path fill="url(#metal)" d="M0 0h600v280H0z"/>
+  <path fill="url(#twill)" d="M0 0h600v280H0z"/>
+  <use xlink:href="#chevron" x="342" fill="url(#hatch)"/>
+  <use xlink:href="#chevron" x="398" fill="#101112" stroke="#ffc249" stroke-width="2"/>
+  <use xlink:href="#chevron" x="435" fill="url(#gold)"/>
+  <use xlink:href="#chevron" x="491" fill="url(#metal)" stroke="#ffdc70" stroke-width="2"/>
+  <use xlink:href="#chevron" x="508" fill="url(#twill)"/>
+  <path d="M468 0l45 123-154 101 94-101z" fill="#fff" opacity=".14"/>
+  <g stroke="#ffc053" fill="none">
+    <path stroke-dasharray="1 8" stroke-width="8" d="M42 254H278"/>
+    <path d="M267 217L349 135 323 60M321 251L429 140 386 21" stroke-width="1.5"/>
+    <path d="M125 21H294L331 128 245 216H121" opacity=".35"/>
+    <path d="M254 27h18m-9-9v18M508 244h18m-9-9v18"/>
+  </g>
+  <path d="M255 223l14-13 3 5-14 13Z M243 223l14-13 3 5-14 13Z M231 223l14-13 3 5-14 13Z" fill="#ffb327"/>
+</svg>

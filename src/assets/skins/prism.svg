@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 280">
+  <defs>
+    <radialGradient id="halo" cx=".75" cy=".55" r=".66">
+      <stop stop-color="#a075d3"/><stop offset=".4" stop-color="#472968"/><stop offset=".88" stop-color="#1e122e"/><stop offset="1" stop-color="#140f21"/>
+    </radialGradient>
+    <linearGradient id="amethyst" x2=".67" y2="1">
+      <stop stop-color="#fff2dc"/><stop offset=".26" stop-color="#c492ff"/><stop offset=".75" stop-color="#472773"/><stop offset="1" stop-color="#20112b"/>
+    </linearGradient>
+    <linearGradient id="glass" x1=".38" y1="1" x2=".8" y2="0">
+      <stop stop-color="#ffce9f"/><stop offset=".16" stop-color="#ad6fdc"/><stop offset=".6" stop-color="#402170"/><stop offset="1" stop-color="#130c27"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".1" y2="1">
+      <stop stop-color="#fff8d8"/><stop offset=".46" stop-color="#fbc38d"/><stop offset="1" stop-color="#a261b8"/>
+    </linearGradient>
+    <g id="crystal" stroke="url(#edge)" stroke-linejoin="round">
+      <path d="M0-111L78-35 59 50 0 118-51 60-80-18Z" fill="url(#amethyst)"/>
+      <path d="M0-111L19-48 78-35Z" fill="#ffc7a2"/>
+      <path d="M0-111L-80-18 19-48Z" fill="url(#glass)"/>
+      <path d="M-80-18L-24 41 19-48Z" fill="url(#amethyst)"/>
+      <path d="M19-48L59 50 78-35Z" fill="url(#glass)"/>
+      <path d="M19-48L-24 41 59 50Z" fill="url(#glass)"/>
+      <path d="M-51 60L-24 41-80-18Z" fill="url(#glass)"/>
+      <path d="M-24 41L0 118 59 50Z" fill="url(#amethyst)"/>
+      <path d="M-51 60L0 118-24 41Z" fill="#3c2265"/>
+    </g>
+    <path id="spark" d="M0-21Q2 0 20 0Q2 0 0 21Q-2 0-20 0Q-2 0 0-21" fill="#fff4ca"/>
+  </defs>
+  <path fill="url(#halo)" d="M0 0h600v280H0z"/>
+  <g fill="none" stroke="url(#edge)" stroke-width="1.5">
+    <path d="M130 289L466-26 606 79 397 304 245 60 384-26"/>
+    <path d="M271 170L407 1 591 101 546 245 311 288Z" opacity=".45"/>
+  </g>
+  <use xlink:href="#crystal" transform="translate(564 221) rotate(-30) scale(.42)"/>
+  <use xlink:href="#crystal" transform="translate(307 181) rotate(-27) scale(.25)"/>
+  <use xlink:href="#crystal" transform="translate(444 134) rotate(14) scale(1.1)"/>
+  <use xlink:href="#crystal" transform="translate(552 45) rotate(40) scale(.13)"/>
+  <use xlink:href="#spark" x="477" y="14"/><use xlink:href="#spark" x="466" y="203"/>
+  <use xlink:href="#spark" transform="translate(334 71) scale(.6)"/>
+</svg>

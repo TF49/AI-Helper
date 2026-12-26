@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   Activity,
@@ -56,11 +56,9 @@ import { HealthTrendVisualizer } from "./HealthTrendVisualizer";
 import { CircleToSearchBar } from "./ui/CircleToSearchBar";
 import { ButtonToLoaderToSuccess } from "./ui/ButtonToLoaderToSuccess";
 import {
-  createGroupPricing,
-  emptyGroupPricing,
+  useGroupPricing,
   getGroupSwitchError,
   getValidGroupRatio,
-  GROUP_PRICING_MAX_AGE_MS,
 } from "../lib/groupPricing";
 import {
   getGroupClientRestriction,
@@ -296,14 +294,13 @@ export function ChannelGroupMonitor({
   onOpenTokenSelect,
   className,
 }: ChannelGroupMonitorProps) {
-  const { authState, authSessionGeneration, setLoginModalOpen } = useAuth();
+  const { authState, wallet, authSessionGeneration, setLoginModalOpen } = useAuth();
   const userId = authState.is_logged_in ? authState.user?.id ?? null : null;
 
   const [hours, setHours] = useState<number>(1);
   const [showDetails, setShowDetails] = useState<boolean>(defaultShowDetails ?? false);
   const [groups, setGroups] = useState<ChannelGroupOverview[]>([]);
-  const [pricingInfo, setPricingInfo] = useState(emptyGroupPricing);
-  const pricingRef = useRef(pricingInfo);
+  const { pricingInfo, setPricing, checkSwitch } = useGroupPricing(userId !== null ? wallet?.group : null);
   const [pricingLoading, setPricingLoading] = useState(false);
   const [switchModalState, setSwitchModalState] = useState(emptySwitchModal);
   const [loading, setLoading] = useState(false);
@@ -348,11 +345,9 @@ export function ChannelGroupMonitor({
       request.session === current.session && request.toolId === current.toolId &&
       request.generation === lifecycleGeneration.current;
   }, []);
-  const setCurrentPricing = useCallback((snapshot: ReturnType<typeof emptyGroupPricing>) => {
-    pricingRef.current = snapshot;
-    setPricingInfo(snapshot);
-    setSwitchModalState((previous) => ({ ...previous, ackHighRatio: false }));
-  }, []);
+  useLayoutEffect(() => {
+    setSwitchModalState(prev => prev.ackHighRatio ? { ...prev, ackHighRatio: false } : prev);
+  }, [pricingInfo]);
   const handleCloseSwitchModal = useCallback(() => {
     modalOpen.current = false;
     modalRequest.current += 1;
@@ -373,7 +368,7 @@ export function ChannelGroupMonitor({
       lifecycleGeneration.current += 1;
       dataRequest.current += 1;
       handleCloseSwitchModal();
-      setCurrentPricing(emptyGroupPricing());
+      setPricing(null);
       setPricingLoading(false);
       setGroups([]);
       if (clearBinding) setBoundTokenInfo(null);
@@ -400,18 +395,11 @@ export function ChannelGroupMonitor({
       modalRequest.current += 1;
       modalOpen.current = false;
     };
-  }, [userId, authSessionGeneration, effectiveToolId, handleCloseSwitchModal, setCurrentPricing]);
+  }, [userId, authSessionGeneration, effectiveToolId, handleCloseSwitchModal, setPricing]);
 
   useEffect(() => {
     handleCloseSwitchModal();
   }, [configuredKey, handleCloseSwitchModal]);
-
-  useEffect(() => {
-    if (pricingInfo.loadedAt === null) return;
-    const timer = window.setTimeout(() => setCurrentPricing(emptyGroupPricing()),
-      Math.max(0, pricingInfo.loadedAt + GROUP_PRICING_MAX_AGE_MS - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [pricingInfo.loadedAt, setCurrentPricing]);
 
   // 监听并同步全局全套同步与分组变更事件
   useEffect(() => {
@@ -509,7 +497,7 @@ export function ChannelGroupMonitor({
       if (!isCurrent()) return;
       if (!silent) setLoading(true);
       setErrorMsg(null);
-      setCurrentPricing(emptyGroupPricing());
+      setPricing(null);
       setPricingLoading(true);
       try {
         const [dataResult, pricingResult] = await Promise.allSettled([
@@ -517,7 +505,7 @@ export function ChannelGroupMonitor({
           getPricingData(),
         ]);
         if (!isCurrent()) return;
-        setCurrentPricing(createGroupPricing(pricingResult.status === "fulfilled" ? pricingResult.value : null));
+        setPricing(pricingResult.status === "fulfilled" ? pricingResult.value : null);
         if (dataResult.status === "rejected") throw dataResult.reason;
         setGroups(dataResult.value || []);
         setLastUpdated(
@@ -542,7 +530,7 @@ export function ChannelGroupMonitor({
         }
       }
     },
-    [userId, authSessionGeneration, effectiveToolId, hours, captureContext, isContextCurrent, setCurrentPricing],
+    [userId, authSessionGeneration, effectiveToolId, hours, captureContext, isContextCurrent, setPricing],
   );
 
   useEffect(() => {
@@ -676,9 +664,7 @@ export function ChannelGroupMonitor({
 
     setSwitchModalState((prev) => ({ ...prev, errorMessage: null }));
 
-    const pricingError = pricingInfo !== pricingRef.current
-      ? "费率正在刷新，请确认最新费率后再提交"
-      : getGroupSwitchError(pricingRef.current, targetGroupName, switchModalState.ackHighRatio);
+    const pricingError = checkSwitch(targetGroupName, switchModalState.ackHighRatio);
     if (pricingError) {
       const message = pricingError;
       setSwitchModalState((prev) => ({ ...prev, errorMessage: message }));
@@ -696,9 +682,7 @@ export function ChannelGroupMonitor({
       if (!isCurrent()) return;
       requireAvailableGroup(groups, targetGroupName);
       currentUsableToken(latest, tokenToUpdate, userId);
-      const rateError = pricingInfo !== pricingRef.current
-        ? "费率正在刷新，请确认最新费率后再提交"
-        : getGroupSwitchError(pricingRef.current, targetGroupName, switchModalState.ackHighRatio);
+      const rateError = checkSwitch(targetGroupName, switchModalState.ackHighRatio);
       if (rateError) throw new Error(rateError);
       updated = await updateUserTokenGroup(selectedTokenId, targetGroupName);
       if (updated?.id !== selectedTokenId || (updated.group?.trim() || "default") !== targetGroupName ||

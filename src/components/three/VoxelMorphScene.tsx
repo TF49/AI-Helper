@@ -263,12 +263,8 @@ export interface VoxelMorphSceneHandle {
 export const VoxelMorphScene = React.forwardRef<VoxelMorphSceneHandle, VoxelMorphSceneProps>(
   ({ className = "", onModelChange, onProgress, activeTargetIndex }, forwardedRef) => {
     const containerRef = useRef<HTMLDivElement>(null);
-    const { theme } = useTheme();
-    const isDark =
-      theme === "dark" ||
-      (theme === "system" &&
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const { resolvedTheme } = useTheme();
+    const isDark = resolvedTheme === "dark";
 
     const isDarkRef = useRef(isDark);
     useEffect(() => {

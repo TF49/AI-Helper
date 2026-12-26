@@ -1,0 +1,162 @@
+.svip-center {
+  --wallet-edge: var(--stroke, hsl(var(--border)));
+  --wallet-accent: var(--gold, hsl(var(--primary)));
+  --wallet-muted: var(--subtle, hsl(var(--muted-foreground)));
+  --wallet-gap: clamp(12px, 1.5vw, 18px);
+  --wallet-pad: clamp(16px, 2.2vw, 26px);
+}
+.member-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 clamp(18px, 2.4vw, 26px);
+}
+.member-profile .account-actions { align-self: center; }
+.member-profile .account-username { max-width: 35%; }
+.member-profile .account-username span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.member-menu-trigger {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 32px;
+  background: hsl(var(--muted));
+  border: 1px solid var(--wallet-edge);
+  border-radius: 9px;
+}
+.member-menu {
+  z-index: 110;
+  min-width: 170px;
+  padding: 5px;
+  background: var(--face, hsl(var(--popover)));
+  color: hsl(var(--popover-foreground));
+  border: 1px solid var(--stroke, hsl(var(--border)));
+  box-shadow: 0 12px 38px #0003;
+  border-radius: 12px;
+}
+.member-menu [role="menuitem"] {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 9px;
+  cursor: pointer;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.member-menu [data-highlighted] {
+  background: var(--soft-gold, hsl(var(--muted)));
+  outline: none;
+}
+.member-wallet, .member-overview {
+  display: grid;
+  gap: var(--wallet-gap);
+}
+.member-overview:has(.skin-hero) {
+  grid-template-columns: minmax(0, 1fr) min(45%, 480px);
+}
+.member-overview .skin-hero {
+  max-width: none;
+  box-shadow: none;
+}
+.member-overview .skin-card { height: 100%; width: 100%; }
+.member-balance, .member-usage {
+  background: var(--face, hsl(var(--card)));
+  border-radius: var(--curve, 16px);
+  border: 1px solid var(--wallet-edge);
+  padding: 18px var(--wallet-pad);
+}
+.member-balance {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+.member-balance button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  font-weight: 600;
+  font-size: 12px;
+  background: hsl(var(--muted));
+  border: 1px solid var(--wallet-edge);
+  border-radius: min(var(--curve, 9px), 9px);
+}
+.member-balance button:hover { filter: brightness(1.1); }
+.member-balance .wallet-topup {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.member-amount {
+  font-size: clamp(30px, 3.2vw, 38px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.18;
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
+  color: var(--shine, inherit);
+  user-select: text;
+}
+.member-usage {
+  display: grid;
+  gap: 14px;
+  font-size: 12px;
+}
+.member-balance [role="status"], .member-usage strong, .member-expand {
+  color: var(--wallet-accent);
+}
+.member-meter {
+  height: 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  overflow: hidden;
+}
+.member-meter > div { background: var(--foil, var(--wallet-accent)); }
+.member-rate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px var(--wallet-pad) 0;
+  font-size: 13px;
+}
+.member-rate p {
+  margin-top: 4px;
+  color: var(--wallet-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.member-details {
+  margin-top: var(--wallet-gap);
+  border-top: 1px solid var(--wallet-edge);
+}
+.member-details > summary, .member-expand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.member-details > summary {
+  justify-content: space-between;
+  padding: 16px var(--wallet-pad);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.member-expand { font-size: 12px; }
+.member-details > summary::-webkit-details-marker,
+.member-details[open] .member-expand span:first-child,
+.member-details:not([open]) .member-expand span:nth-child(2) { display: none; }
+.member-details[open] .member-expand svg { transform: rotate(90deg); }
+.member-resources {
+  display: grid;
+  gap: var(--wallet-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.member-resources > :first-child { grid-column: 1 / -1; }
+@media (max-width: 899px) {
+  .member-profile { flex-wrap: wrap; }
+  .member-profile > :first-child { flex-basis: 100%; }
+  .member-overview:has(.skin-hero) { grid-template-columns: 1fr; }
+  .member-overview .skin-hero { max-width: 430px; }
+}

@@ -3678,9 +3678,9 @@ fn parse_wallet_info(data: &serde_json::Value) -> Result<UserWalletInfo, String>
         .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| "服务端未返回有效原始已用额度，无法确认用量".to_string())?;
 
-    // Bob API 规范：500,000 点数 = $1.00，充值比例 1￥ = 4$
+    // 基础充值比例为 ¥1 = $1 额度。服务端返回的点数已计入适用的分组优惠。
     let quota_per_unit: i64 = 500_000;
-    let rmb_to_usd_rate: f64 = 4.0;
+    let rmb_to_usd_rate: f64 = 1.0;
 
     let quota_usd = quota as f64 / quota_per_unit as f64;
     let quota_cny = quota_usd / rmb_to_usd_rate;
@@ -4851,11 +4851,11 @@ mod tests {
         assert_eq!(wallet.quota, 163638029);
         assert_eq!(wallet.used_quota, 380572158);
         assert!((wallet.quota_usd - (163638029.0 / 500000.0)).abs() < 1e-6);
-        assert!((wallet.quota_cny - (wallet.quota_usd / 4.0)).abs() < 1e-6);
+        assert_eq!(wallet.quota_cny, wallet.quota_usd);
         assert!((wallet.used_quota_usd - (380572158.0 / 500000.0)).abs() < 1e-6);
-        assert!((wallet.used_quota_cny - (wallet.used_quota_usd / 4.0)).abs() < 1e-6);
+        assert_eq!(wallet.used_quota_cny, wallet.used_quota_usd);
         assert_eq!(wallet.quota_per_unit, 500000);
-        assert_eq!(wallet.rmb_to_usd_rate, 4.0);
+        assert_eq!(wallet.rmb_to_usd_rate, 1.0);
         assert_eq!(wallet.request_count, 22649);
 
         let zero = parse_wallet_info(&serde_json::json!({"quota": 0, "used_quota": 0})).unwrap();

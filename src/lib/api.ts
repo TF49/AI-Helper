@@ -1,5 +1,6 @@
 import { invoke as tauriInvoke, Channel } from "@tauri-apps/api/core";
 import { toast } from "sonner";
+import { POINTS_PER_USD, USD_PER_CNY, quotaAmounts } from "./quotaDisplay";
 import { rememberTokenKeyFingerprint } from "./tokenKeyFingerprint";
 import type {
   AgentWorkspaceGrant,
@@ -73,6 +74,7 @@ export function confirmCredentialDestination(apiKey: string, destination: string
  */
 interface PreviewScenario {
   loggedIn?: boolean;
+  userGroup?: string | null;
   installed?: string[];
   configured?: string[];
   running?: string[];
@@ -693,10 +695,8 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     case "get_user_wallet": {
       const quota = 227002749;
       const used_quota = 302207438;
-      const quota_usd = quota / 500000;
-      const quota_cny = quota_usd / 4.0;
-      const used_quota_usd = used_quota / 500000;
-      const used_quota_cny = used_quota_usd / 4.0;
+      const { usd: quota_usd, cny: quota_cny } = quotaAmounts(quota);
+      const { usd: used_quota_usd, cny: used_quota_cny } = quotaAmounts(used_quota);
       return {
         quota,
         used_quota,
@@ -705,9 +705,9 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
         used_quota_usd,
         used_quota_cny,
         request_count: 20540,
-        group: "svip",
-        quota_per_unit: 500000,
-        rmb_to_usd_rate: 4.0,
+        group: scenario?.userGroup === undefined ? "svip" : scenario.userGroup,
+        quota_per_unit: POINTS_PER_USD,
+        rmb_to_usd_rate: USD_PER_CNY,
       } as unknown as T;
     }
     case "open_url":
@@ -833,6 +833,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         success: true,
         pricing_version: "mock-local-v1",
+        svip_group_ratio: { default: 0.8 },
         data: [
           {
             model_name: "gpt-5.6-sol",
@@ -918,7 +919,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
           { id: 5, name: "Google", icon: "Gemini.Color" },
         ],
         auto_groups: ["default", "svip", "SVIP-codex", "ClaudeCode Kiro-1", "Azure Gpt"],
-        user_group: "svip",
+        user_group: scenario?.userGroup === undefined ? "svip" : scenario.userGroup,
         user_available_groups: ["default", "svip", "SVIP-codex", "ClaudeCode Kiro-1"],
       } as unknown as T;
     default:
@@ -1505,6 +1506,22 @@ export type UpdateDownloadEvent =
   | {
       event: "Finished";
     };
+
+// Only Rust handles package bytes. The WebView can request a version, never a file or URL.
+export function prepareMacosUpdate(
+  version: string,
+  onEvent: (event: UpdateDownloadEvent) => void,
+): Promise<void> {
+  return invoke<void>("prepare_macos_update", {
+    version,
+    onEvent: new Channel<UpdateDownloadEvent>(onEvent),
+  });
+}
+
+/** False means a deferred automatic install or an opened DMG for manual replacement. */
+export function installMacosUpdate(version: string, automatic: boolean): Promise<boolean> {
+  return invoke<boolean>("install_macos_update", { version, automatic });
+}
 
 export async function downloadAndInstallUpdate(
   version: string,

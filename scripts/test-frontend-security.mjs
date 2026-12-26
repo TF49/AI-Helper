@@ -88,6 +88,10 @@ function environment() {
     }
   };
   env.impl = {
+    prepareMacosUpdate: () => undefined,
+    installMacosUpdate: () => true,
+    downloadAndInstallUpdate: () => undefined,
+    relaunch: () => undefined, exit: () => undefined,
     getUserTokens: () => [fakeToken], getTokenKey: () => "sk-fake-test-only", setSelectedToken: () => undefined,
     applyApiKeyToAgents: (_key, targets) => ({ results: Object.fromEntries(targets.map(id => [id, true])), errors: {} }),
     getPricingData: () => pricing(), getChannelGroupOverview: () => [], getUserAvailableGroups: () => ["target", "auto"],
@@ -189,13 +193,17 @@ class Harness {
         if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
         if (name === "react-dom") return { createPortal: (tree) => tree };
         if (name === "gsap") return { default: gsap };
-        if (name === "sonner") return { toast: Object.fromEntries(["success", "warning", "error", "info"].map((kind) =>
-          [kind, (...args) => env.notices.push([kind, ...args])])) };
+        if (name === "sonner") return { toast: {
+          dismiss() {},
+          ...Object.fromEntries(["success", "warning", "error", "info"].map((kind) =>
+            [kind, (...args) => env.notices.push([kind, ...args])])),
+        } };
         if (name.endsWith("/api") || name === "./api") return env.api;
         if (name === "@tauri-apps/api/core") return {
           invoke: (...args) => env.invoke(...args),
           Channel: class { constructor(onmessage) { this.onmessage = onmessage; } },
         };
+        if (name === "@tauri-apps/plugin-process") return { relaunch: env.api.relaunch, exit: env.api.exit };
         if (name.endsWith("/platform")) return { isMac: () => !!env.mac };
         if (name.endsWith("/useAuth")) return { useAuth: () => env.authContext };
         if (name.endsWith("/useModelFetch")) return { useModelFetch: () => ({ models: [], refreshingModels: false }) };
@@ -207,10 +215,13 @@ class Harness {
         if (name.endsWith("/quickConfig")) return load("src/lib/quickConfig.ts");
         if (name.endsWith("/tokenStatus")) return load("src/lib/tokenStatus.ts");
         if (name.endsWith("/groupPricing")) return load("src/lib/groupPricing.ts");
+        if (name.endsWith("/svipSkins")) return load("src/lib/svipSkins.ts");
+        if (name.endsWith("/membership")) return load("src/lib/membership.ts");
         if (name.endsWith("/groupRestrictions")) return load("src/lib/groupRestrictions.ts");
         if (name.endsWith("/quotaDisplay")) return load("src/lib/quotaDisplay.ts");
         if (name.endsWith("/useBoundTokenGroup")) return load("src/lib/useBoundTokenGroup.ts");
         if (name.endsWith("/tokenKeyFingerprint")) return load("src/lib/tokenKeyFingerprint.ts");
+        if (name.endsWith("/localPreferences")) return load("src/lib/localPreferences.ts");
         if (name.endsWith("/testFailure")) return load("src/lib/testFailure.ts");
         if (name.endsWith("/dshQuickPayload")) return load("src/lib/dshQuickPayload.ts");
         if (name.endsWith("/workbuddyQuick")) return load("src/lib/workbuddyQuick.ts");
@@ -245,7 +256,10 @@ class Harness {
     };
     const lobby = component === "AgentMatrixLobby";
     // Mounted as they are, without the closure-capturing transformer.
-    const plain = { TerminalTestModal: "src/components/TerminalTestModal.tsx",
+    const plain = { ThemeProvider: "src/components/theme-provider.tsx",
+      useAppUpdater: "src/components/ForceUpdateModal.tsx",
+      ForceUpdateModal: "src/components/ForceUpdateModal.tsx",
+      TerminalTestModal: "src/components/TerminalTestModal.tsx",
       ClientResetSection: "src/components/views/SettingsView.tsx",
       CursorPanel: "src/components/CursorPanel.tsx",
       AccioWorkPanel: "src/components/AccioWorkPanel.tsx",
@@ -351,6 +365,333 @@ function findByTitle(tree, title) {
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 
+const macRelease = {
+  current_version: "1.0.93", latest_version: "1.0.94",
+  has_update: true, manifest_verified: true, source: "signed-manifest",
+};
+
+const macCheckInterval = 6 * 60 * 60 * 1000;
+const autoInstallKey = "ai_helper_macos_auto_install";
+
+function macUpdaterEnvironment(check = () => macRelease) {
+  const env = environment();
+  env.mac = env.api.isTauri = true;
+  env.invoke = (command, args) => {
+    assert.equal(command, "check_for_updates");
+    return check(args);
+  };
+  return env;
+}
+
+test("macOS update IPC works before login and passes only the version, progress channel and install mode", async () => {
+  const env = macUpdaterEnvironment(), calls = [], events = [];
+  env.window.__TAURI_INTERNALS__ = {};
+  env.invoke = async (command, args) => {
+    calls.push(command);
+    assert.equal(args.version, macRelease.latest_version);
+    if (command === "prepare_macos_update") {
+      assert.deepEqual(Object.keys(args).sort(), ["onEvent", "version"]);
+      args.onEvent.onmessage({ event: "Finished" });
+      return;
+    }
+    assert.deepEqual(Object.keys(args).sort(), ["automatic", "version"]);
+    return !args.automatic;
+  };
+  const api = new Harness("useAppUpdater", env).load("src/lib/api.ts");
+  await api.prepareMacosUpdate(macRelease.latest_version, event => events.push(event.event));
+  assert.deepEqual(events, ["Finished"]);
+  assert.deepEqual(calls, ["prepare_macos_update"]);
+  assert.equal(await api.installMacosUpdate(macRelease.latest_version, true), false);
+  assert.equal(await api.installMacosUpdate(macRelease.latest_version, false), true);
+  assert.deepEqual(calls, ["prepare_macos_update", "install_macos_update", "install_macos_update"]);
+});
+
+test("macOS starts unlocked, shares scheduled and manual checks, and stages only after verification", async () => {
+  const release = deferred(), prepared = deferred(), install = deferred();
+  let queries = 0;
+  const env = macUpdaterEnvironment(() => ++queries === 1 ? { ...macRelease, has_update: false } : release.promise);
+  env.impl.prepareMacosUpdate = () => prepared.promise;
+  env.impl.installMacosUpdate = () => install.promise;
+  const h = await ready("useAppUpdater", env);
+  assert.equal(h.tree.isBootCheckComplete, true);
+  assert.equal(h.tree.autoInstall, false);
+  h.replayEffects();
+  env.advance(100); await settle(h);
+  assert.equal(queries, 1);
+  assert.equal(env.notices.length, 0);
+  env.advance(macCheckInterval);
+  const manual = h.tree.checkForUpdates(true);
+  release.resolve(macRelease); await settle(h);
+  assert.equal(queries, 2);
+  assert.equal(env.count("prepareMacosUpdate"), 1);
+  assert.equal(env.count("downloadAndInstallUpdate"), 0);
+  const [version, onEvent] = env.calls.get("prepareMacosUpdate")[0];
+  assert.equal(version, macRelease.latest_version);
+  onEvent({ event: "Started", data: { source: "GitHub", contentLength: 200 } });
+  onEvent({ event: "Progress", data: { chunkLength: 80, downloaded: 80, totalBytes: 200 } });
+  await settle(h);
+  assert.equal(h.tree.downloadProgress, 40);
+  assert.equal(h.tree.progressBytes, 80);
+  assert.equal(h.tree.totalBytes, 200);
+  onEvent({ event: "Finished" });
+  h.tree.handleClose(); await settle(h);
+  assert.equal(h.tree.phase, "downloading");
+  await h.tree.handleInstall();
+  assert.equal(env.count("installMacosUpdate"), 0);
+
+  prepared.resolve(); await manual; await settle(h);
+  assert.equal(h.tree.isManualChecking, false);
+  assert.equal(h.tree.phase, "downloaded");
+  assert.equal(env.count("installMacosUpdate"), 0);
+  h.tree.handleClose(); await settle(h);
+  assert.equal(h.tree.phase, "downloaded");
+  await h.tree.checkForUpdates(true); await settle(h);
+  assert.equal(env.count("prepareMacosUpdate"), 1);
+  assert.equal(queries, 2);
+
+  // A title-bar click and a notification action can race before React re-renders.
+  const pending = h.tree.handleInstall();
+  env.notices.at(-1)[2].action.onClick();
+  await settle(h);
+  assert.equal(h.tree.phase, "installing");
+  assert.deepEqual(env.calls.get("installMacosUpdate"), [[version, false]]);
+  assert.equal(env.count("relaunch"), 0);
+  install.resolve(true); await pending; await settle(h);
+  assert.equal(h.tree.phase, "ready");
+  await h.tree.handleInstall();
+  await h.tree.checkForUpdates(true); await settle(h);
+  assert.equal(env.count("installMacosUpdate"), 1);
+  assert.equal(env.count("relaunch"), 1);
+  assert.equal(queries, 2);
+  h.unmount();
+  assert.equal(env.timers.size, 0);
+});
+
+test("macOS opt-in installs an existing download and persists across launches without restarting", async () => {
+  const env = macUpdaterEnvironment();
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.equal(h.tree.phase, "downloaded");
+  h.tree.setAutoInstall(true); await settle(h);
+  assert.equal(h.tree.autoInstall, true);
+  assert.equal(env.storage.get(autoInstallKey), "true");
+  assert.deepEqual(env.calls.get("installMacosUpdate"), [[macRelease.latest_version, true]]);
+  assert.equal(h.tree.phase, "ready");
+  h.unmount();
+
+  const next = await ready("useAppUpdater", env);
+  assert.equal(next.tree.autoInstall, true);
+  env.advance(100); await settle(next);
+  assert.equal(next.tree.phase, "ready");
+  assert.equal(env.count("installMacosUpdate"), 2);
+  assert.deepEqual(env.calls.get("installMacosUpdate")[1], [macRelease.latest_version, true]);
+  env.advance(macCheckInterval); await settle(next);
+  assert.equal(env.count("relaunch"), 0);
+  assert.equal(env.count("exit"), 0);
+  assert.equal(env.count("prepareMacosUpdate"), 2);
+  env.notices.at(-1)[2].action.onClick(); await settle(next);
+  assert.equal(env.count("relaunch"), 1);
+});
+
+test("macOS uses the latest auto-install preference when an in-flight download completes", async () => {
+  const env = macUpdaterEnvironment(), prepared = deferred();
+  env.storage.set(autoInstallKey, "true");
+  env.impl.prepareMacosUpdate = () => prepared.promise;
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.equal(h.tree.phase, "downloading");
+  h.tree.setAutoInstall(false);
+  prepared.resolve(); await settle(h);
+  assert.equal(h.tree.phase, "downloaded");
+  assert.equal(h.tree.autoInstall, false);
+  assert.notEqual(env.storage.get(autoInstallKey), "true");
+  assert.equal(env.count("installMacosUpdate"), 0);
+});
+
+test("macOS defers an automatic install that needs permission until explicit confirmation", async () => {
+  const env = macUpdaterEnvironment();
+  env.storage.set(autoInstallKey, "true");
+  env.impl.installMacosUpdate = (_version, automatic) => !automatic;
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.equal(h.tree.phase, "downloaded");
+  assert.equal(env.count("relaunch"), 0);
+  assert.deepEqual(env.calls.get("installMacosUpdate"), [[macRelease.latest_version, true]]);
+  await h.tree.handleInstall(); await settle(h);
+  assert.equal(h.tree.phase, "ready");
+  assert.equal(env.count("prepareMacosUpdate"), 1);
+  assert.deepEqual(env.calls.get("installMacosUpdate")[1], [macRelease.latest_version, false]);
+  assert.equal(env.count("relaunch"), 1);
+});
+
+test("macOS polls past a staged package and ignores its install notification after a newer build is verified", async () => {
+  let info = macRelease;
+  const checks = [];
+  const env = macUpdaterEnvironment(args => {
+    checks.push(args && { ...args });
+    if (checks.length > 1 && !args?.refresh) return { ...macRelease, source: "macos_prepared" };
+    return info;
+  });
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.deepEqual(checks, [undefined]);
+  const staleAction = env.notices.at(-1)[2].action;
+  env.advance(macCheckInterval); await settle(h);
+  assert.deepEqual(checks, [undefined, { refresh: true }]);
+  assert.equal(env.count("prepareMacosUpdate"), 1);
+  info = { ...macRelease, latest_version: "1.0.100" };
+  env.advance(macCheckInterval); await settle(h);
+  assert.deepEqual(checks, [undefined, { refresh: true }, { refresh: true }]);
+  assert.equal(env.count("prepareMacosUpdate"), 2);
+  assert.equal(h.tree.phase, "downloaded");
+  assert.equal(h.tree.backendInfo.latest_version, info.latest_version);
+  staleAction.onClick(); await settle(h);
+  assert.equal(env.count("installMacosUpdate"), 0);
+  env.notices.at(-1)[2].action.onClick(); await settle(h);
+  assert.deepEqual(env.calls.get("installMacosUpdate"), [[info.latest_version, false]]);
+});
+
+test("macOS retries failed verification and installation without relaunching on either failure", async () => {
+  const env = macUpdaterEnvironment();
+  env.impl.prepareMacosUpdate = (_version, onEvent) => {
+    onEvent({ event: "Finished" });
+    throw new Error("更新包验证失败");
+  };
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.equal(h.tree.phase, "error");
+  assert.match(h.tree.errorMessage, /更新包验证失败/);
+  await h.tree.handleInstall();
+  assert.equal(env.count("installMacosUpdate"), 0);
+  env.impl.prepareMacosUpdate = () => undefined;
+  h.tree.handleRetry(); await settle(h);
+  assert.equal(h.tree.phase, "downloaded");
+  env.impl.installMacosUpdate = () => { throw new Error("安装失败"); };
+  await h.tree.handleInstall(); await settle(h);
+  assert.equal(h.tree.phase, "error");
+  assert.match(h.tree.errorMessage, /安装失败/);
+  assert.equal(env.count("relaunch"), 0);
+  env.impl.installMacosUpdate = () => true;
+  h.tree.handleRetry(); await settle(h);
+  assert.equal(h.tree.phase, "downloaded");
+  await h.tree.handleInstall(); await settle(h);
+  assert.equal(h.tree.phase, "ready");
+  assert.equal(env.count("relaunch"), 1);
+});
+
+test("macOS restores the restart action after a WebView reload without another download", async () => {
+  const env = macUpdaterEnvironment(() => ({ ...macRelease, source: "macos_installed" }));
+  env.storage.set(autoInstallKey, "true");
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.equal(h.tree.phase, "ready");
+  assert.equal(h.tree.backendInfo.latest_version, macRelease.latest_version);
+  await h.tree.checkForUpdates(true); await settle(h);
+  assert.equal(env.count("prepareMacosUpdate"), 0);
+  assert.equal(env.count("installMacosUpdate"), 0);
+  assert.equal(env.count("relaunch"), 0);
+  env.notices.at(-1)[2].action.onClick(); await settle(h);
+  assert.equal(env.count("relaunch"), 1);
+});
+
+test("macOS reports relaunch failure without force-quitting or reinstalling", async () => {
+  const env = macUpdaterEnvironment();
+  env.impl.relaunch = () => { throw new Error("relaunch failed"); };
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  await h.tree.handleInstall(); await settle(h);
+  assert.equal(h.tree.phase, "ready");
+  assert.equal(env.count("exit"), 0);
+  assert.equal(env.notices.at(-1)[0], "error");
+  env.impl.relaunch = () => undefined;
+  await h.tree.handleRestart(); await settle(h);
+  assert.equal(env.count("relaunch"), 2);
+  assert.equal(env.count("installMacosUpdate"), 1);
+});
+
+test("macOS reports automatic manifest verification errors and refuses unsigned downloads", async () => {
+  const env = macUpdaterEnvironment(() => { throw "更新清单验证失败：签名不匹配"; });
+  env.storage.set(autoInstallKey, "true");
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.equal(h.tree.phase, "error");
+  assert.match(h.tree.errorMessage, /更新清单验证失败/);
+  assert.equal(env.notices.at(-1)[0], "error");
+  for (const manifest_verified of [undefined, false]) {
+    env.invoke = async () => ({ ...macRelease, manifest_verified });
+    await h.tree.checkForUpdates(true); await settle(h);
+    assert.equal(h.tree.phase, "error");
+  }
+  assert.equal(env.count("prepareMacosUpdate"), 0);
+  assert.equal(env.count("installMacosUpdate"), 0);
+});
+
+test("macOS restores verified DMGs and distinguishes manual replacement from a completed install", async () => {
+  const env = macUpdaterEnvironment(() => ({ ...macRelease, source: "macos_prepared" }));
+  env.storage.set(autoInstallKey, "true");
+  env.impl.installMacosUpdate = () => false;
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.equal(h.tree.phase, "downloaded");
+  assert.deepEqual(env.calls.get("installMacosUpdate"), [[macRelease.latest_version, true]]);
+  assert.match(env.notices.at(-1)[1], /手动安装/);
+  await h.tree.handleInstall(); await settle(h);
+  assert.deepEqual(env.calls.get("installMacosUpdate")[1], [macRelease.latest_version, false]);
+  assert.equal(h.tree.phase, "opened");
+  const notice = env.notices.at(-1);
+  assert.match(notice[1], /已打开/);
+  assert.match(notice[2].description, /退出 AI Helper.*拖入.*应用程序/);
+  assert.doesNotMatch(notice[1] + notice[2].description, /已安装|重启/);
+  await h.tree.checkForUpdates(true); await settle(h);
+  env.advance(macCheckInterval); await settle(h);
+  assert.equal(h.tree.phase, "opened");
+  assert.equal(env.count("prepareMacosUpdate"), 0);
+  assert.equal(env.count("installMacosUpdate"), 2);
+  assert.equal(env.count("relaunch"), 0);
+  assert.equal(env.count("exit"), 0);
+});
+
+test("macOS release links stay on the official TF49 repository", async () => {
+  const env = macUpdaterEnvironment();
+  const { releasePage } = new Harness("useAppUpdater", env).load("src/components/ForceUpdateModal.tsx");
+  assert.equal(releasePage({ ...macRelease, download_url: "https://example.com" }),
+    "https://github.com/TF49/AI-Helper/releases/tag/v1.0.94");
+  assert.equal(releasePage({ ...macRelease, latest_version: "../bad-version" }),
+    "https://github.com/TF49/AI-Helper/releases/latest");
+});
+
+test("offline macOS checks stay silent at startup and offer the official release page on manual retry", async () => {
+  const env = macUpdaterEnvironment(() => { throw new Error("GitHub 无法连接"); });
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  assert.equal(h.tree.phase, "idle");
+  assert.equal(h.tree.isBootCheckComplete, true);
+  assert.equal(env.notices.length, 0);
+  await h.tree.checkForUpdates(true); await settle(h);
+  assert.equal(h.tree.phase, "error");
+  env.notices.at(-1)[2].action.onClick();
+  assert.equal(env.calls.get("openUrl").at(-1)[0], "https://github.com/TF49/AI-Helper/releases/latest");
+  assert.equal(env.count("prepareMacosUpdate"), 0);
+});
+
+test("Windows retains its release link, startup-only schedule and restart countdown", async () => {
+  const env = environment();
+  env.api.isTauri = true;
+  let queries = 0, restarts = 0;
+  env.invoke = async () => { queries++; return { has_update: false, source: "signed-manifest" }; };
+  const h = await ready("useAppUpdater", env);
+  env.advance(100); await settle(h);
+  env.advance(24 * 60 * 60 * 1000); await settle(h);
+  assert.equal(queries, 1);
+  const modal = await ready("ForceUpdateModal", env, { phase: "error", backendInfo: null });
+  assert.equal(findByTitle(modal.tree, "在 GitHub Releases 页面查看").props.href,
+    "https://github.com/TF49/AI-Helper/releases/latest");
+  modal.render({ phase: "ready", onRestart: () => { restarts++; } });
+  env.advance(1000); await settle(modal);
+  env.advance(1000); await settle(modal);
+  assert.equal(restarts, 1);
+});
+
 const rawWallet = (extra = {}) => {
 
   const quota = extra.quota !== undefined ? extra.quota : 1234567;
@@ -359,7 +700,7 @@ const rawWallet = (extra = {}) => {
 
   const quota_per_unit = 500000;
 
-  const rmb_to_usd_rate = 4.0;
+  const rmb_to_usd_rate = 1.0;
 
   const quota_usd = typeof quota === "number" ? quota / quota_per_unit : 0;
 
@@ -399,7 +740,82 @@ const rawWallet = (extra = {}) => {
 
 
 
-test("wallet cards display USD balances only using 1:4 rate and 500k quota per unit", async () => {
+async function themeHarness() {
+  const env = environment();
+  const root = { dataset: {}, classList: { toggle(name, active) { root[name] = active; } } };
+  const media = { matches: false, addEventListener(_, fn) { this.change = fn; }, removeEventListener() {} };
+  env.window.document = { documentElement: root };
+  env.window.matchMedia = () => media;
+  env.window.localStorage = {
+    getItem: key => env.storage.get(key) ?? null,
+    setItem: (key, value) => env.storage.set(key, value),
+  };
+  env.storage.set("ai-helper-theme", "system");
+  const h = await ready("ThemeProvider", env);
+  const setGroup = group => {
+    env.authContext.wallet = rawWallet({ group });
+    h.render();
+  };
+  return { h, env, root, media, setGroup, theme: () => h.tree.props.value };
+}
+
+test("SVIP follows the signed-in account, restores the base mode and keeps skin choices separate", async () => {
+  const { h, env, root, media, setGroup, theme } = await themeHarness();
+  const { SVIP_SKINS } = h.load("src/lib/svipSkins.ts");
+  assert.ok(new Set(SVIP_SKINS.map(s => s.id)).size >= 6);
+  assert.equal(root.light, true);
+  env.storage.set("ai-helper-theme-svip-1", "invalid");
+  for (const group of [null, "default", "VIP", "SVIP-codex", "not-svip", ""]) {
+    setGroup(group);
+    assert.equal(theme().isSvip, false);
+    assert.equal(root.dataset.svipSkin, undefined);
+  }
+  setGroup("  sVip ");
+  assert.equal(root.dataset.svipSkin, SVIP_SKINS[0].id);
+  assert.equal(root.dark, true);
+  for (const skin of SVIP_SKINS) {
+    theme().setSkin(skin); h.flush();
+    assert.equal(root.dataset.svipSkin, skin.id);
+  }
+  assert.equal(env.storage.get("ai-helper-theme"), "system");
+  env.changeAuth(null); h.render();
+  assert.equal(root.light, true);
+  assert.equal(root.dataset.svipSkin, undefined);
+  media.matches = true; media.change(); h.flush();
+  assert.equal(root.dark, true);
+  env.changeAuth(2); setGroup("svip");
+  assert.equal(root.dataset.svipSkin, SVIP_SKINS[0].id);
+  env.changeAuth(1); setGroup("svip");
+  assert.equal(root.dataset.svipSkin, SVIP_SKINS.at(-1).id);
+  theme().setTheme("light"); h.flush();
+  setGroup("SVIP");
+  assert.equal(root.light, true);
+  assert.equal(root.dataset.svipSkin, undefined);
+  env.changeAuth(1); setGroup("SVIP");
+  assert.equal(root.dataset.svipSkin, SVIP_SKINS.at(-1).id);
+  setGroup("default");
+  assert.equal(root.light, true);
+  assert.equal(root.dataset.svipSkin, undefined);
+});
+
+test("member wallet labels SVIP separately and never applies an additional discount to points", async () => {
+  const env = environment();
+  env.authContext.wallet = rawWallet({ group: "svip", quota: 500000 });
+  const h = await ready("PersonalCenterPanel", env);
+  assert.match(textOf(h.tree), /SVIP 会员/);
+  assert.match(textOf(h.tree), /你已享有 SVIP/);
+  assert.match(textOf(h.tree), /\$1\.0000/);
+  const mock = h.load("src/lib/api.ts");
+  const wallet = await mock.getUserWallet();
+  assert.equal(wallet.rmb_to_usd_rate, 1);
+  assert.equal(wallet.quota_usd, wallet.quota_cny);
+  assert.equal(wallet.used_quota_usd, wallet.used_quota_cny);
+  env.authContext.wallet = rawWallet({ group: "SVIP-codex" }); h.render();
+  assert.match(textOf(h.tree), /标准用户/);
+  assert.doesNotMatch(textOf(h.tree), /你已享有 SVIP/);
+});
+
+test("wallet cards display USD balances only using 1:1 rate and 500k quota per unit", async () => {
 
   for (const component of ["AccountBalanceCard", "PersonalCenterPanel"]) {
 
@@ -413,11 +829,11 @@ test("wallet cards display USD balances only using 1:4 rate and 500k quota per u
 
       quota_usd: 163638029 / 500000,
 
-      quota_cny: (163638029 / 500000) / 4,
+      quota_cny: 163638029 / 500000,
 
       used_quota_usd: 380572158 / 500000,
 
-      used_quota_cny: (380572158 / 500000) / 4,
+      used_quota_cny: 380572158 / 500000,
 
       request_count: 22649,
 
@@ -431,13 +847,29 @@ test("wallet cards display USD balances only using 1:4 rate and 500k quota per u
 
     // 余额只显示美元，不显示人民币换算金额
     assert.ok(!text.includes("≈ ¥") && !text.includes("= ¥"), `${component} should not display a CNY amount`);
-    assert.ok(!text.includes("81.82"), `${component} should not display the CNY balance`);
+    if (component === "PersonalCenterPanel") assert.match(text, /¥1 = \$1 额度.*500,000 点/);
 
   }
 
 });
 
 
+
+test("an unconfirmed wallet never looks like zero or a full quota pool", async () => {
+  for (const component of ["PersonalCenterPanel", "AccountBalanceCard"]) {
+    const env = environment();
+    env.authContext.wallet = null;
+    env.authContext.walletError = "offline";
+    const h = await ready(component, env);
+    assert.match(textOf(h.tree), /余额未确认/);
+    assert.doesNotMatch(textOf(h.tree), /\$0\.0000|100\.0%|标准用户/);
+    env.authContext.wallet = rawWallet({ quota_usd: 0, used_quota_usd: 0 });
+    env.authContext.walletError = null;
+    h.render();
+    assert.match(textOf(h.tree), /\$0\.0000/);
+    assert.doesNotMatch(textOf(h.tree), /100\.0%/);
+  }
+});
 
 test("wallet balance copy copies USD amount to clipboard", async () => {
 
@@ -493,7 +925,7 @@ test("failed wallet refresh clears unknown balance and cannot announce successfu
   assert.ok(provider.capture.walletError.includes("unavailable"));
 });
 
-test("usage logs show cost in USD and CNY at 1:4 rate and 500k points per USD", async () => {
+test("usage logs show cost in USD and CNY at 1:1 rate and 500k points per USD", async () => {
 
   const env = environment();
 
@@ -501,7 +933,11 @@ test("usage logs show cost in USD and CNY at 1:4 rate and 500k points per USD", 
 
     quota: 1250, prompt_tokens: 1, completion_tokens: 2, use_time: 1 };
 
-  env.impl.getUserUsageLogs = () => ({ items: [log], total: 1, page: 1, page_size: 20 });
+  const cutoffs = [];
+  env.impl.getUserUsageLogs = (params) => {
+    cutoffs.push(params.end_timestamp);
+    return { items: [log], total: 1, page: 1, page_size: 20 };
+  };
 
   const h = await ready("UsageLogsPanel", env);
 
@@ -509,7 +945,14 @@ test("usage logs show cost in USD and CNY at 1:4 rate and 500k points per USD", 
 
   assert.ok(text.includes("0.0025"), "Did not show USD cost for 1250 points");
 
-  assert.ok(text.includes("0.0006"), "Did not show CNY cost");
+  assert.match(text, /¥0\.0025/);
+  assert.match(text, /¥1 = \$1/);
+  assert.ok(!text.includes("0.0006"));
+  assert.match(text, /导出本页（\s*1\s*条）/);
+  env.advance(60_000);
+  await findByTitle(h.tree, "刷新日志").props.onClick();
+  await settle(h);
+  assert.equal(cutoffs.at(-1), cutoffs[0] + 60);
 
 });
 
@@ -527,6 +970,21 @@ test("shared pricing rejects missing/invalid/expired/future rates and requires h
   assert.ok(getGroupSwitchError(valid, "target", false, 100));
   assert.equal(getGroupSwitchError(valid, "target", true, 100), null);
   assert.equal(getValidGroupRatio(createGroupPricing({ ...pricing(), success: false }, 100), "target", 100), null);
+});
+
+test("only the wallet SVIP group can override base rates, independent of cached pricing identity", async () => {
+  const { createGroupPricing, getValidGroupRatio } = (await ready("TokenSelectModal")).groupPricing;
+  const rates = { ...pricing(3), user_group: "svip", svip_group_ratio: { target: 0.7, exclusive: 0.5 } };
+  for (const group of [undefined, null, "default", "vip", "SVIP-codex"]) {
+    const snapshot = createGroupPricing(rates, 100, group);
+    assert.equal(getValidGroupRatio(snapshot, "target", 100), 3);
+    assert.equal(getValidGroupRatio(snapshot, "exclusive", 100), null);
+  }
+  const member = createGroupPricing({ ...rates, user_group: "default" }, 100, " SVip ");
+  assert.equal(getValidGroupRatio(member, "target", 100), 0.7);
+  assert.equal(getValidGroupRatio(member, "default", 100), 1);
+  const invalid = createGroupPricing({ ...rates, svip_group_ratio: { target: -1 } }, 100, "svip");
+  assert.equal(getValidGroupRatio(invalid, "target", 100), null);
 });
 
 test("token list late success/error cannot refill a closed window or overwrite a newer request", async () => {
@@ -668,6 +1126,38 @@ async function monitorEditor(env = environment()) {
   await h.capture.handleInitiateSwitchGroup("target"); await settle(h);
   return h;
 }
+
+test("wallet changes reprice both editors locally, reset consent and stop stale submissions", async () => {
+  for (const openEditor of [monitorEditor, tokenEditor]) {
+    const env = environment();
+    env.impl.getPricingData = () => ({ ...pricing(3), user_group: "svip", svip_group_ratio: { target: 0.7 } });
+    const h = await openEditor(env);
+    const submit = () => (h.capture.handleConfirmSwitchGroup ?? h.capture.handleSaveTokenGroup)();
+    const loadedAt = h.capture.pricingInfo.loadedAt;
+    const reads = env.count("getPricingData");
+    assert.equal(h.capture.pricingInfo.groupRatio.target, 3);
+    await assert.rejects(submit(), /高倍率/);
+    if (openEditor === monitorEditor) h.capture.setSwitchModalState(s => ({ ...s, ackHighRatio: true }));
+    else h.capture.setRateConfirmed(true);
+    h.flush();
+    env.now += 1000;
+    env.authContext.wallet = rawWallet({ group: "svip" });
+    h.render();
+    assert.equal(h.capture.pricingInfo.groupRatio.target, 0.7);
+    assert.equal(h.capture.pricingInfo.loadedAt, loadedAt);
+    const wait = deferred();
+    env.impl.getUserAvailableGroups = () => wait.promise;
+    const pending = submit();
+    env.authContext.wallet = rawWallet({ group: "default" });
+    h.render();
+    wait.resolve(["target"]);
+    await assert.rejects(pending, /费率已变化/);
+    await assert.rejects(submit(), /高倍率/);
+    assert.equal(env.count("getPricingData"), reads);
+    assert.equal(env.count("updateUserTokenGroup"), 0);
+    h.unmount();
+  }
+});
 
 function monitorBindingEnvironment() {
   const env = environment();
@@ -1923,6 +2413,25 @@ async function finishGroupChecks(h) {
   await settle(h);
 }
 
+test("picker uses the latest wallet for late pricing and never grants a group from a discount", async () => {
+  const env = environment(), wait = deferred();
+  env.impl.getPricingData = () => wait.promise;
+  const h = await groupPicker(env, ["workbuddy"]);
+  env.authContext.wallet = rawWallet({ group: "svip" });
+  h.render();
+  wait.resolve({ ...pricing(3), svip_group_ratio: { target: 0.7, exclusive: 0.5 } });
+  await settle(h);
+  assert.match(textOf(h.tree), /target3×SVIP 0\.7×/);
+  assert.doesNotMatch(textOf(h.tree), /exclusive/);
+  env.authContext.wallet = null;
+  h.render();
+  assert.match(textOf(h.tree), /target3×/);
+  assert.doesNotMatch(textOf(h.tree), /SVIP 0\.7×/);
+  assert.equal(env.count("getPricingData"), 1);
+  assert.equal(env.count("getUserAvailableGroups"), 1);
+  h.unmount();
+});
+
 test("picker shows only authorized compatible groups and does nothing until a row is chosen", async () => {
   const env = environment();
   env.impl.getUserAvailableGroups = () => ["target", "auto", "target", "  ", "Claude code Max【DR】", "private"];
@@ -2231,6 +2740,47 @@ test("a running Cursor connection on a different port still needs attention on t
     current_bridge_target: "http://127.0.0.1:8969" });
   const cards = await lobbyCards({ detected: ["cursor"], configs: { cursor: written }, env });
   assert.equal(cards["cursor-ide"].attention.actionLabel, "重试连接");
+});
+
+test("SVIP home shows six clients even with more apps collapsed and batches only installed targets", async () => {
+  const env = environment();
+  env.authContext.wallet = rawWallet({ group: " SvIp " });
+  env.storage.set("ai_helper_more_apps_expanded", "false");
+  const lobby = await mountLobby({
+    env, detected: ["workbuddy", "claude_desktop", "codex", "chatgpt", "cursor"],
+    configs: { workbuddy: written, claude: written },
+  });
+  assert.equal(lobby.nodes("AgentCard").length, 6);
+  assert.equal(lobby.card("workbuddy-app").detection, "present");
+  assert.equal(lobby.card("workbuddy-app").agent.status, "installed");
+  assert.equal(lobby.card("claude-cli").detection, "missing");
+  assert.equal(lobby.card("cursor-ide").detection, "present");
+  assert.equal(lobby.card("cursor-ide").agent.status, "unconfigured");
+  const button = findButton(lobby.h.tree, "一键配置所有软件");
+  assert.equal(button.props.disabled, false);
+  button.props.onClick(); await settle(lobby.h);
+  assert.deepEqual([...lobby.nodes("InitializationModal")[0].props.targets].sort(),
+    ["chatgpt", "cursor", "workbuddy"]);
+  lobby.h.unmount();
+});
+
+test("SVIP home distinguishes failed detection from an empty scan and recovers on recheck", async () => {
+  const env = environment();
+  env.authContext.wallet = rawWallet({ group: "svip" });
+  const lobby = await mountLobby({ env });
+  const batch = () => findButton(lobby.h.tree, "一键配置所有软件");
+  assert.equal(lobby.card("workbuddy-app").detection, "missing");
+  assert.equal(batch().props.disabled, true);
+  const scan = env.api.detectAllAppPaths;
+  env.api.detectAllAppPaths = async () => { throw Error("unavailable"); };
+  lobby.card("workbuddy-app").onRecheck(); await settle(lobby.h);
+  assert.equal(lobby.card("workbuddy-app").detection, "unknown");
+  assert.equal(batch().props.disabled, true);
+  env.api.detectAllAppPaths = async () => (await scan()).map(info => ({ ...info, exists: info.app_type === "workbuddy" }));
+  lobby.card("workbuddy-app").onRecheck(); await settle(lobby.h);
+  assert.equal(lobby.card("workbuddy-app").detection, "present");
+  assert.equal(batch().props.disabled, false);
+  lobby.h.unmount();
 });
 
 test("batch uses the same picker for each installed client, with WorkBuddy replacement disclosed", async () => {

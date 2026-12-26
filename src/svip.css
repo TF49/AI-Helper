@@ -1,0 +1,357 @@
+/* Each preview inherits its own palette. Only the account skin on <html> themes the application. */
+[data-svip-skin="obsidian"] {
+  --ink: #0d0d0e;
+  --panel: #1b1a19;
+  --tint: #ab7737;
+  --gold: #edc986;
+  --shine: #fff1c9;
+  --subtle: #b9b2a8;
+  --curve: 18px;
+  --art: url("./assets/skins/obsidian.svg");
+  --display: Georgia, "Songti SC", serif;
+}
+[data-svip-skin="jade"] {
+  --ink: #071211;
+  --panel: #102320;
+  --tint: #1f9376;
+  --gold: #debf7e;
+  --shine: #fff0ba;
+  --subtle: #a3bfb5;
+  --curve: 22px;
+  --art: url("./assets/skins/jade.svg");
+  --display: "Songti SC", SimSun, Georgia, serif;
+}
+[data-svip-skin="orbit"] {
+  --ink: #070d1a;
+  --panel: #131e34;
+  --tint: #356ace;
+  --gold: #f2d99d;
+  --shine: #fff9eb;
+  --subtle: #acbcd8;
+  --curve: 26px;
+  --art: url("./assets/skins/orbit.svg");
+  --display: "Avenir Next", "Segoe UI", sans-serif;
+}
+[data-svip-skin="deco"] {
+  --ink: #160a0e;
+  --panel: #2c141c;
+  --tint: #bc354c;
+  --gold: #f1af88;
+  --shine: #ffe6c9;
+  --subtle: #d4afb1;
+  --curve: 8px;
+  --art: url("./assets/skins/deco.svg");
+  --display: Didot, "Bodoni MT", Georgia, "Songti SC", serif;
+}
+[data-svip-skin="prism"] {
+  --ink: #100b19;
+  --panel: #241934;
+  --tint: #9561dc;
+  --gold: #f7cba7;
+  --shine: #fff1e1;
+  --subtle: #c4b3d8;
+  --curve: 15px;
+  --art: url("./assets/skins/prism.svg");
+  --display: "Avenir Next", "Segoe UI", sans-serif;
+}
+[data-svip-skin="carbon"] {
+  --ink: #0a0c0f;
+  --panel: #1b1e22;
+  --tint: #ed670d;
+  --gold: #ffad3c;
+  --shine: #ffdb7a;
+  --subtle: #b8bbc1;
+  --curve: 5px;
+  --art: url("./assets/skins/carbon.svg");
+  --display: "SF Mono", Consolas, monospace;
+}
+
+/* The full membership card and the theme chooser share the same artwork and type. */
+.skin-hero, .skin-option {
+  display: block;
+  position: relative;
+  width: 100%;
+  text-align: left;
+  container-type: inline-size;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.skin-hero {
+  max-width: 380px;
+  margin-inline: auto;
+  border-radius: var(--curve);
+  box-shadow: 0 14px 36px -20px #000;
+}
+.skin-card {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  aspect-ratio: 600 / 280;
+  align-items: flex-start;
+  justify-content: space-between;
+  background: var(--ink) var(--art) center / cover no-repeat;
+  color: var(--gold);
+  border-radius: inherit;
+  padding: 6% 7% 5.6%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 36%, transparent);
+  line-height: 1;
+}
+.skin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.45cqw;
+  font-weight: 600;
+  font-size: 3.35cqw;
+  letter-spacing: .18em;
+}
+.skin-brand img { width: 7cqw !important; height: 7cqw !important; }
+.skin-lettering {
+  font: 500 13.6cqw/1 var(--display);
+  letter-spacing: .035em;
+  background: linear-gradient(118deg, var(--gold), var(--shine) 42%, var(--gold) 77%, var(--shine));
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+.skin-card[data-svip-skin="carbon"] .skin-lettering { font-weight: 900; font-style: italic; }
+.skin-card[data-svip-skin="prism"] .skin-lettering { font-weight: 700; letter-spacing: -.03em; }
+.skin-card[data-svip-skin="orbit"] .skin-lettering { font-size: 12.5cqw; font-weight: 300; }
+.skin-name { font-size: 3.7cqw; font-weight: 500; letter-spacing: .18em; }
+.skin-change {
+  position: absolute;
+  bottom: 8%;
+  right: 5%;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--shine);
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: #060606a1;
+  border: 1px solid #ffffff40;
+}
+.skin-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  letter-spacing: .06em;
+  font-weight: 700;
+  color: #f3d195;
+  background: #201d17;
+  border: 1px solid #665134;
+}
+.skin-popover {
+  position: relative;
+  z-index: 115;
+  width: min(552px, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 18px;
+  background: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+  border: 1px solid hsl(var(--border));
+  box-shadow: 0 16px 60px #0005;
+}
+.skin-close {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  padding: 7px;
+  border-radius: 8px;
+}
+.skin-gallery h2 svg { color: var(--gold, #b68432); }
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 6px;
+  margin: 10px 0;
+}
+.skin-option .skin-name { font-size: clamp(10px, 5.3cqw, 14px); letter-spacing: .05em; }
+.skin-option[aria-pressed="true"] { outline: 2px solid var(--gold, #b58b44); outline-offset: 3px; }
+.skin-check {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 8px;
+  top: 8px;
+  width: 20px;
+  height: 20px;
+  color: #180e02;
+  background: var(--gold);
+  border-radius: 50%;
+  box-shadow: 0 1px 8px #0007;
+}
+.skin-standard {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.skin-standard > span { margin-right: auto; }
+.skin-standard button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+}
+.skin-standard button:is(:hover,[aria-pressed="true"]), .skin-close:hover { background: hsl(var(--muted)); }
+.skin-standard button[aria-pressed="true"] { color: hsl(var(--primary)); }
+:is(.skin-hero, .skin-trigger, .skin-option, .skin-standard button, .skin-close):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.skin-hero:hover, .skin-option:hover, .skin-trigger:hover { filter: brightness(1.13); }
+@media (prefers-reduced-motion: no-preference) {
+  .skin-hero, .skin-trigger, .skin-option { transition: filter .18s, transform .18s; }
+  .skin-option:hover { transform: translateY(-2px); }
+}
+@media (max-width: 680px) {
+  .skin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .skin-standard { flex-wrap: wrap; }
+  .skin-standard > span { width: 100%; }
+}
+
+/* Shared dark surfaces, including Radix portals mounted outside the app root. */
+html[data-svip-skin] {
+  color-scheme: dark;
+  --primary: 39 76% 73%;
+  --primary-foreground: 30 15% 9%;
+  --ring: var(--primary);
+  --popover: 34 7% 10%;
+  --border: 36 14% 23%;
+  --muted: 35 5% 17%;
+  --soft-gold: color-mix(in srgb, var(--gold) 11%, transparent);
+  --stroke: color-mix(in srgb, var(--gold) 19%, transparent);
+  --foil: linear-gradient(112deg, var(--gold), var(--shine) 52%, var(--gold));
+  --face: linear-gradient(117deg, color-mix(in srgb, var(--tint) 7%, var(--panel)), var(--panel) 67%);
+}
+html[data-svip-skin] .app-background {
+  background:
+    radial-gradient(ellipse 75% 80% at 22% 12%, color-mix(in srgb, var(--tint) 19%, transparent), transparent 72%),
+    radial-gradient(ellipse 55% 75% at 98% 100%, var(--soft-gold), transparent 82%),
+    var(--ink);
+  color: #efece7;
+}
+html[data-svip-skin] .app-background > .pointer-events-none { display: none; }
+html[data-svip-skin] .skin-trigger {
+  background: var(--soft-gold);
+  border-color: var(--stroke);
+  color: var(--gold);
+}
+html[data-svip-skin] aside {
+  background: linear-gradient(transparent, #0002 18%, #0002 86%, transparent);
+}
+html[data-svip-skin] aside [aria-current="page"] {
+  background: var(--soft-gold);
+  box-shadow: inset 0 0 0 1px var(--stroke);
+  color: var(--gold);
+  border-radius: min(16px, var(--curve));
+}
+html[data-svip-skin] :is(.dark\:text-gray-400, .dark\:text-slate-400, .text-slate-400,
+  .dark\:text-gray-500, .dark\:text-slate-500) { color: var(--subtle); }
+html[data-svip-skin] :is(.dark\:text-slate-300, .dark\:text-gray-300) {
+  color: color-mix(in srgb, var(--subtle), white 46%);
+}
+html[data-svip-skin] :is(.skin-popover, .dark\:bg-neutral-900, .dark\:bg-neutral-900\/95,
+  .dark\:bg-\[\#121524\], .dark\:bg-\[\#121626\]\/70, .dark\:bg-\[\#141724\],
+  .dark\:bg-\[\#181c30\], .dark\:bg-\[\#1a1f33\], .dark\:bg-\[\#161a2e\],
+  .dark\:bg-\[\#161a2e\]\/95, .dark\:bg-slate-900\/60, [data-agent-card]) {
+  background: var(--face);
+  border-color: var(--stroke);
+  border-radius: var(--curve);
+}
+html[data-svip-skin] :is(.dark\:text-blue-300, .dark\:text-blue-400, .dark\:text-indigo-300,
+  .dark\:text-indigo-400, .dark\:text-purple-400, .dark\:text-sky-400, .text-blue-500, .text-indigo-500) {
+  color: var(--gold);
+}
+html[data-svip-skin] :is(.dark\:bg-blue-500\/10, .dark\:bg-blue-500\/20, .dark\:bg-indigo-500\/15,
+  .dark\:bg-purple-500\/10, .dark\:bg-purple-500\/15, .dark\:bg-sky-500\/15, .account-group) {
+  background: var(--soft-gold);
+  border-color: var(--stroke);
+}
+html[data-svip-skin] :is(button, a):focus-visible { outline-color: var(--gold); }
+html[data-svip-skin] :is(.agent-lobby, .account-page) h1 { color: var(--shine); }
+html[data-svip-skin] [data-agent-card]:hover {
+  border-color: color-mix(in srgb, var(--gold) 49%, transparent);
+}
+html[data-svip-skin] [data-agent-card] .tactile-button {
+  --button-surface-start: var(--soft-gold);
+  --button-surface-end: transparent;
+  --button-text-start: var(--shine);
+  --button-text-end: var(--gold);
+  --button-highlight-strength: .23;
+  --button-shadow-strength: .28;
+  border-radius: min(var(--curve), 14px);
+}
+html[data-svip-skin] [data-agent-card][data-size="primary"] .tactile-button {
+  --button-surface-start: var(--shine);
+  --button-surface-end: var(--gold);
+  --button-text-start: #150f06;
+  --button-text-end: #251807;
+  --button-shadow-strength: .14;
+}
+html[data-svip-skin] .tactile-button .button-inner {
+  clip-path: none;
+  box-shadow: inset 0 0 0 1px var(--stroke);
+}
+html[data-svip-skin] .tactile-button:hover .button-inner { filter: brightness(1.12); }
+html[data-svip-skin] .tactile-button .button-inner span {
+  font-weight: 600;
+  letter-spacing: 0;
+  text-shadow: none;
+}
+html[data-svip-skin] :is(.wallet-symbol, .wallet-topup, .wallet-remaining, button.bg-blue-600:not([style*="background-color"])) {
+  background: var(--foil);
+  color: #191104;
+  box-shadow: none;
+}
+html[data-svip-skin] .account-wallet {
+  background: linear-gradient(118deg, var(--soft-gold), transparent 50%), var(--panel);
+  border-color: var(--stroke);
+  border-radius: var(--curve);
+}
+html[data-svip-skin] .account-page :is(.bg-indigo-500, .bg-blue-500) { background: var(--gold); }
+html[data-svip-skin] .account-page .bg-indigo-500\/15 { background: var(--soft-gold); }
+html[data-svip-skin] .profile-banner > .pointer-events-none {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  filter: none;
+  background: var(--art) center right / auto 210% no-repeat;
+  opacity: .42;
+  mask-image: linear-gradient(270deg, transparent, black 240px, transparent 480px);
+}
+
+/* Individual editions change materials, edges and typography as well as tint. */
+html:is([data-svip-skin="jade"], [data-svip-skin="deco"]) .agent-lobby h1 {
+  font-family: var(--display);
+  letter-spacing: .02em;
+}
+html[data-svip-skin="jade"] [data-agent-card] { border-radius: 3px var(--curve); }
+html[data-svip-skin="jade"] [data-agent-card] .tactile-button { border-radius: 5px 15px; }
+html[data-svip-skin="orbit"] [data-agent-card] {
+  background: radial-gradient(circle at 100% 0%, #3267bb38, transparent 55%), var(--panel);
+  border-color: #90b5ff3b;
+}
+html[data-svip-skin="orbit"] [data-agent-card] .tactile-button { border-radius: 40px; }
+html[data-svip-skin="deco"] [data-agent-card] {
+  box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px var(--soft-gold);
+}
+html[data-svip-skin="prism"] [data-agent-card] {
+  background: linear-gradient(130deg, #976bdc1a 24%, transparent 24% 72%, #976bdc0c 72%), var(--face);
+  border-color: #dab2ff3b;
+}
+html[data-svip-skin="carbon"] [data-agent-card] {
+  background: repeating-linear-gradient(125deg, transparent 0 4px, #0001 4px 6px), var(--face);
+  border-top: 2px solid var(--gold);
+}
+html[data-svip-skin="carbon"] [data-agent-card] h3 { font-family: var(--display); }
