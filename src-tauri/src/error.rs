@@ -2,8 +2,13 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum AppError {
-    #[error("IO 错误: {0}")]
+    #[error("{message}: {0}", message = if .0.kind() == std::io::ErrorKind::PermissionDenied { "权限不足，请检查文件和所在目录的读写权限" } else { "IO 错误" })]
     Io(#[from] std::io::Error),
+    #[error("配置回读校验失败（{path:?}）：{reason}")]
+    FileVerification {
+        path: std::path::PathBuf,
+        reason: String,
+    },
     #[cfg_attr(windows, allow(dead_code))]
     #[error("文件已替换，但目录持久化未确认（{path:?}）: {source}")]
     FileCommittedButNotDurable {
@@ -61,7 +66,10 @@ impl AppError {
     /// An error for a backup path does not mean the primary file was committed.
     pub fn file_was_committed(&self, path: &std::path::Path) -> bool {
         match self {
-            Self::FileCommittedButNotDurable {
+            Self::FileVerification {
+                path: committed, ..
+            }
+            | Self::FileCommittedButNotDurable {
                 path: committed, ..
             } => committed == path,
             Self::Transaction { primary, .. } => primary.file_was_committed(path),

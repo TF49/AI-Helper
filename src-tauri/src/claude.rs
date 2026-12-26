@@ -54,7 +54,7 @@ fn onboarding_marker_path() -> Result<PathBuf, AppError> {
 /// Set `hasCompletedOnboarding: true` in the state file at `state`, keeping
 /// every other field and their order. Returns whether the file was changed.
 /// A file that is not a JSON object is left alone and reported as an error.
-fn mark_onboarding_complete_at(state: &Path) -> Result<bool, AppError> {
+fn skip_onboarding_at(state: &Path, marker: &Path) -> Result<bool, AppError> {
     crate::safe_fs::with_file_lock(state, || {
         let raw = crate::safe_fs::read_optional_no_recovery_locked(state)?;
         let mut root = match raw.as_deref() {
@@ -71,68 +71,53 @@ fn mark_onboarding_complete_at(state: &Path) -> Result<bool, AppError> {
             return Ok(false);
         }
         object.insert(ONBOARDING_FIELD.into(), Value::Bool(true));
-        crate::safe_fs::atomic_write_locked(state, serde_json::to_vec_pretty(&root)?)?;
-        Ok(true)
-    })
-}
-
-/// Remove `hasCompletedOnboarding` from the state file at `state`, so the
-/// CLI shows its sign-in flow again. Returns whether the file was changed.
-fn clear_onboarding_at(state: &Path) -> Result<bool, AppError> {
-    crate::safe_fs::with_file_lock(state, || {
-        let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(state)? else {
-            return Ok(false);
-        };
-        let mut root: Value = serde_json::from_slice(&raw)
-            .map_err(|_| AppError::Other("~/.claude.json 不是有效的 JSON，未修改".into()))?;
-        let Some(object) = root.as_object_mut() else {
-            return Ok(false);
-        };
-        if object.remove(ONBOARDING_FIELD).is_none() {
-            return Ok(false);
+        let bytes = serde_json::to_vec_pretty(&root)?;
+        // The state lock also serializes the ownership marker. Make sure we
+        // can record the change before skipping the user's sign-in prompt.
+        let create_marker = crate::safe_fs::read_optional_no_recovery_locked(marker)?.is_none();
+        if create_marker {
+            crate::safe_fs::atomic_write_locked(marker, b"")?;
         }
-        crate::safe_fs::atomic_write_locked(state, serde_json::to_vec_pretty(&root)?)?;
+        if let Err(error) = crate::safe_fs::atomic_write_locked(state, bytes) {
+            if create_marker && !error.file_was_committed(state) {
+                crate::safe_fs::remove_file_locked(marker).map_err(|rollback| {
+                    AppError::Other(format!(
+                        "{error}；撤销 Claude Code 登录引导记录失败：{rollback}"
+                    ))
+                })?;
+            }
+            return Err(error);
+        }
         Ok(true)
     })
 }
 
-/// Skip the CLI's first-run sign-in flow, remembering in `marker` when it was
-/// AI Helper that did so. A user who had already completed onboarding is not
-/// marked: that state is theirs, and a later reset must not undo it.
-fn skip_onboarding_at(state: &Path, marker: &Path) -> Result<bool, AppError> {
-    if !mark_onboarding_complete_at(state)? {
-        return Ok(false);
-    }
-    if let Some(parent) = marker.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(marker, b"")?;
-    Ok(true)
-}
-
-/// Undo `skip_onboarding_at`, only when the marker says AI Helper set the
-/// field. Returns whether the sign-in flow was restored.
+/// Undo the skip only if AI Helper set it. A subsequent official login
+/// now owns the onboarding state. Read it under the same lock as the flag.
 fn restore_onboarding_at(state: &Path, marker: &Path) -> Result<bool, AppError> {
-    if !marker.exists() {
+    if crate::safe_fs::read_optional_no_recovery_locked(marker)?.is_none() {
         return Ok(false);
     }
-    // 用户后来自己登录了 Anthropic 官方账号：引导已经由官方流程完成，
-    // 不能再把它重置掉，只丢弃我们的归属记录。
-    if signed_in_officially(state) {
-        std::fs::remove_file(marker)?;
-        return Ok(false);
-    }
-    let changed = clear_onboarding_at(state)?;
-    std::fs::remove_file(marker)?;
-    Ok(changed)
-}
-
-fn signed_in_officially(state: &Path) -> bool {
-    std::fs::read(state)
-        .ok()
-        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
-        .and_then(|value| value.get("oauthAccount").cloned())
-        .is_some_and(|account| account.is_object() && !account.as_object().unwrap().is_empty())
+    crate::safe_fs::with_file_lock(state, || {
+        let mut changed = false;
+        if let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(state)? {
+            let mut root: Value = serde_json::from_slice(&raw)
+                .map_err(|_| AppError::Other("~/.claude.json 不是有效的 JSON，未修改".into()))?;
+            let object = root
+                .as_object_mut()
+                .ok_or_else(|| AppError::Other("~/.claude.json 不是 JSON 对象，未修改".into()))?;
+            let signed_in = object
+                .get("oauthAccount")
+                .and_then(Value::as_object)
+                .is_some_and(|account| !account.is_empty());
+            if !signed_in && object.remove(ONBOARDING_FIELD).is_some() {
+                crate::safe_fs::atomic_write_locked(state, serde_json::to_vec_pretty(&root)?)?;
+                changed = true;
+            }
+        }
+        crate::safe_fs::remove_file_locked(marker)?;
+        Ok(changed)
+    })
 }
 
 /// After configuring Claude Code: make a fresh CLI start straight into the
@@ -203,16 +188,18 @@ fn parse_claude_content(
 
 pub fn get_claude_config() -> Result<ClaudeConfig, AppError> {
     let path = claude_config_path()?;
-    let config_exists = path.exists();
+    let config_exists = path.try_exists()?;
 
     // 检查本地是否已安装 Claude Code CLI 或保存了自定义路径
     let claude_cli = crate::app_paths::detect_claude_cli_path();
     let saved_paths = crate::app_paths::load_app_paths();
 
-    let has_saved_path = saved_paths
-        .claude_cli_path
-        .as_deref()
-        .is_some_and(|p| !p.is_empty() && std::path::Path::new(p).exists());
+    // 早先的自动探测可能把 Claude 桌面版存成了 CLI 路径；它不是命令行版，不算数。
+    let has_saved_path = saved_paths.claude_cli_path.as_deref().is_some_and(|p| {
+        !p.is_empty()
+            && Path::new(p).exists()
+            && !crate::app_paths::is_claude_desktop_path(Path::new(p))
+    });
 
     let is_installed = config_exists || claude_cli.exists || has_saved_path;
 
@@ -266,10 +253,15 @@ pub fn merge_claude_settings(
             ))
         }
     };
-    let mut env = root
-        .remove("env")
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
+    let mut env = match root.remove("env") {
+        Some(Value::Object(env)) => env,
+        None => serde_json::Map::new(),
+        Some(_) => {
+            return Err(AppError::Other(
+                "Claude 配置中的 env 不是 JSON 对象，已停止写入以免丢失原有设置".into(),
+            ))
+        }
+    };
     env.insert(
         "ANTHROPIC_BASE_URL".to_string(),
         Value::String(url.to_string()),
@@ -369,61 +361,54 @@ fn set_claude_config_inner(
 
     let path = claude_config_path()?;
     let operation = || {
-        crate::safe_fs::with_file_lock(&path, || {
-            let mut capture = crate::reset::CaptureReceipt::new("Claude Code");
-            if let Err(error) = crate::reset::capture_file_locked(&mut capture, &path) {
-                return Err(crate::reset::rollback_capture_locked(capture, error));
-            }
-            let result = crate::safe_fs::update_file_locked(&path, |previous| {
-                let raw = previous.unwrap_or_default();
-                let existing = if raw.iter().all(u8::is_ascii_whitespace) {
-                    Value::Object(serde_json::Map::new())
-                } else {
-                    serde_json::from_slice(raw).map_err(|_| {
-                        AppError::Other("现有 Claude 配置损坏，已停止写入以免丢失安全规则".into())
-                    })?
-                };
-                let json = merge_claude_settings(existing, &url, &api_key, model.as_deref())?;
-                Ok(serde_json::to_vec_pretty(&json)?)
-            });
-
-            match result {
-                Ok(()) => {
-                    // Record the file write hash for intelligent reset
-                    // Read the file content that was just written
-                    if let Ok(Some(written_content)) =
-                        crate::safe_fs::read_optional_no_recovery_locked(&path)
-                    {
-                        if let Err(e) =
-                            crate::reset::record_file_write("Claude Code", &path, &written_content)
-                        {
-                            return Err(crate::reset::rollback_capture_locked(capture, e));
-                        }
-                    }
-                    Ok(())
-                }
-                Err(error) => Err(crate::reset::rollback_capture_locked(capture, error)),
-            }
-        })
+        save_claude_settings(&path, &url, &api_key, model.as_deref())?;
+        // Keep the reset gate until the marker and CLI state are consistent.
+        // Tests only exercise the path-taking helpers, never a real home.
+        #[cfg(not(test))]
+        if !api_key.trim().is_empty() {
+            skip_cli_onboarding().map_err(|error| {
+                AppError::Other(format!(
+                    "Claude Code 接口配置已保存，但无法设置首次登录引导：{error}"
+                ))
+            })?;
+        }
+        Ok(())
     };
     if let Some(generation) = generation {
-        crate::reset::with_config_write_at_generation(generation, operation)?;
+        crate::reset::with_config_write_at_generation(generation, operation)
     } else {
-        crate::reset::with_config_write(operation)?;
+        crate::reset::with_config_write(operation)
     }
+}
 
-    // The endpoint is saved. Skipping the CLI's sign-in flow is a convenience
-    // on top: if it fails the configuration still stands, and the worst case
-    // is the onboarding screen the user would have seen anyway.
-    // Tests exercise the path-taking helpers; they must never reach the real
-    // `~/.claude.json` of whoever runs them.
-    #[cfg(not(test))]
-    if !api_key.trim().is_empty() {
-        if let Err(error) = skip_cli_onboarding() {
-            log::warn!("未能跳过 Claude Code 首次启动引导: {error}");
-        }
-    }
-    Ok(())
+fn save_claude_settings(
+    path: &Path,
+    url: &str,
+    api_key: &str,
+    model: Option<&str>,
+) -> Result<(), AppError> {
+    crate::safe_fs::with_file_lock(path, || {
+        let mut capture = crate::reset::CaptureReceipt::new("Claude Code");
+        let result = (|| {
+            crate::reset::capture_file_locked(&mut capture, path)?;
+            let previous = crate::safe_fs::read_optional_locked(path)?;
+            let raw = previous.as_deref().unwrap_or_default();
+            let existing = if raw.iter().all(u8::is_ascii_whitespace) {
+                Value::Object(serde_json::Map::new())
+            } else {
+                serde_json::from_slice(raw).map_err(|_| {
+                    AppError::Other("现有 Claude 配置损坏，已停止写入以免丢失安全规则".into())
+                })?
+            };
+            let json = merge_claude_settings(existing, url, api_key, model)?;
+            let expected = serde_json::to_vec_pretty(&json)?;
+            crate::safe_fs::replace_with_backup_locked(path, previous.as_deref(), &expected)?;
+            // Only record the bytes we intended to write. Never register
+            // another process's edits as AI Helper's last managed version.
+            crate::reset::record_file_write("Claude Code", path, &expected)
+        })();
+        result.map_err(|error| crate::reset::rollback_capture_locked(capture, error))
+    })
 }
 
 #[cfg(test)]
@@ -486,6 +471,23 @@ mod onboarding_tests {
     }
 
     #[test]
+    fn marker_failure_does_not_skip_sign_in_and_invalid_state_keeps_the_retry_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join(".claude.json");
+        let marker = dir.path().join("marker");
+        std::fs::create_dir(&marker).unwrap();
+        assert!(skip_onboarding_at(&state, &marker).is_err());
+        assert!(!state.exists());
+
+        std::fs::remove_dir(&marker).unwrap();
+        skip_onboarding_at(&state, &marker).unwrap();
+        std::fs::write(&state, "[]").unwrap();
+        assert!(restore_onboarding_at(&state, &marker).is_err());
+        assert!(marker.exists());
+        assert_eq!(std::fs::read_to_string(&state).unwrap(), "[]");
+    }
+
+    #[test]
     fn onboarding_the_user_already_finished_is_not_claimed_or_undone() {
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path().join(".claude.json");
@@ -536,6 +538,66 @@ mod onboarding_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn save_preserves_settings_and_records_the_original_through_multiple_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let original = br#"{"permissions":{"allow":[]},"env":{"KEEP":"yes"}}"#;
+        std::fs::write(&path, original).unwrap();
+        crate::reset::with_test_state_path(&dir.path().join("reset.json"), || {
+            for model in ["first-model", "next-model"] {
+                save_claude_settings(&path, "https://example.com", "fake-key", Some(model))
+                    .unwrap();
+                let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+                assert_eq!(saved["env"]["ANTHROPIC_BASE_URL"], "https://example.com");
+                assert_eq!(saved["env"]["ANTHROPIC_AUTH_TOKEN"], "fake-key");
+                assert_eq!(saved["env"]["ANTHROPIC_MODEL"], model);
+                assert_eq!(saved["env"]["KEEP"], "yes");
+                assert!(saved["permissions"]["allow"].is_array());
+            }
+            crate::reset::restore_client_for_test("Claude Code").unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        });
+    }
+
+    #[test]
+    fn read_only_settings_report_permissions_and_leave_no_new_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let original = br#"{"env":{"KEEP":"yes"}}"#;
+        std::fs::write(&path, original).unwrap();
+        let before = std::fs::metadata(&path).unwrap().permissions();
+        let mut protected = before.clone();
+        protected.set_readonly(true);
+        std::fs::set_permissions(&path, protected).unwrap();
+        crate::reset::with_test_state_path(&dir.path().join("reset.json"), || {
+            let result = save_claude_settings(&path, "https://example.com", "fake-key", None);
+            std::fs::set_permissions(&path, before).unwrap();
+            let message = result.unwrap_err().to_string();
+            assert!(message.contains("权限") && message.contains("settings.json"));
+            assert!(!message.contains("fake-key"));
+            assert!(!crate::safe_fs::backup_path(&path).exists());
+            assert!(crate::reset::restore_client_for_test("Claude Code").is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        });
+    }
+
+    #[test]
+    fn invalid_existing_env_cannot_be_silently_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let original = br#"{"env":["preserve"]}"#;
+        std::fs::write(&path, original).unwrap();
+        crate::reset::with_test_state_path(&dir.path().join("reset.json"), || {
+            let error = save_claude_settings(&path, "https://example.com", "fake-key", None)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("env"));
+            assert!(!error.contains("fake-key"));
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        });
+    }
 
     #[test]
     fn test_parse_claude_content_empty_string() {

@@ -19,6 +19,7 @@ export interface NetworkStatus {
 
 export interface AppPathsConfig {
   claude_cli_path?: string | null;
+  codex_cli_path?: string | null;
   chatgpt_client_path?: string | null;
   workbuddy_client_path?: string | null;
   accio_client_path?: string | null;
@@ -27,7 +28,16 @@ export interface AppPathsConfig {
 }
 
 export interface DetectedPathInfo {
-  app_type: "claude" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh";
+  /** claude_desktop 是 Claude 桌面版：只用于提示，不是可配置、可启动的命令行版 Claude Code */
+  app_type:
+    | "claude"
+    | "codex"
+    | "chatgpt"
+    | "workbuddy"
+    | "acciowork"
+    | "cursor"
+    | "dsh"
+    | "claude_desktop";
   path: string;
   exists: boolean;
   source: string;
@@ -102,21 +112,19 @@ export interface FetchedModel {
   ownedBy: string | null;
 }
 
-export const PRESET_URLS = [
-  "https://bob-api.com/",
-  "https://taijiai.online/",
-] as const;
+export const MODEL_GATEWAY = "https://api.bob-api.com/";
 
-/** 账号密钥的一键配置、连通测试和保存共用同一节点。 */
+/** 分组自动配置共用固定网关，WorkBuddy 需要显式的 API 版本。 */
 export function accountGateway(toolId: string): string {
-  return toolId === "workbuddy" ? `${PRESET_URLS[0]}v1` : PRESET_URLS[0];
+  return toolId === "workbuddy" ? `${MODEL_GATEWAY}v1` : MODEL_GATEWAY;
 }
 
-// 与后端 managed_url 对齐。TaijiAI 可使用单独确认的手填密钥，账号密钥仍由 accountGateway 固定到 BobAPI。
+// 识别已有配置时兼容旧域名。新配置一律使用 accountGateway。
 const codexOrigins = new Set([
-  ...PRESET_URLS.map((url) => new URL(url).origin),
+  new URL(MODEL_GATEWAY).origin,
+  "https://taijiai.online",
   "https://www.bob-api.com",
-  "https://api.bob-api.com",
+  "https://bob-api.com",
   "https://helper.bob-api.com",
 ]);
 
@@ -132,8 +140,6 @@ export function hasManagedCodexConfig(cfg: AgentConfig | null): boolean {
     return false;
   }
 }
-
-export type PresetUrl = (typeof PRESET_URLS)[number];
 
 export const CODEX_MODEL_SUGGESTIONS = [
   "gpt-5.2-codex",
@@ -379,6 +385,7 @@ export interface CursorPatchInfo {
   is_patched: boolean;
   current_bridge_target?: string | null;
   backup_exists: boolean;
+  core_files_readable: boolean;
   message: string;
 }
 

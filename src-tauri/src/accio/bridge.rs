@@ -119,7 +119,10 @@ fn provider_source_label(base_url: Option<&str>) -> String {
             }
         }
     }
-    "bob-api.com".to_string()
+    crate::auth::MODEL_GATEWAY
+        .trim_start_matches("https://")
+        .trim_end_matches('/')
+        .to_owned()
 }
 
 fn model_entry(id: &str, is_default: bool, source_label: &str) -> Value {
@@ -2956,6 +2959,7 @@ mod tests {
 
     #[test]
     fn build_provider_payload_supports_custom_source_label() {
+        assert_eq!(provider_source_label(None), "api.bob-api.com");
         let payload = build_provider_payload_with_source(
             "deepseek-chat",
             &["deepseek-chat".to_string()],

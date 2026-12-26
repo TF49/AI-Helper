@@ -32,7 +32,7 @@ pub struct AccioConfig {
 }
 
 fn default_base_url() -> String {
-    "https://bob-api.com/".to_string()
+    crate::auth::MODEL_GATEWAY.to_owned()
 }
 
 fn default_model() -> String {
@@ -190,17 +190,21 @@ pub fn get_accio_config_path() -> Result<PathBuf, AppError> {
     Ok(home.join(".ai-helper").join("accio_config.json"))
 }
 
-pub fn load_accio_config() -> AccioConfig {
-    let Ok(path) = get_accio_config_path() else {
-        return AccioConfig::default();
+pub(crate) fn try_load_accio_config() -> Result<AccioConfig, AppError> {
+    let path = get_accio_config_path()?;
+    let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(&path)? else {
+        return Ok(AccioConfig::default());
     };
-    if !path.exists() {
-        return AccioConfig::default();
-    }
-    match std::fs::read_to_string(&path) {
-        Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
-        Err(_) => AccioConfig::default(),
-    }
+    serde_json::from_slice(&raw).map_err(|_| {
+        AppError::Other(format!(
+            "Accio 配置格式错误，已保留原文件：{}",
+            path.display()
+        ))
+    })
+}
+
+pub fn load_accio_config() -> AccioConfig {
+    try_load_accio_config().unwrap_or_default()
 }
 
 pub fn merge_config_update(
@@ -266,16 +270,17 @@ pub(crate) fn save_accio_config_unlocked(
     })
 }
 
-pub fn get_accio_ui_config(bridge_running: bool, actual_port: Option<u16>) -> AccioUIConfig {
-    let config = load_accio_config();
-    let config_path = get_accio_config_path()
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|_| "~/.ai-helper/accio_config.json".to_string());
-    let config_exists = get_accio_config_path().map(|p| p.exists()).unwrap_or(false);
-
+pub fn get_accio_ui_config(
+    bridge_running: bool,
+    actual_port: Option<u16>,
+) -> Result<AccioUIConfig, AppError> {
+    let config = try_load_accio_config()?;
+    let path = get_accio_config_path()?;
+    let config_path = path.display().to_string();
+    let config_exists = path.try_exists()?;
     let detected = detect_accio_client_path();
 
-    AccioUIConfig {
+    Ok(AccioUIConfig {
         base_url: config.base_url,
         api_key: config.api_key,
         model: config.model,
@@ -296,7 +301,7 @@ pub fn get_accio_ui_config(bridge_running: bool, actual_port: Option<u16>) -> Ac
         },
         bridge_running,
         actual_port,
-    }
+    })
 }
 
 #[cfg(test)]

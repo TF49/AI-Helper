@@ -80,7 +80,7 @@ export function ConfigConfirmStep({
       </div>
 
       <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-3 leading-relaxed">
-        请核对前面各步已选择的配置。勾选确认后，才能进入保存与连通性测试。
+        请核对前面各步已选择的配置。勾选确认后才能保存；保存不发测试请求，保存后可以再点「测试接口」。
       </p>
 
       <div className="flex flex-col gap-2">
@@ -179,7 +179,7 @@ export function ConfigConfirmStep({
           className={cn("mt-0.5 w-3.5 h-3.5 rounded shrink-0", c.checkbox)}
         />
         <span className="text-xs text-neutral-700 dark:text-neutral-200 leading-relaxed">
-          我已核对以上配置，确认无误，可以进入保存与连通性测试。
+          我已核对以上配置，确认无误，可以保存。
         </span>
       </label>
 
@@ -190,7 +190,7 @@ export function ConfigConfirmStep({
         </div>
       ) : (
         <p className="mt-3 text-[11px] text-neutral-400 dark:text-neutral-500">
-          勾选确认后，底部按钮才会进入保存与测试环节。
+          勾选确认后，点击底部按钮保存配置。
         </p>
       )}
     </SpotlightCard>

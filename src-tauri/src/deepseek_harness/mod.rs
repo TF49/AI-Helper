@@ -22,7 +22,7 @@ pub const CLIENT: &str = "DeepSeek Harness";
 const PATCH_FILE: &str = "cordis.patch.yml";
 const CREDENTIALS_FILE: &str = ".credentials.yaml";
 const DEFAULT_PROFILE: &str = "desktop";
-const DEFAULT_BASE_URL: &str = "https://bob-api.com";
+const DEFAULT_BASE_URL: &str = crate::auth::MODEL_GATEWAY;
 const MANAGED_ROUTE_PREFIX: &str = "aihelper-";
 const LLM_ENTRY_ID: &str = "llm-pi-ai";
 const LLM_ENTRY_NAME: &str = "@deepseek-ai/dsh-llm-pi-ai";
@@ -78,11 +78,17 @@ pub(crate) fn dsh_home() -> Result<PathBuf, AppError> {
 /// AI Helper only configures the DeepSeek Harness desktop client, which always
 /// launches the `desktop` profile. Other profiles under `profiles/` (CLI / web /
 /// dev launches such as `web`, `tauri`, `safe`, `core-020`) are never touched.
-fn desktop_profile(home: &Path) -> Option<String> {
-    home.join("profiles")
-        .join(DEFAULT_PROFILE)
-        .is_dir()
-        .then(|| DEFAULT_PROFILE.to_string())
+fn desktop_profile(home: &Path) -> Result<Option<String>, AppError> {
+    let path = home.join("profiles").join(DEFAULT_PROFILE);
+    match path.metadata() {
+        Ok(metadata) if metadata.is_dir() => Ok(Some(DEFAULT_PROFILE.to_string())),
+        Ok(_) => Err(AppError::Other(format!(
+            "DeepSeek Harness 桌面版配置路径不是目录：{}",
+            path.display()
+        ))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn resolve_profile(home: &Path, requested: Option<&str>) -> Result<String, AppError> {
@@ -90,7 +96,7 @@ fn resolve_profile(home: &Path, requested: Option<&str>) -> Result<String, AppEr
         Some(name) if name != DEFAULT_PROFILE => Err(AppError::Other(
             "AI Helper 只配置 DeepSeek Harness 桌面版 (desktop) 档案".into(),
         )),
-        _ => desktop_profile(home).ok_or_else(|| {
+        _ => desktop_profile(home)?.ok_or_else(|| {
             AppError::ConfigNotFound(
                 "未找到 DeepSeek Harness 桌面版配置档案，请先启动一次 DeepSeek Harness".into(),
             )
@@ -930,30 +936,39 @@ fn build_routes(patch: &Yaml, credentials: &Yaml) -> Vec<DshRouteState> {
         .into_iter()
         .map(|kind| {
             let route = providers.and_then(|map| map.get(kind.route()));
-            let key_ref = route
-                .and_then(|route| route.get("apiKeyEnv"))
-                .and_then(Yaml::as_str)
-                .unwrap_or(kind.key_ref());
-            let api_key = credentials
-                .get("refs")
+            // Only an unconfigured route is a template. Reading a saved route
+            // must expose missing or changed fields for verification, without
+            // pairing an old credential with the current default gateway.
+            let (api, key_ref, base_url) = match route {
+                Some(saved) => {
+                    let field =
+                        |name: &str| saved.get(name).and_then(Yaml::as_str).unwrap_or_default();
+                    (
+                        field("api"),
+                        field("apiKeyEnv"),
+                        field("baseURL").to_string(),
+                    )
+                }
+                None => (
+                    kind.api(),
+                    kind.key_ref(),
+                    kind.normalize_base_url(None)
+                        .unwrap_or_else(|_| DEFAULT_BASE_URL.into()),
+                ),
+            };
+            let api_key = route
+                .filter(|_| !key_ref.is_empty())
+                .and_then(|_| credentials.get("refs"))
                 .and_then(|refs| refs.get(key_ref))
                 .and_then(Yaml::as_str)
                 .unwrap_or_default()
                 .to_string();
-            let base_url = route
-                .and_then(|route| route.get("baseURL"))
-                .and_then(Yaml::as_str)
-                .map(str::to_string)
-                .unwrap_or_else(|| {
-                    kind.normalize_base_url(None)
-                        .unwrap_or_else(|_| DEFAULT_BASE_URL.into())
-                });
             DshRouteState {
                 kind,
                 route: kind.route().into(),
                 display_name: kind.display_name().into(),
-                api: kind.api().into(),
-                key_ref: kind.key_ref().into(),
+                api: api.into(),
+                key_ref: key_ref.into(),
                 configured: route.is_some(),
                 api_key,
                 base_url,
@@ -1020,7 +1035,7 @@ pub fn get_dsh_config(profile: Option<String>) -> Result<DshUIConfig, AppError> 
     // The desktop client only ever reads the `desktop` profile; the parameter
     // is kept for API compatibility and otherwise ignored.
     let _ = profile;
-    let selected = desktop_profile(&home);
+    let selected = desktop_profile(&home)?;
     let profiles: Vec<String> = selected.iter().cloned().collect();
     let default = selected.clone();
     let credentials_file = credentials_path(&home);
@@ -1284,57 +1299,99 @@ fn write_locked(
     let new_patch = edit_patch(patch_raw.as_deref(), &patch_edit)?;
     let new_credentials = edit_credentials(credentials_raw.as_deref(), &ref_edits)?;
 
-    // Keys first, so the patch never names a key that does not exist yet.
-    type Write<'a> = (&'a Path, Option<Vec<u8>>, Vec<u8>);
-    let writes: Vec<Write> = [
-        (credentials_file, credentials_raw, new_credentials),
-        (patch_file, patch_raw, new_patch),
-    ]
-    .into_iter()
-    .filter(|(_, previous, contents)| previous.as_deref() != Some(contents.as_slice()))
-    .collect();
-    if writes.is_empty() {
+    let patch_changed = patch_raw.as_deref() != Some(new_patch.as_slice());
+    let credentials_changed = credentials_raw.as_deref() != Some(new_credentials.as_slice());
+    if !patch_changed && !credentials_changed {
         return Ok(());
     }
 
+    // The reset snapshot predates the first save. Keep this save's previous
+    // bytes separately, including the patch backup, for rollback on retries.
+    // Never duplicate the credentials file (including account tokens) in a .bak.
+    type Write<'a> = (&'a Path, Option<&'a [u8]>, &'a [u8]);
+    let mut writes: Vec<Write<'_>> = Vec::new();
+    let backup = crate::safe_fs::backup_path(patch_file);
+    let previous_backup;
+    if let Some(previous) = patch_raw.as_deref().filter(|_| patch_changed) {
+        previous_backup = crate::safe_fs::read_optional_no_recovery_locked(&backup)?;
+        writes.push((&backup, previous_backup.as_deref(), previous));
+    }
+    // Keys first, so the patch never names a key that does not exist yet.
+    if credentials_changed {
+        writes.push((
+            credentials_file,
+            credentials_raw.as_deref(),
+            &new_credentials,
+        ));
+    }
+    if patch_changed {
+        writes.push((patch_file, patch_raw.as_deref(), &new_patch));
+    }
+    let staged = writes
+        .iter()
+        .map(|&(path, _, contents)| crate::safe_fs::prepare_write_locked(path, contents))
+        .collect::<Result<Vec<_>, _>>()?;
+
     let mut capture = crate::reset::CaptureReceipt::new(CLIENT);
-    for (path, _, _) in &writes {
+    // A missing baseline may be rebuilt by changing only the model or only
+    // the key. Include both halves so reset cannot leave stale keys or routes.
+    for path in [credentials_file, patch_file] {
         if let Err(error) = crate::reset::capture_file_locked(&mut capture, path) {
-            return Err(crate::reset::rollback_capture_locked(capture, error));
+            return Err(crate::reset::discard_capture_locked(capture, error));
         }
     }
-    for (path, previous, contents) in &writes {
-        #[cfg(test)]
-        if TEST_FAIL_WRITE.with(|target| target.borrow().as_deref() == Some(*path)) {
-            let error = AppError::Other("测试注入的写入失败".into());
-            return Err(crate::reset::rollback_capture_locked(capture, error));
-        }
-        let commit = |current: Option<&[u8]>| {
-            if current == previous.as_deref() {
-                Ok(contents.clone())
-            } else {
-                Err(AppError::Other(
-                    "DeepSeek Harness 配置在写入期间被修改，已停止写入".into(),
-                ))
+    let mut committed = 0;
+    let result = (|| {
+        for (&(path, previous, _), staged) in writes.iter().zip(staged) {
+            if crate::safe_fs::read_optional_no_recovery_locked(path)?.as_deref() != previous {
+                return Err(AppError::Other(format!(
+                    "DeepSeek Harness 配置在写入期间被修改，已停止写入：{}",
+                    path.display()
+                )));
             }
-        };
-        let written = if is_credentials_file(path) {
-            // No `.bak`: a copy would duplicate the official account token
-            // and every other stored key next to the file.
-            crate::safe_fs::read_optional_no_recovery_locked(path).and_then(|current| {
-                crate::safe_fs::atomic_write_locked(path, commit(current.as_deref())?)
-            })
-        } else {
-            crate::safe_fs::update_file_locked(path, commit)
-        };
-        let result = written.and_then(|()| {
-            let written = crate::safe_fs::read_optional_no_recovery_locked(path)?
-                .ok_or_else(|| AppError::Other("写入后的配置文件丢失".into()))?;
-            crate::reset::record_file_write(CLIENT, path, &written)
-        });
-        if let Err(error) = result {
-            return Err(crate::reset::rollback_capture_locked(capture, error));
+            #[cfg(test)]
+            if TEST_FAIL_WRITE.with(|target| target.borrow().as_deref() == Some(path)) {
+                return Err(AppError::Other("测试注入的写入失败".into()));
+            }
+            let result = staged.commit();
+            if result.is_ok()
+                || result
+                    .as_ref()
+                    .is_err_and(|error| error.file_was_committed(path))
+            {
+                committed += 1;
+            }
+            result?;
         }
+        // Check the pair together, even when only one side changed.
+        crate::safe_fs::verify_written(credentials_file, &new_credentials)?;
+        crate::safe_fs::verify_written(patch_file, &new_patch)?;
+        crate::reset::record_file_writes(
+            CLIENT,
+            writes
+                .iter()
+                .filter_map(|&(path, _, contents)| (path != backup).then_some((path, contents))),
+        )?;
+        Ok(())
+    })();
+    if let Err(primary) = result {
+        let mut file_rollback = None;
+        for &(path, previous, contents) in writes[..committed].iter().rev() {
+            // A concurrent edit must never be overwritten during rollback.
+            let undo = crate::safe_fs::verify_written(path, contents)
+                .and_then(|()| crate::safe_fs::restore_optional_locked(path, previous));
+            if let Err(error) = undo {
+                file_rollback.get_or_insert(Box::new(error));
+            }
+        }
+        if file_rollback.is_some() {
+            return Err(AppError::Transaction {
+                primary: Box::new(primary),
+                file_rollback,
+                environment_rollback: None,
+            });
+        }
+        return Err(crate::reset::discard_capture_locked(capture, primary));
     }
     Ok(())
 }
@@ -1485,6 +1542,83 @@ pub async fn fetch_dsh_models(url: Option<String>, api_key: String) -> Result<Ve
 // Reset
 // ---------------------------------------------------------------------------
 
+/// No original snapshot is available. Remove only the exact routes, default
+/// selection and key refs AI Helper can write. Leave empty or unrelated files
+/// byte-for-byte intact, including comment-only files.
+pub(crate) fn clean_managed_file(path: &Path, current: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
+    let managed = if is_credentials_file(path) {
+        let credentials = parse_credentials_value(current)?;
+        credentials.get("refs").is_some_and(|refs| {
+            ALL_KINDS
+                .iter()
+                .any(|kind| refs.get(kind.key_ref()).is_some())
+        })
+    } else {
+        let patch = parse_patch_value(current)?;
+        managed_default(&patch)
+            || providers_of(&patch).is_some_and(|providers| {
+                ALL_KINDS
+                    .iter()
+                    .any(|kind| providers.contains_key(kind.route()))
+            })
+    };
+    if !managed {
+        return Ok(None);
+    }
+    reconcile_file(path, current, None)
+}
+
+fn managed_default(patch: &Yaml) -> bool {
+    default_config_of(patch)
+        .and_then(|config| config.get("provider"))
+        .and_then(Yaml::as_str)
+        .and_then(DshRouteKind::from_route)
+        .is_some()
+}
+
+/// Use both sets of locks, just like a save. Never recreate an absent file
+/// from its backup or copy account credentials into a new backup.
+pub(crate) fn reset_without_baseline() -> Result<bool, AppError> {
+    let home = dsh_home()?;
+    let mut paths = Vec::new();
+    for path in [credentials_path(&home), patch_path(&home, DEFAULT_PROFILE)] {
+        let backup = crate::safe_fs::backup_path(&path);
+        if path.try_exists()? || backup.try_exists()? || path.is_symlink() || backup.is_symlink() {
+            paths.push(path);
+        }
+    }
+    with_path_locks(&paths, || {
+        let dsh_paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+        with_dsh_locks(&dsh_paths, || {
+            // Stage all edits before replacing anything. Remove references
+            // from the desktop patch before clearing their keys.
+            let mut writes = Vec::new();
+            for primary in paths.iter().rev() {
+                for path in [crate::safe_fs::backup_path(primary), primary.clone()] {
+                    let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(&path)? else {
+                        continue;
+                    };
+                    if let Some(cleaned) = clean_managed_file(&path, &raw)? {
+                        let staged = crate::safe_fs::prepare_write_locked(&path, cleaned)?;
+                        writes.push((path, raw, staged));
+                    }
+                }
+            }
+            let changed = !writes.is_empty();
+            for (path, raw, staged) in writes {
+                if crate::safe_fs::read_optional_no_recovery_locked(&path)?.as_ref() != Some(&raw) {
+                    return Err(AppError::Other(format!(
+                        "DeepSeek Harness 配置在恢复期间被修改，已停止写入：{}",
+                        path.display()
+                    )));
+                }
+                staged.commit()?;
+            }
+            Ok(changed)
+        })
+    })
+}
+
 /// `.credentials.yaml` and its legacy `.bak`.
 pub(crate) fn is_credentials_file(path: &Path) -> bool {
     path.file_name()
@@ -1539,11 +1673,7 @@ pub(crate) fn reconcile_file(
     current: &[u8],
     snapshot: Option<&[u8]>,
 ) -> Result<Option<Vec<u8>>, AppError> {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let updated = if name.starts_with(CREDENTIALS_FILE) {
+    let updated = if is_credentials_file(path) {
         let snapshot = snapshot
             .and_then(|raw| parse_credentials_value(raw).ok())
             .unwrap_or(Yaml::Null);
@@ -1573,11 +1703,7 @@ pub(crate) fn reconcile_file(
                 (kind.route().to_string(), value)
             })
             .collect();
-        let managed_default = default_config_of(&current_value)
-            .and_then(|config| config.get("provider"))
-            .and_then(Yaml::as_str)
-            .is_some_and(|provider| provider.starts_with(MANAGED_ROUTE_PREFIX));
-        let default_model = if managed_default {
+        let default_model = if managed_default(&current_value) {
             let config = default_config_of(&snapshot);
             match (
                 config.and_then(|config| config.get("provider")),

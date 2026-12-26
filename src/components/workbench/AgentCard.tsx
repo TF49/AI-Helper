@@ -1,7 +1,7 @@
 import React from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { FAILURE_FIX_LABELS, type FailureFix } from "@/lib/testFailure";
+
 import { TactileButton } from "@/components/ui/TactileButton";
 
 export type AgentStatusType = "installed" | "uninstalled" | "unconfigured";
@@ -32,38 +32,25 @@ export interface AgentCardItem {
   appExists?: boolean;
   /** 软件当前是否正在运行 */
   running?: boolean;
+  /** 「打开」按钮的文案；默认「打开 软件名」。打开方式容易误会时写明，例如「在终端里打开 …」 */
+  openLabel?: string;
   /** 未安装时主按钮的文案；默认「去官网下载」，走应用内安装引导的软件用「查看安装方法」 */
   installLabel?: string;
+  /** 未安装时代替默认说明的一句话（例如：装的是桌面版，而这里配置的是命令行版） */
+  uninstalledNote?: string;
   /** 配置好之后，告诉用户去软件的哪里使用（可选） */
   doneHint?: string;
   /** 配置已保存、但还差一步才能用（例如本地连接服务没有就绪） */
   attention?: { text: string; actionLabel: string } | null;
+  /**
+   * 只做说明的卡片：这款软件装在电脑上，但 AI Helper 不能给它配置模型
+   * （例如 Claude 桌面版）。卡片只显示一句说明和一个「打开」按钮，没有配置、测试、恢复
+   */
+  infoOnly?: { badge: string; text: string; openLabel: string };
 }
 
-/** 一次配置任务在卡片内的进度：进行中，或失败后等待用户重试。 */
-export type CardPhase =
-  | { kind: "working"; text: string }
-  | { kind: "failed"; text: string; fix?: FailureFix }
-  /** 刚配置成功：卡片保留一段时间结果，免得看起来和配置前一模一样 */
-  | { kind: "done"; text: string };
-
-/**
- * 脱敏展示 API Key，格式对齐终端日志 sk-...XXXX
- */
-export function maskApiKey(key?: string | null): string {
-  if (!key) return "未配置";
-  const trimmed = key.trim();
-  if (!trimmed) return "未配置";
-  if (trimmed.length <= 8) {
-    return "••••••••";
-  }
-  if (trimmed.startsWith("sk-")) {
-    return `sk-...${trimmed.slice(-4)}`;
-  }
-  const prefix = trimmed.slice(0, 3);
-  const suffix = trimmed.slice(-4);
-  return `${prefix}...${suffix}`;
-}
+/** 配置过程显示在分组窗口里，卡片只保留最近一次结果。 */
+export type CardPhase = { kind: "done" | "failed"; text: string };
 
 /**
  * 立体按压按钮尺寸：只通过参考实现定义的 CSS 变量调整（! 前缀保证覆盖默认的 48px 字号）。
@@ -91,11 +78,7 @@ interface AgentCardProps {
   onInstall: (agent: AgentCardItem) => void;
   onRestore: (agent: AgentCardItem) => void;
   onResolveAttention: (agent: AgentCardItem) => void;
-  /** 配置失败后，卡片主按钮给出的那一步（去充值、重新登录、换个模型） */
-  onFixFailure?: (agent: AgentCardItem, fix: FailureFix) => void;
-  /** 查看本次配置的技术日志 */
-  onShowDetails?: (agent: AgentCardItem) => void;
-  /** 打开这款软件的高级设置面板 */
+  /** 打开这款软件的本地管理面板 */
   onOpenAdvanced?: (agent: AgentCardItem) => void;
 }
 
@@ -105,7 +88,7 @@ interface CardView {
   sentence: string;
   tone: "normal" | "good" | "warn";
   mainLabel: string;
-  mainAction: "configure" | "open" | "install" | "attention" | "fix" | "none";
+  mainAction: "configure" | "open" | "install" | "attention";
   busy?: boolean;
 }
 
@@ -113,35 +96,31 @@ function describe(
   agent: AgentCardItem,
   phase: CardPhase | null,
   opening: boolean,
-  canFix: boolean,
 ): CardView {
   const configured = agent.status === "installed";
   const grey = "bg-slate-300 dark:bg-slate-600";
   const amber = "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]";
   const green = "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]";
 
-  if (phase?.kind === "working") {
+  if (agent.infoOnly) {
     return {
-      badge: "正在配置",
-      badgeDot: amber,
-      sentence: phase.text,
+      badge: agent.infoOnly.badge,
+      badgeDot: grey,
+      sentence: agent.infoOnly.text,
       tone: "normal",
-      mainLabel: "正在配置…",
-      mainAction: "none",
-      busy: true,
+      mainLabel: opening ? "正在打开…" : agent.infoOnly.openLabel,
+      mainAction: "open",
+      busy: opening,
     };
   }
   if (phase?.kind === "failed") {
-    // 换模型要进这款软件的设置页；没有设置页的软件只给「重试」
-    const fix =
-      phase.fix && canFix && (phase.fix !== "change-model" || agent.toolKey) ? phase.fix : null;
     return {
-      badge: configured ? "已配置" : "未配置",
+      badge: "配置失败",
       badgeDot: amber,
       sentence: phase.text,
       tone: "warn",
-      mainLabel: fix ? FAILURE_FIX_LABELS[fix] : "重试",
-      mainAction: fix ? "fix" : "configure",
+      mainLabel: "选择分组",
+      mainAction: "configure",
     };
   }
   if (configured) {
@@ -163,7 +142,7 @@ function describe(
       return {
         badge: "未安装",
         badgeDot: grey,
-        sentence: `模型已配置好，但还没有安装 ${agent.name}`,
+        sentence: agent.uninstalledNote ?? `模型已配置好，但还没有安装 ${agent.name}`,
         tone: "normal",
         mainLabel: agent.installLabel ?? "去官网下载",
         mainAction: "install",
@@ -184,7 +163,7 @@ function describe(
         ? "正在打开…"
         : agent.running
           ? `重新打开 ${agent.name}`
-          : `打开 ${agent.name}`,
+          : (agent.openLabel ?? `打开 ${agent.name}`),
       mainAction: "open",
       busy: opening,
     };
@@ -193,19 +172,16 @@ function describe(
     return {
       badge: "未配置",
       badgeDot: amber,
-      // 中英文之间留空格：「使用 Claude 模型」「使用国产模型」
-      sentence: `在 ${agent.name} 里使用${
-        agent.modelFamily === "国产" ? "国产" : ` ${agent.modelFamily} `
-      }模型`,
+      sentence: `为 ${agent.name} 配置分组中的可用模型`,
       tone: "normal",
-      mainLabel: "一键配置模型",
+      mainLabel: "选择分组",
       mainAction: "configure",
     };
   }
   return {
     badge: "未安装",
     badgeDot: grey,
-    sentence: `还没有安装 ${agent.name}`,
+    sentence: agent.uninstalledNote ?? `还没有安装 ${agent.name}`,
     tone: "normal",
     mainLabel: agent.installLabel ?? "去官网下载",
     mainAction: "install",
@@ -213,8 +189,8 @@ function describe(
 }
 
 /**
- * 首页软件卡片：一句状态、一个主按钮、少量次要操作。
- * 服务地址、密钥、分组、端口等技术细节不在这里出现，统一收在「高级设置」里。
+ * 首页软件卡片：一句状态、一个主按钮、少量次要操作（恢复为官方、切换分组、本地管理）。
+ * 服务地址、密钥、分组、端口等技术细节不在这里出现，统一收在「本地管理」里。
  */
 export const AgentCard: React.FC<AgentCardProps> = ({
   agent,
@@ -229,24 +205,17 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   onInstall,
   onRestore,
   onResolveAttention,
-  onFixFailure,
-  onShowDetails,
   onOpenAdvanced,
 }) => {
   const Icon = agent.icon;
   const isPrimary = size === "primary";
-  const view = describe(agent, phase, opening, Boolean(onFixFailure));
-  const configured = agent.status === "installed";
-  const working = phase?.kind === "working";
-
+  const view = describe(agent, phase, opening);
+  const configured = agent.status === "installed" && !agent.infoOnly;
   const runMain = () => {
     if (view.mainAction === "configure") onConfigure(agent);
     else if (view.mainAction === "open") onOpenApp(agent);
     else if (view.mainAction === "install") onInstall(agent);
     else if (view.mainAction === "attention") onResolveAttention(agent);
-    else if (view.mainAction === "fix" && phase?.kind === "failed" && phase.fix) {
-      onFixFailure?.(agent, phase.fix);
-    }
   };
 
   const linkClass =
@@ -321,7 +290,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
               mass: 0.6,
               delay: index * 0.035,
             }}
-            disabled={disabled || view.mainAction === "none" || view.busy || restoring}
+            disabled={disabled || view.busy || restoring}
             onClick={(e) => {
               e.stopPropagation();
               runMain();
@@ -334,22 +303,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
             {view.mainLabel}
           </TactileButton>
 
-          {view.mainAction === "fix" && (
-            <button
-              type="button"
-              className={linkClass}
-              disabled={disabled || restoring}
-              onClick={() => onConfigure(agent)}
-            >
-              重试
-            </button>
-          )}
-          {phase?.kind === "failed" && onShowDetails && (
-            <button type="button" className={linkClass} onClick={() => onShowDetails(agent)}>
-              查看详情
-            </button>
-          )}
-          {configured && !working && (
+          {configured && (
             <>
               <button
                 type="button"
@@ -366,21 +320,25 @@ export const AgentCard: React.FC<AgentCardProps> = ({
                   disabled={disabled || restoring}
                   onClick={() => onConfigure(agent)}
                 >
-                  重新配置
+                  切换分组
                 </button>
               )}
             </>
           )}
-          {onOpenAdvanced && agent.toolKey && !working && (
+          {onOpenAdvanced && agent.toolKey && !agent.infoOnly && (
             <button type="button" className={linkClass} onClick={() => onOpenAdvanced(agent)}>
-              高级设置
+              本地管理
             </button>
           )}
         </div>
 
-        {isPrimary && agent.status === "unconfigured" && !phase && (
+        {agent.toolKey === "workbuddy" && agent.status !== "uninstalled" ? (
+          <p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+            选定分组后会先备份，再替换全部自定义模型。
+          </p>
+        ) : isPrimary && agent.status === "unconfigured" && !phase && (
           <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">
-            会用你的 Bob API 账号检查一次模型，消耗少量额度。
+            自动核对本地设置，不消耗模型额度。
           </p>
         )}
       </div>

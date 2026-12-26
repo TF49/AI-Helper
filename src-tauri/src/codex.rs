@@ -433,22 +433,17 @@ pub(crate) fn legacy_key_for_content(
 
 pub fn get_codex_config() -> Result<CodexConfig, AppError> {
     let path = codex_config_path()?;
-    let config_exists = path.exists();
-    let chatgpt_client = crate::app_paths::detect_chatgpt_client_path();
-    let saved_paths = crate::app_paths::load_app_paths();
-    let has_saved_path = saved_paths
-        .chatgpt_client_path
-        .as_deref()
-        .is_some_and(|path| !path.is_empty() && Path::new(path).exists());
-    let is_installed = config_exists || chatgpt_client.exists || has_saved_path;
-    let app_path = if chatgpt_client.exists {
-        Some(chatgpt_client.path)
-    } else if has_saved_path {
-        saved_paths.chatgpt_client_path
+    let config_exists = path.try_exists()?;
+    // Match the shared card's launch order. Both detectors include saved paths.
+    let desktop = crate::app_paths::detect_chatgpt_client_path();
+    let app_path = if desktop.exists {
+        Some(desktop.path)
     } else {
-        None
+        let cli = crate::app_paths::detect_codex_cli_path();
+        cli.exists.then_some(cli.path)
     };
-    let config_path = if config_exists || is_installed {
+    let is_installed = config_exists || app_path.is_some();
+    let config_path = if is_installed {
         path.display().to_string()
     } else {
         String::new()
@@ -790,6 +785,7 @@ impl EnvironmentSnapshot {
                     Err(error) => return Err(AppError::Registry(error.to_string())),
                 }
             }
+            verify_registry_env(name, self.registry_value.as_deref())?;
             if let Some(proc_val) = self.process_value {
                 std::env::set_var(name, proc_val);
             } else {
@@ -982,11 +978,6 @@ fn save_codex_config(
                     &expected,
                 )?;
 
-                let persisted = crate::safe_fs::read_optional_no_recovery_locked(&path)?;
-                if persisted.as_deref() != Some(expected.as_slice()) {
-                    return Err(AppError::Other("Codex 配置写后验证失败".into()));
-                }
-
                 let stored_key = if uses_environment {
                     #[cfg(all(target_os = "macos", not(test)))]
                     {
@@ -1014,15 +1005,17 @@ fn save_codex_config(
                     String::new()
                 };
 
-                if managed_url(&base_url) {
-                    verify_saved_relay(
-                        persisted.as_deref().unwrap_or_default(),
-                        &base_url,
-                        model.unwrap_or_default(),
-                        api_key.trim(),
-                        stored_key,
-                    )?;
-                }
+                // Re-open the config after changing the credentials too. A
+                // concurrent edit during Keychain/registry writes must fail
+                // the transaction, even for a manually entered provider.
+                verify_saved_config(
+                    &path,
+                    &expected,
+                    &base_url,
+                    model,
+                    api_key.trim(),
+                    stored_key,
+                )?;
 
                 // Record the file write hash for intelligent reset
                 crate::reset::record_file_write("Codex / ChatGPT", &path, &expected)?;
@@ -1056,24 +1049,27 @@ fn save_codex_config(
     }
 }
 
-fn verify_saved_relay(
-    bytes: &[u8],
+fn verify_saved_config(
+    path: &Path,
+    expected: &[u8],
     url: &str,
-    model: &str,
+    model: Option<&str>,
     key: &str,
     stored_key: String,
 ) -> Result<(), AppError> {
+    crate::safe_fs::verify_written(path, expected)?;
     let invalid =
         || AppError::Other("Codex 实际生效的节点、模型或密钥与本次配置不一致，已停止保存".into());
-    let raw = std::str::from_utf8(bytes).map_err(|_| invalid())?;
+    let raw = std::str::from_utf8(expected).map_err(|_| invalid())?;
     let doc = raw.parse::<DocumentMut>().map_err(|_| invalid())?;
     let provider = custom_provider(&doc).ok_or_else(invalid)?;
     let config = parse_codex_content(raw, "", true, stored_key, false, None);
-    if doc.get("profile").is_some()
-        || provider.get("wire_api").and_then(Item::as_str) != Some("responses")
+    if (managed_url(url)
+        && (doc.get("profile").is_some()
+            || provider.get("wire_api").and_then(Item::as_str) != Some("responses")))
         || provider.get("base_url").and_then(Item::as_str) != Some(url)
-        || config.model != model
-        || config.api_key != key
+        || model.is_some_and(|model| config.model != model)
+        || (!key.is_empty() && config.api_key != key)
         || config.base_url.is_empty()
     {
         return Err(invalid());
@@ -1136,6 +1132,14 @@ pub fn read_registry_env(name: &str) -> Result<String, AppError> {
 }
 
 #[cfg(all(target_os = "windows", not(test)))]
+fn verify_registry_env(name: &str, expected: Option<&str>) -> Result<(), AppError> {
+    if read_registry_env_optional(name)?.as_deref() != expected {
+        return Err(AppError::Registry("Codex 用户环境变量写后验证失败".into()));
+    }
+    Ok(())
+}
+
+#[cfg(all(target_os = "windows", not(test)))]
 pub fn write_registry_env(name: &str, value: &str) -> Result<(), AppError> {
     if name.contains('\0') || value.contains('\0') {
         return Err(AppError::Other("环境变量名称或值包含 NUL".into()));
@@ -1147,6 +1151,7 @@ pub fn write_registry_env(name: &str, value: &str) -> Result<(), AppError> {
         .map_err(|e| AppError::Registry(e.to_string()))?;
     env.set_value(name, &value.to_string())
         .map_err(|e| AppError::Registry(e.to_string()))?;
+    verify_registry_env(name, Some(value))?;
     std::env::set_var(name, value);
     broadcast_environment_change();
     Ok(())
@@ -1179,6 +1184,7 @@ pub fn delete_registry_env(name: &str) -> Result<(), AppError> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(AppError::Registry(error.to_string())),
     }
+    verify_registry_env(name, None)?;
     std::env::remove_var(name);
     broadcast_environment_change();
     Ok(())
@@ -1204,6 +1210,47 @@ mod tests {
     use super::*;
 
     static CONFIG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn manual_provider_verification_rereads_after_credentials_change() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.toml");
+        let url = "https://example.com/v1";
+        let initial = b"profile='work'\nmodel_provider='custom'\n[profiles.work]\nmodel='old'";
+        let expected = edited_codex_contents(
+            Some(initial),
+            url,
+            Some("new-model"),
+            KeyBinding::Environment,
+        )
+        .unwrap();
+        let verify = |stored: &str| {
+            verify_saved_config(
+                &path,
+                &expected,
+                url,
+                Some("new-model"),
+                "fake-key",
+                stored.into(),
+            )
+        };
+        std::fs::write(&path, &expected).unwrap();
+        verify("fake-key").unwrap();
+        let error = verify("wrong-key").unwrap_err().to_string();
+        assert!(!error.contains("fake-key") && !error.contains("wrong-key"));
+        std::fs::write(&path, initial).unwrap();
+        assert!(matches!(
+            verify("fake-key"),
+            Err(AppError::FileVerification { .. })
+        ));
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(crate::safe_fs::backup_path(&path), &expected).unwrap();
+        assert!(matches!(
+            verify("fake-key"),
+            Err(AppError::FileVerification { .. })
+        ));
+        assert!(!path.exists());
+    }
 
     #[test]
     fn bob_relay_fresh_empty_and_legacy_installs_use_the_same_request_settings() {
@@ -1273,7 +1320,8 @@ query_params={group="old"}
                     .unwrap(),
                     ""
                 );
-                save_codex_config("https://bob-api.com/", key, None, None, binding).unwrap();
+                save_codex_config(crate::auth::MODEL_GATEWAY, key, None, None, binding).unwrap();
+                let endpoint = "https://api.bob-api.com/v1";
                 let raw = std::fs::read_to_string(&path).unwrap();
                 let doc = raw.parse::<DocumentMut>().unwrap();
                 let custom = &doc["model_providers"]["custom"];
@@ -1281,7 +1329,7 @@ query_params={group="old"}
                 assert!(custom.get(INLINE_KEY_FIELD).is_none());
                 assert!(!raw.contains(key));
                 if platform == "macos" {
-                    crate::codex_login::simulate_login(directory.path(), &path, key);
+                    crate::codex_login::simulate_login(directory.path(), &path, endpoint, key);
                     #[cfg(unix)]
                     {
                         use std::os::unix::fs::PermissionsExt;
@@ -1296,11 +1344,12 @@ query_params={group="old"}
                 assert_eq!(doc["model_provider"].as_str(), Some("custom"));
                 assert_eq!(
                     doc["model_providers"]["custom"]["base_url"].as_str(),
-                    Some("https://bob-api.com/v1")
+                    Some(endpoint)
                 );
                 assert!(doc.get("profile").is_none());
                 assert!(doc.get("model_catalog_json").is_none());
-                assert!(matches_login_target(raw.as_bytes(), "https://bob-api.com/v1"));
+                assert!(matches_login_target(raw.as_bytes(), endpoint));
+                assert!(!matches_login_target(raw.as_bytes(), "https://bob-api.com/v1"));
                 assert!(!raw.contains("old.example"));
                 assert!(!raw.contains("OLD_GROUP"));
                 if label == "legacy" {
@@ -1315,12 +1364,13 @@ query_params={group="old"}
                 let stored = legacy_key_for_content(&raw, read_registry_env).unwrap();
                 let parsed = parse_codex_content(&raw, "", true, stored, true, None);
                 assert_eq!(parsed.api_key, key);
-                assert_eq!(parsed.base_url, "https://bob-api.com/");
+                assert_eq!(parsed.base_url, "https://api.bob-api.com/");
                 assert_eq!(parsed.model, crate::auth::DEFAULT_CODEX_MODEL);
-                assert!(verify_saved_relay(
+                assert!(verify_saved_config(
+                    &path,
                     raw.as_bytes(),
-                    "https://bob-api.com/v1",
-                    "wrong",
+                    endpoint,
+                    Some("wrong"),
                     key,
                     key.into()
                 )
@@ -1338,7 +1388,11 @@ query_params={group="old"}
 
     #[test]
     fn managed_keys_can_only_be_cleared_by_reset() {
-        for url in ["https://bob-api.com/", "https://taijiai.online/v1"] {
+        for url in [
+            "https://api.bob-api.com/",
+            "https://bob-api.com/",
+            "https://taijiai.online/v1",
+        ] {
             let err = set_codex_config(url.into(), "  ".into(), None).unwrap_err();
             assert!(err.to_string().contains("请先提供 API 密钥"));
         }

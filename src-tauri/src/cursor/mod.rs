@@ -1,6 +1,8 @@
 pub mod agent;
 pub mod bridge;
 pub mod config;
+#[cfg(target_os = "macos")]
+mod official;
 pub mod patcher;
 pub mod process_auth;
 pub mod protocol;

@@ -1,6 +1,5 @@
 use crate::error::AppError;
 use crate::secret_storage::CredentialPurpose;
-use log::error;
 use reqwest::cookie::{CookieStore, Jar};
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, ORIGIN};
 use reqwest::{Client, Url};
@@ -15,6 +14,8 @@ use tokio::sync::Mutex;
 
 pub const BASE_URL: &str = "https://bob-api.com";
 pub const AUTH_ORIGIN: &str = "https://bob-api.com";
+/// 客户端推理和模型目录使用独立网关。登录、令牌和分组管理仍走 BASE_URL。
+pub(crate) const MODEL_GATEWAY: &str = "https://api.bob-api.com/";
 pub const USER_AGENT: &str = "AI-Helper-Desktop/1.0 (Windows)";
 
 // ── 数据模型定义 ──
@@ -48,7 +49,7 @@ pub struct CaptchaGenerateData {
     pub thumb_display_y: i32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UserInfo {
     pub id: i64,
     pub username: String,
@@ -340,11 +341,17 @@ struct ApiResponse<T> {
     #[serde(default)]
     pub message: String,
     pub data: Option<T>,
+    #[serde(flatten)]
+    metadata: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
 struct ApiRawTokenKeyData {
     pub key: String,
+    #[serde(default)]
+    pub user_id: Option<i64>,
+    #[serde(default)]
+    pub token_id: Option<i64>,
 }
 
 fn parse_api_response_body<T: serde::de::DeserializeOwned>(
@@ -712,6 +719,54 @@ impl SessionStore {
         })
     }
 
+    // Wallet/profile polling and selecting a token never rotate credentials.
+    // Keep the verified references on disk, never serialize the in-memory secrets.
+    fn save_metadata(
+        &self,
+        generation: &str,
+        user: &UserInfo,
+        token_id: Option<i64>,
+        token_name: Option<&str>,
+    ) -> Result<(), AppError> {
+        crate::safe_fs::with_file_lock(&self.path, || {
+            let stale = || AppError::Other("会话已退出或已切换，请重新登录".into());
+            let mut stored = self.read_locked()?.ok_or_else(stale)?;
+            if self.blocked_locked()?
+                || stored.session_generation.as_deref() != Some(generation)
+                || stored.user.as_ref().map(|u| u.id) != Some(user.id)
+            {
+                return Err(stale());
+            }
+            let mut has_reference = false;
+            for (purpose, reference) in [
+                (CredentialPurpose::SessionId, stored.session_sid.as_deref()),
+                (
+                    CredentialPurpose::RefreshCookie,
+                    stored.refresh_cookie.as_deref(),
+                ),
+            ] {
+                if let Some(value) = reference.filter(|s| !s.is_empty()) {
+                    crate::secret_storage::validate_reference(purpose, value)?;
+                    has_reference = true;
+                }
+            }
+            if !has_reference {
+                return Err(AppError::InvalidCredential);
+            }
+            if stored.user.as_ref() == Some(user)
+                && stored.selected_token_id == token_id
+                && stored.selected_token_name.as_deref() == token_name
+            {
+                return Ok(());
+            }
+            stored.user = Some(user.clone());
+            stored.selected_token_id = token_id;
+            stored.selected_token_name = token_name.map(str::to_owned);
+            stored.storage_revision = Some(Self::new_generation()?);
+            crate::safe_fs::atomic_write_locked(&self.path, serde_json::to_vec_pretty(&stored)?)
+        })
+    }
+
     fn validate(&self, generation: Option<&str>, user_id: Option<i64>) -> Result<(), AppError> {
         crate::safe_fs::with_file_lock(&self.path, || {
             let current = self.read_locked()?;
@@ -916,16 +971,19 @@ impl AuthManager {
         }
     }
 
-    fn persist_session(&self, refresh_cookie: Option<&str>) -> Result<(), String> {
-        if self.auto_refresh_blocked {
-            return Err("本地已退出，已禁止保存旧会话".into());
+    fn persist_metadata(
+        &self,
+        user: Option<&UserInfo>,
+        token_id: Option<i64>,
+        token_name: Option<&str>,
+    ) -> Result<(), String> {
+        match (self.session_generation.as_deref(), user) {
+            (Some(generation), Some(user)) if !self.auto_refresh_blocked => self
+                .storage
+                .save_metadata(generation, user, token_id, token_name)
+                .map_err(|error| error.to_string()),
+            _ => Err("本地已退出，已禁止保存旧会话".into()),
         }
-        self.storage
-            .save(
-                &self.session_storage(refresh_cookie),
-                SessionWrite::Existing,
-            )
-            .map_err(|error| error.to_string())
     }
 
     #[cfg(test)]
@@ -1120,15 +1178,10 @@ impl AuthManager {
         token_id: Option<i64>,
         token_name: Option<String>,
     ) -> Result<(), String> {
-        let previous_id = self.selected_token_id;
-        let previous_name = self.selected_token_name.clone();
+        self.persist_metadata(self.current_user.as_ref(), token_id, token_name.as_deref())
+            .map_err(|error| format!("保存选定 Token 状态失败: {error}"))?;
         self.selected_token_id = token_id;
         self.selected_token_name = token_name;
-        if let Err(error) = self.persist_session(None) {
-            self.selected_token_id = previous_id;
-            self.selected_token_name = previous_name;
-            return Err(format!("保存选定 Token 状态失败: {error}"));
-        }
         Ok(())
     }
 }
@@ -1322,7 +1375,7 @@ async fn cache_auto_token_ready(user_id: i64, epoch: u64, group: &str, token: &T
         ready.clear();
     }
     ready.insert(
-        (user_id, epoch, group.to_ascii_lowercase()),
+        (user_id, epoch, group.to_owned()),
         (Instant::now() + Duration::from_secs(5), token.clone()),
     );
 }
@@ -1331,7 +1384,7 @@ async fn clear_auto_token_attempt(user_id: i64, epoch: u64, group: &str) {
     AUTO_TOKEN_ATTEMPTS
         .lock()
         .await
-        .remove(&(user_id, epoch, group.to_ascii_lowercase()));
+        .remove(&(user_id, epoch, group.to_owned()));
 }
 
 async fn remember_ensured_token(
@@ -1544,9 +1597,13 @@ async fn send_bob_logout_request(
 }
 
 async fn token_request_context() -> Result<(String, Client, i64, u64), String> {
+    let expected_epoch = AUTH_MGR.lock().await.session_epoch;
     ensure_access_token().await?;
     let manager = AUTH_MGR.lock().await;
     manager.validate_current_session()?;
+    if manager.session_epoch != expected_epoch {
+        return Err("账号已切换，已取消旧令牌请求".into());
+    }
     Ok((
         manager.access_token.clone().ok_or("未登录")?,
         manager.client.clone(),
@@ -2215,33 +2272,206 @@ pub async fn set_selected_token(
 
 // ── 令牌管理接口（关键：获取用户在 bob-api 创建的 API Key 列表） ──
 
+fn plain_token_key(raw: &str) -> Option<String> {
+    let key = raw.trim();
+    let body = key.strip_prefix("sk-").unwrap_or(key);
+    if body.is_empty()
+        || body.contains(['*', '…', '•', '●'])
+        || body.contains("...")
+        || body.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    Some(format!("sk-{body}"))
+}
+
+fn checked_token_key(
+    data: ApiRawTokenKeyData,
+    user_id: i64,
+    token_id: i64,
+) -> Result<String, String> {
+    if data.user_id.is_some_and(|id| id != user_id)
+        || data.token_id.is_some_and(|id| id != token_id)
+    {
+        return Err("返回的 API Key 与当前账号或令牌不符".into());
+    }
+    plain_token_key(&data.key).ok_or_else(|| "未取得有效的 API Key 明文，请刷新令牌后重试".into())
+}
+
+impl TokenItem {
+    fn belongs_to(&self, user_id: i64) -> bool {
+        self.id > 0 && self.user_id.is_none_or(|id| id == user_id)
+    }
+
+    fn in_group(&self, group: &str) -> bool {
+        // 分组名是服务端返回的标识符，大小写不同的分组不能共用令牌。
+        self.group.as_deref().unwrap_or_default().trim() == group
+    }
+
+    fn usable_at(&self, now: i64) -> bool {
+        // 老版本不一定返回剩余额度。仅在已明确用尽、且不是无限额度时拒绝。
+        self.status == 1
+            && (self.expired_time <= 0 || self.expired_time > now)
+            && (self.unlimited_quota || self.remain_quota.is_none_or(|quota| quota > 0))
+    }
+}
+
+// 列表可能只含打码值。保留星号用于界面比对，但不能让其他占位值进入明文缓存。
+fn prepare_token_list(items: &mut [TokenItem], user_id: i64) -> Result<(), String> {
+    for item in items {
+        if !item.belongs_to(user_id) {
+            return Err("API Key 列表包含无效令牌或其他账号的令牌，请重新获取".into());
+        }
+        if !item.key.contains('*') {
+            item.key = plain_token_key(&item.key).unwrap_or_default();
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct TokenPages {
+    items: Vec<TokenItem>,
+    ids: std::collections::HashSet<i64>,
+    total: Option<u64>,
+}
+
+const INCOMPLETE_TOKEN_LIST: &str = "未取得完整的 API Key 列表，请刷新后重试";
+
+impl TokenPages {
+    fn page_metadata(
+        &mut self,
+        fields: &serde_json::Map<String, serde_json::Value>,
+        page: u32,
+    ) -> Result<bool, String> {
+        use serde_json::Value;
+        let mut more = false;
+        let nested = ["pagination", "meta"]
+            .iter()
+            .filter_map(|key| fields.get(*key)?.as_object());
+        for meta in std::iter::once(fields).chain(nested) {
+            if let Some(value) = meta.get("total").filter(|value| !value.is_null()) {
+                let total = value
+                    .as_u64()
+                    .or_else(|| value.as_str()?.trim().parse().ok())
+                    .ok_or_else(|| "API Key 列表总数无效".to_string())?;
+                if self.total.is_some_and(|old| old != total) {
+                    return Err("分页期间 API Key 列表已变化，请刷新后重试".into());
+                }
+                self.total = Some(total);
+            }
+            for key in [
+                "has_more",
+                "hasMore",
+                "next",
+                "next_page",
+                "nextPage",
+                "next_cursor",
+                "nextCursor",
+            ] {
+                let Some(value) = meta.get(key) else { continue };
+                match value {
+                    Value::Null | Value::Bool(false) => continue,
+                    Value::String(s) if matches!(s.trim(), "" | "false" | "0") => continue,
+                    Value::Number(n) if n.as_u64() == Some(0) => continue,
+                    _ => {}
+                }
+                // 仅向固定接口请求连续页码，不能将账号凭据发往返回的下一页链接。
+                if !matches!(key, "has_more" | "hasMore")
+                    && (matches!(key, "next_cursor" | "nextCursor")
+                        || value.as_u64().or_else(|| value.as_str()?.parse().ok())
+                            != Some(u64::from(page) + 1))
+                {
+                    return Err(INCOMPLETE_TOKEN_LIST.into());
+                }
+                more = true;
+            }
+        }
+        Ok(more)
+    }
+
+    // 自动创建前必须确认分组确实为空。服务端可能限制实际每页数量。
+    fn append(
+        &mut self,
+        response: ApiResponse<serde_json::Value>,
+        page: u32,
+        all: bool,
+        user_id: i64,
+    ) -> Result<bool, String> {
+        let data = response
+            .data
+            .ok_or_else(|| "响应数据中无 data 字段".to_string())?;
+        let mut more = false;
+        if all {
+            more = self.page_metadata(&response.metadata, page)?;
+            if let Some(fields) = data.as_object() {
+                more |= self.page_metadata(fields, page)?;
+            }
+        }
+        let rows = match data {
+            serde_json::Value::Object(mut obj) => obj.remove("items"),
+            array @ serde_json::Value::Array(_) => Some(array),
+            _ => None,
+        }
+        .ok_or_else(|| "API Key 列表格式不正确，未取得令牌列表".to_string())?;
+        let mut items: Vec<TokenItem> = serde_json::from_value(rows)
+            .map_err(|_| "API Key 列表格式不正确，请刷新后重试".to_string())?;
+        prepare_token_list(&mut items, user_id)?;
+        if items.iter().any(|item| !self.ids.insert(item.id)) {
+            return Err("API Key 列表返回了重复的令牌，请刷新后重试".into());
+        }
+        let count = items.len();
+        self.items.extend(items);
+        if !all {
+            return Ok(true);
+        }
+        let received = self.items.len() as u64;
+        let complete = !more
+            && match self.total {
+                Some(total) => received == total,
+                None => count < 100,
+            };
+        if !complete && (count == 0 || page >= 100 || self.total.is_some_and(|n| received >= n)) {
+            return Err(INCOMPLETE_TOKEN_LIST.into());
+        }
+        Ok(complete)
+    }
+}
+
 /// 获取用户在 https://bob-api.com 创建的 API Key 列表
 ///
 /// 默认优先使用本地缓存（登录期间持久保存，每天回源校验一次）；`force` 为 true 时
 /// （手动刷新、变更后确认）跳过本地与内存缓存直接回源。
 pub async fn get_user_tokens(all: Option<bool>, force: bool) -> Result<Vec<TokenItem>, String> {
     let is_all = all.unwrap_or(false);
-    let disk_revision = {
+    let (disk_revision, request_epoch) = {
         let mut mgr = AUTH_MGR.lock().await;
         if !force {
             if let Some(user_id) = local_session_user(&mgr)? {
-                if let Some(items) = mgr.account_cache.token_list(
+                if let Some(mut items) = mgr.account_cache.token_list(
                     user_id,
                     is_all,
                     crate::account_cache::DAILY_REVALIDATE_SECS,
                 ) {
-                    drop(mgr);
-                    register_listed_keys(&items);
-                    return Ok(items);
+                    if prepare_token_list(&mut items, user_id).is_ok() {
+                        drop(mgr);
+                        register_listed_keys(&items);
+                        return Ok(items);
+                    }
+                    mgr.account_cache.invalidate_token_lists();
                 }
             }
         }
-        mgr.account_cache.revision()
+        (mgr.account_cache.revision(), mgr.session_epoch)
     };
     if force {
         TOKEN_LIST_CACHE.lock().await.invalidate();
+        AUTO_TOKEN_READY.lock().await.clear();
     }
     let (token, client, user_id, epoch) = token_request_context().await?;
+    if epoch != request_epoch {
+        return Err("账号已切换，已取消旧令牌列表请求".into());
+    }
     let items = cached_read(
         &TOKEN_LIST_CACHE,
         &TOKEN_LIST_GATE,
@@ -2252,10 +2482,10 @@ pub async fn get_user_tokens(all: Option<bool>, force: bool) -> Result<Vec<Token
         },
         TOKEN_LIST_CACHE_TTL,
         || async move {
-            validate_token_context(user_id, epoch).await?;
             let mut page = 1u32;
-            let mut collected = Vec::new();
+            let mut pages = TokenPages::default();
             loop {
+                validate_token_context(user_id, epoch).await?;
                 let url = if is_all {
                     format!(
                         "{}/api/token/search?keyword=&p={page}&size=100&all=true",
@@ -2272,6 +2502,9 @@ pub async fn get_user_tokens(all: Option<bool>, force: bool) -> Result<Vec<Token
                 .await
                 .map_err(|e| e.with_context("获取 API Key 列表失败"))?;
                 let status = resp.status();
+                if status == reqwest::StatusCode::PARTIAL_CONTENT {
+                    return Err(INCOMPLETE_TOKEN_LIST.to_string().into());
+                }
                 let text = resp
                     .text()
                     .await
@@ -2287,33 +2520,12 @@ pub async fn get_user_tokens(all: Option<bool>, force: bool) -> Result<Vec<Token
                     }
                     .into());
                 }
-                let data = parsed
-                    .data
-                    .ok_or_else(|| "响应数据中无 data 字段".to_string())?;
-                let items_val = if let Some(items) = data.get("items") {
-                    items
-                } else if data.is_array() {
-                    &data
-                } else {
-                    return Ok(vec![]);
-                };
-                let page_items: Vec<TokenItem> = serde_json::from_value(items_val.clone())
-                    .map_err(|e| format!("反序列化令牌列表失败: {e}"))?;
-                let page_len = page_items.len();
-                collected.extend(page_items);
-                if !is_all
-                    || page_len < 100
-                    || data
-                        .get("total")
-                        .and_then(serde_json::Value::as_u64)
-                        .is_some_and(|total| collected.len() as u64 >= total)
-                    || page >= 100
-                {
+                if pages.append(parsed, page, is_all, user_id)? {
                     break;
                 }
                 page += 1;
             }
-            Ok(collected)
+            Ok(pages.items)
         },
     )
     .await?;
@@ -2328,8 +2540,8 @@ pub async fn get_user_tokens(all: Option<bool>, force: bool) -> Result<Vec<Token
 
 fn register_listed_keys(items: &[TokenItem]) {
     for token in items {
-        if !token.key.is_empty() {
-            crate::credential_policy::register_managed_key(&token.key);
+        if let Some(key) = plain_token_key(&token.key) {
+            crate::credential_policy::register_managed_key(&key);
         }
     }
 }
@@ -2338,17 +2550,27 @@ fn register_listed_keys(items: &[TokenItem]) {
 ///
 /// 同一令牌的明文不会变化：读到后加密保存在本地，登录期间不再重复请求（该接口会进入审计）。
 pub async fn get_token_key(token_id: i64) -> Result<String, String> {
-    {
+    if token_id <= 0 {
+        return Err("令牌 ID 无效".into());
+    }
+    let request_epoch = {
         let mut mgr = AUTH_MGR.lock().await;
         if let Some(user_id) = local_session_user(&mgr)? {
             if let Some(key) = mgr.account_cache.token_key(user_id, token_id) {
-                drop(mgr);
-                crate::credential_policy::register_managed_key(&key);
-                return Ok(key);
+                if let Some(key) = plain_token_key(&key) {
+                    drop(mgr);
+                    crate::credential_policy::register_managed_key(&key);
+                    return Ok(key);
+                }
+                mgr.account_cache.remove_token_key(token_id);
             }
         }
-    }
+        mgr.session_epoch
+    };
     let (token, client, user_id, epoch) = token_request_context().await?;
+    if epoch != request_epoch {
+        return Err("账号已切换，已取消旧令牌明文请求".into());
+    }
     let key = cached_read(
         &TOKEN_KEY_CACHE,
         &TOKEN_KEY_GATE,
@@ -2365,6 +2587,9 @@ pub async fn get_token_key(token_id: i64) -> Result<String, String> {
             .await
             .map_err(|e| e.with_context("读取明文 API Key 失败"))?;
             let status = resp.status();
+            if status == reqwest::StatusCode::PARTIAL_CONTENT {
+                return Err("未取得完整的 API Key 明文".to_string().into());
+            }
             let text = resp
                 .text()
                 .await
@@ -2381,11 +2606,7 @@ pub async fn get_token_key(token_id: i64) -> Result<String, String> {
                 .into());
             }
             let key_data = parsed.data.ok_or_else(|| "返回数据为空".to_string())?;
-            let mut key = key_data.key.trim().to_string();
-            if !key.starts_with("sk-") {
-                key = format!("sk-{}", key);
-            }
-            Ok(key)
+            checked_token_key(key_data, user_id, token_id).map_err(BobRequestError::from)
         },
     )
     .await;
@@ -2625,6 +2846,48 @@ pub async fn update_user_token_group(
     Ok(updated)
 }
 
+// None 表示分组确实没有令牌。已有令牌但都不可用时必须停止，不能自动创建。
+fn select_group_token<'a>(
+    items: &'a [TokenItem],
+    user_id: i64,
+    group: &str,
+    preferred: Option<i64>,
+    now: i64,
+) -> Result<Option<&'a TokenItem>, String> {
+    let mut available = None;
+    let mut found = false;
+    for item in items.iter().filter(|item| item.in_group(group)) {
+        found = true;
+        if !item.belongs_to(user_id) || !item.usable_at(now) {
+            continue;
+        }
+        if preferred == Some(item.id) {
+            return Ok(Some(item));
+        }
+        available.get_or_insert(item);
+    }
+    if found && available.is_none() {
+        return Err(format!(
+            "「{group}」分组已有令牌，但均不可用。请检查令牌状态、有效期和剩余额度"
+        ));
+    }
+    Ok(available)
+}
+
+fn can_reuse_ready_token(
+    item: &TokenItem,
+    user_id: i64,
+    group: &str,
+    preferred: Option<i64>,
+    now: i64,
+) -> bool {
+    preferred.is_none_or(|id| id == item.id)
+        && item.belongs_to(user_id)
+        && item.in_group(group)
+        && item.usable_at(now)
+        && plain_token_key(&item.key).is_some()
+}
+
 /// 为自动接入取得指定分组的可用 API Key：优先复用该分组下已启用的令牌
 /// （`preferred_token_id` 匹配时优先），没有时才调用 POST /api/token/ 创建一个。
 /// 分组下只有停用或不可用的令牌时直接报错，不会重复创建。创建请求发出后结果不明时，
@@ -2644,13 +2907,25 @@ pub async fn ensure_user_token(
         return Err("令牌分组不能为空".into());
     }
 
-    let _ensure_gate = AUTO_TOKEN_ENSURE_GATE.lock().await;
     let (_, _, user_id, epoch) = token_request_context().await?;
-    let ready_key = (user_id, epoch, clean_group.to_ascii_lowercase());
+    let _ensure_gate = AUTO_TOKEN_ENSURE_GATE.lock().await;
+    validate_token_context(user_id, epoch).await?;
+    let group_key = (user_id, epoch, clean_group.clone());
     let ready_token = {
         let mut ready = AUTO_TOKEN_READY.lock().await;
         ready.retain(|_, (until, _)| *until > Instant::now());
-        ready.get(&ready_key).map(|(_, token)| token.clone())
+        ready
+            .get(&group_key)
+            .filter(|(_, item)| {
+                can_reuse_ready_token(
+                    item,
+                    user_id,
+                    &clean_group,
+                    preferred_token_id,
+                    chrono::Utc::now().timestamp(),
+                )
+            })
+            .map(|(_, token)| token.clone())
     };
     if let Some(token) = ready_token {
         validate_token_context(user_id, epoch).await?;
@@ -2662,25 +2937,17 @@ pub async fn ensure_user_token(
     invalidate_token_list_caches().await;
     let existing = get_user_tokens(Some(true), true).await?;
     validate_token_context(user_id, epoch).await?;
-    let is_group_name = |item: &TokenItem| {
-        item.group
-            .as_deref()
-            .unwrap_or("")
-            .trim()
-            .eq_ignore_ascii_case(&clean_group)
+    let select = |items: &[TokenItem]| {
+        select_group_token(
+            items,
+            user_id,
+            &clean_group,
+            preferred_token_id,
+            chrono::Utc::now().timestamp(),
+        )
+        .map(|selected| selected.cloned())
     };
-    let is_group_match = |item: &TokenItem| item.status == 1 && is_group_name(item);
-    if existing.iter().any(is_group_name) && !existing.iter().any(is_group_match) {
-        return Err(format!(
-            "「{clean_group}」分组已有停用或不可用的令牌；为避免重复创建，请先在 Key 管理页面检查并启用或删除旧令牌"
-        ));
-    }
-    if let Some(mut item) = existing
-        .iter()
-        .find(|item| preferred_token_id == Some(item.id) && is_group_match(item))
-        .or_else(|| existing.iter().find(|item| is_group_match(item)))
-        .cloned()
-    {
+    if let Some(mut item) = select(&existing)? {
         let key = get_token_key(item.id).await.map_err(|error| {
             format!("已有「{clean_group}」令牌，但读取明文失败，已停止创建: {error}")
         })?;
@@ -2692,27 +2959,31 @@ pub async fn ensure_user_token(
         return Ok(item);
     }
 
-    let attempt_key = (user_id, epoch, clean_group.to_ascii_lowercase());
     check_rate_limit(&BOB_RATE_LIMIT).await?;
     {
         let mut attempts = AUTO_TOKEN_ATTEMPTS.lock().await;
         attempts.retain(|_, until| *until > Instant::now());
-        if let Some(until) = attempts.get(&attempt_key) {
+        if let Some(until) = attempts.get(&group_key) {
             return Err(format!(
                 "「{clean_group}」令牌创建结果待确认，请在 {} 秒后重试，避免重复创建",
                 until.saturating_duration_since(Instant::now()).as_secs() + 1
             ));
         }
-        attempts.insert(
-            attempt_key.clone(),
-            Instant::now() + Duration::from_secs(30),
-        );
+        attempts.insert(group_key, Instant::now() + Duration::from_secs(30));
     }
 
     // AUTO_TOKEN_ENSURE_GATE is held across the record and the request, so
     // no other caller can observe the record before a not-sent failure
     // removes it again.
-    match create_user_token_request(clean_name, clean_group.clone(), user_id, epoch).await {
+    match create_user_token_request(
+        clean_name,
+        clean_group.clone(),
+        user_id,
+        epoch,
+        TokenCreation::Automatic,
+    )
+    .await
+    {
         Err(create_error) if create_error.not_sent => {
             clear_auto_token_attempt(user_id, epoch, &clean_group).await;
             Err(format!(
@@ -2732,7 +3003,7 @@ pub async fn ensure_user_token(
             validate_token_context(user_id, epoch).await?;
             if let Ok(tokens) = get_user_tokens(Some(true), true).await {
                 validate_token_context(user_id, epoch).await?;
-                if let Some(mut item) = tokens.iter().find(|item| is_group_match(item)).cloned() {
+                if let Some(mut item) = select(&tokens)? {
                     item.key = get_token_key(item.id).await.map_err(|key_error| {
                         format!("令牌可能已创建，但读取明文失败，已禁止重复创建: {key_error}")
                     })?;
@@ -2755,11 +3026,17 @@ pub async fn ensure_user_token(
 /// Explicit Key creation preserves the user's request to create a new token;
 /// automatic callers should use `ensure_user_token` for reuse-before-create.
 pub async fn create_user_token(name: String, group: String) -> Result<TokenItem, String> {
-    let _ensure_gate = AUTO_TOKEN_ENSURE_GATE.lock().await;
     let (_, _, user_id, epoch) = token_request_context().await?;
-    create_user_token_request(name, group, user_id, epoch)
+    let _ensure_gate = AUTO_TOKEN_ENSURE_GATE.lock().await;
+    create_user_token_request(name, group, user_id, epoch, TokenCreation::Manual)
         .await
         .map_err(|error| error.message)
+}
+
+#[derive(Clone, Copy)]
+enum TokenCreation {
+    Automatic,
+    Manual,
 }
 
 /// Errors flagged `not_sent` happened before the POST left this process.
@@ -2768,6 +3045,7 @@ async fn create_user_token_request(
     group: String,
     expected_user_id: i64,
     expected_epoch: u64,
+    creation: TokenCreation,
 ) -> Result<TokenItem, BobRequestError> {
     let clean_name = name.trim().to_string();
     if clean_name.is_empty() {
@@ -2794,6 +3072,9 @@ async fn create_user_token_request(
     });
 
     invalidate_token_list_caches().await;
+    validate_token_context(expected_user_id, expected_epoch)
+        .await
+        .map_err(BobRequestError::not_sent)?;
     let resp = send_bob_request_classified(
         client
             .post(&url)
@@ -2809,9 +3090,30 @@ async fn create_user_token_request(
         clean_group,
         expected_user_id,
         expected_epoch,
+        creation,
     )
     .await
     .map_err(BobRequestError::from)
+}
+
+fn check_created_token(
+    item: &TokenItem,
+    user_id: i64,
+    group: &str,
+    creation: TokenCreation,
+    now: i64,
+) -> Result<(), String> {
+    if !item.belongs_to(user_id) {
+        return Err("新令牌与当前账号不符，已停止读取密钥".into());
+    }
+    // 手动创建可使用服务端默认分组。自动配置必须先确认归属和可用性，
+    // 若创建响应不完整，由现有的创建结果核对流程重新读取列表。
+    if matches!(creation, TokenCreation::Automatic)
+        && (!item.in_group(group) || !item.usable_at(now))
+    {
+        return Err(format!("无法确认新令牌在「{group}」分组可用"));
+    }
+    Ok(())
 }
 
 /// Everything after the creation POST was sent: failures here are ambiguous
@@ -2822,8 +3124,12 @@ async fn finish_created_token(
     clean_group: String,
     expected_user_id: i64,
     expected_epoch: u64,
+    creation: TokenCreation,
 ) -> Result<TokenItem, String> {
     let status = resp.status();
+    if status == reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err("未取得完整的创建令牌响应，请核对令牌列表".into());
+    }
     let text = resp
         .text()
         .await
@@ -2852,14 +3158,19 @@ async fn finish_created_token(
             validate_token_context(expected_user_id, expected_epoch).await?;
             tokens
                 .into_iter()
-                .filter(|t| {
-                    t.name == clean_name && t.group.as_deref().unwrap_or("").trim() == clean_group
-                })
+                .filter(|t| t.name == clean_name && t.in_group(&clean_group))
                 .max_by_key(|t| t.id)
                 .ok_or_else(|| "令牌创建成功，但未能检索到新生成的令牌".to_string())?
         }
     };
 
+    check_created_token(
+        &item,
+        expected_user_id,
+        &clean_group,
+        creation,
+        chrono::Utc::now().timestamp(),
+    )?;
     // 无论服务端是否在创建接口中回显 Key，统一调用专用明文接口获取未截断明文并登记受管权限
     item.key = get_token_key(item.id)
         .await
@@ -2873,9 +3184,9 @@ async fn finish_created_token(
 /// Account keys always use the BobAPI gateway, never a previous relay's URL.
 fn quick_destination(target: &str) -> String {
     if target == "workbuddy" {
-        format!("{BASE_URL}/v1")
+        format!("{MODEL_GATEWAY}v1")
     } else {
-        format!("{BASE_URL}/")
+        MODEL_GATEWAY.to_owned()
     }
 }
 
@@ -2909,12 +3220,19 @@ where
         .map_err(|e| format!("后台配置任务执行异常: {e}"))
 }
 
+#[derive(Debug, Serialize)]
+pub struct AgentApplyResult {
+    results: HashMap<String, bool>,
+    errors: HashMap<String, String>,
+}
+
 /// 一键将 API Key 批量写入指定的 Agent 配置文件中
 pub async fn apply_api_key_to_agents(
     api_key: String,
     targets: Vec<String>,
-) -> Result<HashMap<String, bool>, String> {
+) -> Result<AgentApplyResult, String> {
     let mut results = HashMap::new();
+    let mut errors = HashMap::new();
     let reset_generation = crate::reset::current_generation();
     crate::reset::ensure_generation(reset_generation).map_err(|error| error.to_string())?;
 
@@ -2942,7 +3260,7 @@ pub async fn apply_api_key_to_agents(
                         results.insert("chatgpt".to_string(), true);
                     }
                     Err(e) => {
-                        error!("应用 Key 到 ChatGPT 失败: {e}");
+                        errors.insert("chatgpt".into(), format!("应用 Key 到 ChatGPT 失败：{e}"));
                         results.insert("chatgpt".to_string(), false);
                     }
                 }
@@ -2968,7 +3286,7 @@ pub async fn apply_api_key_to_agents(
                         results.insert("claude".to_string(), true);
                     }
                     Err(e) => {
-                        error!("应用 Key 到 Claude 失败: {e}");
+                        errors.insert("claude".into(), format!("应用 Key 到 Claude 失败：{e}"));
                         results.insert("claude".to_string(), false);
                     }
                 }
@@ -3002,8 +3320,14 @@ pub async fn apply_api_key_to_agents(
                         false,
                         reset_generation,
                     )
-                    .map(|_| ())
                     .map_err(|e| e.to_string())
+                    .and_then(|result| {
+                        if result.written.is_empty() {
+                            Err("同名模型已存在，未写入 WorkBuddy 配置".into())
+                        } else {
+                            Ok(())
+                        }
+                    })
                 })
                 .await
                 .and_then(|result| result);
@@ -3012,13 +3336,24 @@ pub async fn apply_api_key_to_agents(
                         results.insert("workbuddy".to_string(), true);
                     }
                     Err(e) => {
-                        error!("应用 Key 到 WorkBuddy 失败: {e}");
+                        errors.insert(
+                            "workbuddy".into(),
+                            format!("应用 Key 到 WorkBuddy 失败：{e}"),
+                        );
                         results.insert("workbuddy".to_string(), false);
                     }
                 }
             }
             "accio" | "acciowork" => {
-                let cur = run_config_blocking(crate::accio::config::load_accio_config).await?;
+                let cur =
+                    match run_config_blocking(crate::accio::config::try_load_accio_config).await? {
+                        Ok(config) => config,
+                        Err(error) => {
+                            errors.insert("acciowork".into(), error.to_string());
+                            results.insert("acciowork".into(), false);
+                            continue;
+                        }
+                    };
                 let base_url = quick_destination(&target);
                 let model = default_model_for_target(&target)
                     .expect("已知 Accio Work 目标必须有默认模型")
@@ -3059,7 +3394,10 @@ pub async fn apply_api_key_to_agents(
                             )
                             .await
                             {
-                                error!("一键配置后启动 Accio Work Bridge 失败: {e}");
+                                errors.insert(
+                                    "acciowork".into(),
+                                    format!("一键配置后启动 Accio Work Bridge 失败：{e}"),
+                                );
                                 results.insert("acciowork".to_string(), false);
                                 continue;
                             }
@@ -3072,13 +3410,25 @@ pub async fn apply_api_key_to_agents(
                         results.insert("acciowork".to_string(), true);
                     }
                     Err(e) => {
-                        error!("应用 Key 到 AccioWork 失败: {e}");
+                        errors.insert(
+                            "acciowork".into(),
+                            format!("应用 Key 到 AccioWork 失败：{e}"),
+                        );
                         results.insert("acciowork".to_string(), false);
                     }
                 }
             }
             "cursor" => {
-                let cur = run_config_blocking(crate::cursor::config::load_cursor_config).await?;
+                let cur = match run_config_blocking(crate::cursor::config::try_load_cursor_config)
+                    .await?
+                {
+                    Ok(config) => config,
+                    Err(error) => {
+                        errors.insert("cursor".into(), error.to_string());
+                        results.insert("cursor".into(), false);
+                        continue;
+                    }
+                };
                 let old_fp = crate::cursor::model_source_fingerprint(&cur.base_url, &cur.api_key);
                 let base_url = quick_destination(&target);
                 // 与 set_cursor_config 保持一致：Key 或地址变化后旧模型缓存失效
@@ -3132,7 +3482,10 @@ pub async fn apply_api_key_to_agents(
                                 {
                                     Ok(port) => port,
                                     Err(e) => {
-                                        error!("一键配置后启动 Cursor Bridge 失败: {e}");
+                                        errors.insert(
+                                            "cursor".into(),
+                                            format!("一键配置后启动 Cursor Bridge 失败：{e}"),
+                                        );
                                         results.insert("cursor".to_string(), false);
                                         continue;
                                     }
@@ -3145,8 +3498,18 @@ pub async fn apply_api_key_to_agents(
                         crate::cursor::refresh_model_list_cache().await;
                         crate::reset::ensure_generation(reset_generation)
                             .map_err(|error| error.to_string())?;
-                        let mut latest =
-                            run_config_blocking(crate::cursor::config::load_cursor_config).await?;
+                        let mut latest = match run_config_blocking(
+                            crate::cursor::config::try_load_cursor_config,
+                        )
+                        .await?
+                        {
+                            Ok(config) => config,
+                            Err(error) => {
+                                errors.insert("cursor".into(), error.to_string());
+                                results.insert("cursor".into(), false);
+                                continue;
+                            }
+                        };
                         let models = crate::cursor::load_key_model_ids(&latest).await;
                         crate::reset::ensure_generation(reset_generation)
                             .map_err(|error| error.to_string())?;
@@ -3163,7 +3526,12 @@ pub async fn apply_api_key_to_agents(
                             .await
                             .and_then(|result| result);
                             if let Err(e) = saved_models {
-                                error!("一键配置后保存 Cursor 模型列表失败: {e}");
+                                errors.insert(
+                                    "cursor".into(),
+                                    format!("保存 Cursor 模型列表失败：{e}"),
+                                );
+                                results.insert("cursor".into(), false);
+                                continue;
                             }
                         }
 
@@ -3216,7 +3584,10 @@ pub async fn apply_api_key_to_agents(
                                 .and_then(|result| result);
 
                             if let Err(e) = patch_result {
-                                error!("一键配置后接入 Cursor 到 AI Helper 失败: {e}");
+                                errors.insert(
+                                    "cursor".into(),
+                                    format!("一键配置后接入 Cursor 到 AI Helper 失败：{e}"),
+                                );
                                 results.insert("cursor".to_string(), false);
                                 continue;
                             }
@@ -3226,7 +3597,7 @@ pub async fn apply_api_key_to_agents(
                         results.insert("cursor".to_string(), true);
                     }
                     Err(e) => {
-                        error!("应用 Key 到 Cursor 失败: {e}");
+                        errors.insert("cursor".into(), format!("应用 Key 到 Cursor 失败：{e}"));
                         results.insert("cursor".to_string(), false);
                     }
                 }
@@ -3235,7 +3606,7 @@ pub async fn apply_api_key_to_agents(
         }
     }
 
-    Ok(results)
+    Ok(AgentApplyResult { results, errors })
 }
 
 /// 获取 Bob API 分组实时健康与稳定性监控概览 (GET /api/channel/monitor/group-overview?hours=N)
@@ -3446,7 +3817,8 @@ pub async fn get_user_wallet() -> Result<UserWalletInfo, String> {
         if mgr.session_epoch == expected_epoch
             && mgr.current_user.as_ref().map(|u| u.id) == Some(expected_user_id)
         {
-            if let Some(ref mut u) = mgr.current_user {
+            let mut updated = mgr.current_user.clone();
+            if let Some(ref mut u) = updated {
                 if let Some(r) = role {
                     u.role = Some(r);
                 }
@@ -3454,8 +3826,13 @@ pub async fn get_user_wallet() -> Result<UserWalletInfo, String> {
                     u.email = Some(em);
                 }
             }
-            mgr.persist_session(None)
-                .map_err(|error| format!("保存账号资料失败: {error}"))?;
+            mgr.persist_metadata(
+                updated.as_ref(),
+                mgr.selected_token_id,
+                mgr.selected_token_name.as_deref(),
+            )
+            .map_err(|error| format!("保存账号资料失败: {error}"))?;
+            mgr.current_user = updated;
         } else {
             log::warn!(
                 "会话已切换或已退出，丢弃在途钱包资料响应: expected_user={}, expected_epoch={}",
@@ -3613,56 +3990,85 @@ pub async fn get_token_auto_groups() -> Result<Vec<String>, String> {
     Ok(vec![])
 }
 
-/// 获取已登录用户拥有的可用渠道分组列表 (GET /api/user/self/groups)
-#[allow(dead_code)]
-pub async fn get_user_available_groups() -> Result<Vec<String>, String> {
-    let token = match ensure_access_token().await {
-        Ok(t) => t,
-        Err(_) => return Ok(vec![]),
+// /self/groups is the authorization source. Prices and old tokens may list
+// other groups. A failed lookup must not be treated as an empty permission set.
+fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<String>, String> {
+    const INVALID: &str = "账号分组列表格式异常，请稍后重试";
+    let mut names = Vec::new();
+    let mut add = |name: &str, meta: &serde_json::Value| {
+        let name = name.trim();
+        let disabled = meta == false
+            || ["enabled", "active", "authorized", "available"]
+                .iter()
+                .any(|key| meta.get(key).is_some_and(|v| v == false || v == 0))
+            || ["disabled", "expired", "revoked"]
+                .iter()
+                .any(|key| meta.get(key).is_some_and(|v| v == true || v == 1))
+            || meta.get("status").is_some_and(|value| match value {
+                serde_json::Value::Number(_) => value != 1,
+                serde_json::Value::String(s) => matches!(
+                    s.to_ascii_lowercase().as_str(),
+                    "disabled" | "inactive" | "expired" | "revoked" | "0" | "2" | "3" | "4"
+                ),
+                _ => value == false,
+            })
+            || ["expired_time", "expires_at"].iter().any(|key| {
+                meta.get(key)
+                    .and_then(|v| v.as_i64())
+                    .is_some_and(|t| t > 0 && t <= now)
+            });
+        if !disabled && !name.is_empty() && !names.iter().any(|n| n == name) {
+            names.push(name.to_owned());
+        }
     };
-    let client = AUTH_MGR.lock().await.client.clone();
+    match data {
+        serde_json::Value::Array(items) => {
+            for item in items {
+                let name = item
+                    .as_str()
+                    .or_else(|| item.get("group").and_then(|v| v.as_str()))
+                    .or_else(|| item.get("name").and_then(|v| v.as_str()))
+                    .ok_or(INVALID)?;
+                add(name, item);
+            }
+        }
+        serde_json::Value::Object(items) => {
+            for (name, meta) in items {
+                add(name, meta);
+            }
+        }
+        _ => return Err(INVALID.into()),
+    }
+    names.sort_by_key(|name| name != "auto");
+    Ok(names)
+}
 
-    let url = format!("{}/api/user/self/groups", BASE_URL);
-    let resp = match send_bob_request(
+pub async fn get_user_available_groups() -> Result<Vec<String>, String> {
+    let (token, client, user_id, epoch) = token_request_context().await?;
+    let url = format!("{BASE_URL}/api/user/self/groups");
+    let resp = send_bob_request(
         client
             .get(&url)
-            .header(AUTHORIZATION, format!("Bearer {}", token)),
+            .header(AUTHORIZATION, format!("Bearer {token}")),
     )
-    .await
-    {
-        Ok(r) => r,
-        Err(_) => return Ok(vec![]),
-    };
-
+    .await?;
     let status = resp.status();
-    let text = match resp.text().await {
-        Ok(t) => t,
-        Err(_) => return Ok(vec![]),
-    };
-
-    let parsed: ApiResponse<serde_json::Value> =
-        match parse_api_response_body(status, &text, "获取用户可用分组") {
-            Ok(p) => p,
-            Err(_) => return Ok(vec![]),
-        };
-
+    if !status.is_success() || status == reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(format!("获取账号分组失败 (HTTP {})", status.as_u16()));
+    }
+    let parsed: ApiResponse<serde_json::Value> = resp
+        .json()
+        .await
+        .map_err(|_| "账号分组响应格式异常，请稍后重试".to_owned())?;
+    validate_token_context(user_id, epoch).await?;
     if !parsed.success {
-        return Ok(vec![]);
+        return Err("未能确认账号分组权限，请刷新后重试".into());
     }
-
-    let data = parsed.data.unwrap_or_default();
-    if let Some(arr) = data.as_array() {
-        let groups: Vec<String> = arr
-            .iter()
-            .filter_map(|v| v.as_str().map(|s| s.to_string()))
-            .collect();
-        return Ok(groups);
-    } else if let Some(obj) = data.as_object() {
-        let groups: Vec<String> = obj.keys().cloned().collect();
-        return Ok(groups);
-    }
-
-    Ok(vec![])
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64;
+    available_groups(&parsed.data.unwrap_or_default(), now)
 }
 
 /// 获取用户个人调用与消费日志明细 (GET /api/log/self)
@@ -3950,12 +4356,193 @@ pub async fn get_pricing_data() -> Result<PricingResponse, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn groups_keep_authorized_names_only_and_distinguish_missing_data() {
+        use serde_json::json;
+        let groups = super::available_groups;
+        assert_eq!(
+            groups(&json!(["team", "auto", "Team", "team", " "]), 100).unwrap(),
+            ["auto", "team", "Team"]
+        );
+        assert_eq!(groups(&json!({
+            "auto":{"desc":"default"}, "paid":{"enabled":false}, "removed":{"revoked":true},
+            "old":{"expired_time":100}, "off":false, "team":"description", "blocked":{"status":2}
+        }), 100).unwrap(), ["auto", "team"]);
+        assert_eq!(
+            groups(
+                &json!([{"name":"team","active":true},{"group":"auto","status":"expired"}]),
+                100
+            )
+            .unwrap(),
+            ["team"]
+        );
+        assert!(groups(&json!([]), 100).unwrap().is_empty());
+        assert!(groups(&json!(null), 100).is_err());
+        assert!(groups(&json!([{}]), 100).is_err());
+    }
+
     use super::*;
     use crate::secret_storage::test_support::TestScope;
     use reqwest::cookie::CookieStore;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::Barrier;
+
+    fn group_token(id: i64) -> TokenItem {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": "test", "group": " demo ", "key": "sk-example"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn differently_cased_groups_never_share_preferred_or_ready_tokens() {
+        let mut other = group_token(1);
+        other.group = Some("Demo".into());
+        assert!(!can_reuse_ready_token(&other, 42, "demo", Some(1), 100));
+        assert!(check_created_token(&other, 42, "demo", TokenCreation::Automatic, 100).is_err());
+        let tokens = [other, group_token(2)];
+        let selected = select_group_token(&tokens, 42, "demo", Some(1), 100).unwrap();
+        assert_eq!(selected.map(|token| token.id), Some(2));
+    }
+
+    #[test]
+    fn automatic_selection_skips_unusable_tokens_without_creating_duplicates() {
+        let mut token = group_token(1);
+        let fallback = group_token(2);
+        let choose = |items: &[TokenItem]| {
+            select_group_token(items, 42, "demo", Some(1), 100).map(|item| item.map(|t| t.id))
+        };
+        assert_eq!(choose(&[]).unwrap(), None);
+        assert_eq!(choose(&[fallback.clone(), token.clone()]).unwrap(), Some(1));
+        for status in [0, 2, 3, 4] {
+            token.status = status;
+            assert!(choose(std::slice::from_ref(&token)).is_err());
+        }
+        token.status = 1;
+        token.expired_time = 0;
+        assert_eq!(choose(std::slice::from_ref(&token)).unwrap(), Some(1));
+        token.expired_time = 100;
+        assert!(choose(std::slice::from_ref(&token)).is_err());
+        assert_eq!(choose(&[token.clone(), fallback]).unwrap(), Some(2));
+        token.expired_time = 101;
+        token.remain_quota = Some(0);
+        assert!(choose(std::slice::from_ref(&token)).is_err());
+        token.unlimited_quota = true;
+        assert_eq!(choose(&[token]).unwrap(), Some(1));
+    }
+
+    #[test]
+    fn ready_token_respects_each_clients_preference_and_current_expiration() {
+        let mut token = group_token(1);
+        let reusable = |t: &TokenItem, id| can_reuse_ready_token(t, 42, "demo", id, 100);
+        assert!(reusable(&token, None));
+        assert!(reusable(&token, Some(1)));
+        assert!(!reusable(&token, Some(2)));
+        token.expired_time = 99;
+        assert!(!reusable(&token, None));
+        token.expired_time = -1;
+        token.key = "ab***cd".into();
+        assert!(!reusable(&token, None));
+    }
+
+    #[test]
+    fn created_tokens_must_match_the_account_and_automatic_target() {
+        let mut token = group_token(1);
+        let check = |t: &TokenItem, mode| check_created_token(t, 42, "demo", mode, 100);
+        assert!(check(&token, TokenCreation::Automatic).is_ok());
+        token.user_id = Some(8);
+        assert!(check(&token, TokenCreation::Automatic).is_err());
+        assert!(check(&token, TokenCreation::Manual).is_err());
+        token.user_id = Some(42);
+        token.status = 2;
+        assert!(check(&token, TokenCreation::Automatic).is_err());
+        token.status = 1;
+        token.group = Some("other".into());
+        assert!(check(&token, TokenCreation::Automatic).is_err());
+        token.group = None;
+        assert!(check(&token, TokenCreation::Automatic).is_err());
+        assert!(check(&token, TokenCreation::Manual).is_ok());
+    }
+
+    #[test]
+    fn masked_or_empty_key_cannot_become_a_cached_plaintext_key() {
+        for key in ["", "   ", "sk-", "ab***cd", "sk-a…b", "sk-a...b", "a b"] {
+            assert!(plain_token_key(key).is_none());
+        }
+        assert_eq!(plain_token_key(" abc ").as_deref(), Some("sk-abc"));
+        assert_eq!(plain_token_key("sk-abc").as_deref(), Some("sk-abc"));
+        let mut data: ApiRawTokenKeyData =
+            serde_json::from_value(serde_json::json!({"key":"abc"})).unwrap();
+        data.user_id = Some(8);
+        assert!(checked_token_key(data, 42, 1).is_err());
+        let data = serde_json::from_value(serde_json::json!({"key":"abc","token_id":2})).unwrap();
+        assert!(checked_token_key(data, 42, 1).is_err());
+    }
+
+    fn token_page(data: serde_json::Value) -> ApiResponse<serde_json::Value> {
+        serde_json::from_value(serde_json::json!({"success": true, "data": data})).unwrap()
+    }
+
+    #[test]
+    fn token_pagination_obeys_total_even_with_small_server_pages() {
+        let mut pages = TokenPages::default();
+        let first = serde_json::json!({"items":[group_token(1)],"total":"2"});
+        let last = serde_json::json!({"items":[group_token(2)],"total":2});
+        assert!(!pages.append(token_page(first), 1, true, 42).unwrap());
+        assert!(pages.append(token_page(last), 2, true, 42).unwrap());
+        assert_eq!(pages.items.len(), 2);
+        assert!(TokenPages::default()
+            .append(token_page(serde_json::json!([])), 1, true, 42)
+            .unwrap());
+    }
+
+    #[test]
+    fn token_pages_honor_continuation_hints_and_reject_unusable_cursors() {
+        use serde_json::json;
+        for response in [
+            json!({"success":true,"data":[group_token(1)],"has_more":true}),
+            json!({"success":true,"data":{"items":[group_token(1)],"next_page":2}}),
+            json!({"success":true,"data":[group_token(1)],"meta":{"hasMore":true}}),
+        ] {
+            let page = serde_json::from_value(response).unwrap();
+            assert!(!TokenPages::default().append(page, 1, true, 42).unwrap());
+        }
+        let data = json!({"items":[],"has_more":false,"next":null,"next_cursor":""});
+        assert!(TokenPages::default()
+            .append(token_page(data), 1, true, 42)
+            .unwrap());
+    }
+
+    #[test]
+    fn incomplete_or_untrusted_lists_cannot_trigger_automatic_creation() {
+        let mut foreign = group_token(1);
+        foreign.user_id = Some(8);
+        for bad in [
+            serde_json::json!({"total":0}),
+            serde_json::json!({"items":[],"total":1}),
+            serde_json::json!({"items":[],"has_more":true}),
+            serde_json::json!({"items":[group_token(1)],"pagination":{"next_cursor":"opaque"}}),
+            serde_json::json!({"items":[group_token(1)],"next_page":3}),
+            serde_json::json!({"items":[group_token(1)],"next":"https://example.test/next"}),
+            serde_json::json!([foreign]),
+            serde_json::json!([group_token(0)]),
+        ] {
+            assert!(TokenPages::default()
+                .append(token_page(bad), 1, true, 42)
+                .is_err());
+        }
+        let first = serde_json::json!({"items":[group_token(1)],"total":2});
+        let mut pages = TokenPages::default();
+        assert!(pages
+            .append(token_page(first.clone()), 100, true, 42)
+            .is_err());
+        let mut pages = TokenPages::default();
+        assert!(!pages
+            .append(token_page(first.clone()), 1, true, 42)
+            .unwrap());
+        assert!(pages.append(token_page(first), 2, true, 42).is_err());
+    }
 
     #[tokio::test]
     async fn concurrent_cached_reads_share_one_request() {
@@ -4178,6 +4765,16 @@ mod tests {
 
     #[test]
     fn one_click_destinations_use_the_managed_gateway() {
+        assert_eq!(BASE_URL, "https://bob-api.com");
+        assert_eq!(AUTH_ORIGIN, BASE_URL);
+        assert_eq!(
+            crate::cursor::config::CursorConfig::default().base_url,
+            quick_destination("cursor")
+        );
+        assert_eq!(
+            crate::accio::config::AccioConfig::default().base_url,
+            quick_destination("acciowork")
+        );
         for target in [
             "chatgpt",
             "claude",
@@ -4190,9 +4787,9 @@ mod tests {
             assert_eq!(
                 url,
                 if target == "workbuddy" {
-                    "https://bob-api.com/v1"
+                    "https://api.bob-api.com/v1"
                 } else {
-                    "https://bob-api.com/"
+                    "https://api.bob-api.com/"
                 }
             );
             crate::credential_policy::assert_managed_key_destination(
@@ -4847,6 +5444,67 @@ mod tests {
         assert_ne!(manager.session_generation, old.session_generation);
         assert!(store.save(&old, SessionWrite::Existing).is_err());
         assert!(read_fixture(&store).refresh_cookie.is_none());
+    }
+
+    #[test]
+    fn metadata_updates_leave_credentials_alone_and_skip_identical_writes() {
+        let scope = TestScope::new();
+        let _guard = scope.enter();
+        let (_directory, store) = fixture();
+        let mut manager = AuthManager::with_storage_path(store.path.clone());
+        manager
+            .complete_login(&login_data(42), legacy(42).refresh_cookie.as_deref())
+            .unwrap();
+        let before = read_fixture(&store);
+        scope.set_available(false);
+        manager
+            .set_selected_token(Some(10), Some("selection".into()))
+            .unwrap();
+        let mut updated = user(42);
+        updated.role = Some(3);
+        manager
+            .persist_metadata(Some(&updated), Some(10), Some("selection"))
+            .unwrap();
+        let revision = store.revision().unwrap();
+        for _ in 0..20 {
+            manager
+                .persist_metadata(Some(&updated), Some(10), Some("selection"))
+                .unwrap();
+        }
+        assert_eq!(store.revision().unwrap(), revision);
+        let after = read_fixture(&store);
+        assert_eq!(after.user.as_ref(), Some(&updated));
+        assert_eq!(after.selected_token_id, Some(10));
+        assert_eq!(after.selected_token_name.as_deref(), Some("selection"));
+        assert_ne!(after.storage_revision, before.storage_revision);
+        assert_eq!(after.session_generation, before.session_generation);
+        assert_eq!(after.session_sid, before.session_sid);
+        assert_eq!(after.refresh_cookie, before.refresh_cookie);
+        scope.set_available(true);
+        let verified = SessionStore::unprotect(&after).unwrap();
+        assert_eq!(verified.refresh_cookie, manager.refresh_cookie);
+        assert_eq!(verified.session_sid, manager.session_sid);
+    }
+
+    #[test]
+    fn metadata_update_rejects_stale_sessions_and_unprotected_references() {
+        let _guard = TestScope::new().enter();
+        let (_directory, store) = fixture();
+        let mut manager = AuthManager::with_storage_path(store.path.clone());
+        manager.complete_login(&login_data(42), None).unwrap();
+        let revision = store.revision().unwrap();
+        assert!(store.save_metadata("stale", &user(42), None, None).is_err());
+        assert!(manager
+            .persist_metadata(Some(&user(99)), None, None)
+            .is_err());
+        assert_eq!(store.revision().unwrap(), revision);
+        let mut stored = read_fixture(&store);
+        stored.refresh_cookie = Some("legacy-plaintext".into());
+        write_fixture(&store, &stored);
+        let revision = store.revision().unwrap();
+        assert!(manager.set_selected_token(Some(10), None).is_err());
+        assert_eq!(store.revision().unwrap(), revision);
+        assert!(manager.selected_token_id.is_none());
     }
 
     #[test]

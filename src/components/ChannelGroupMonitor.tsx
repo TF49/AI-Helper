@@ -30,13 +30,22 @@ import {
 import gsap from "gsap";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
-import { cn } from "../lib/utils";
+import { cn, summarizeAgentSync } from "../lib/utils";
 import { useAuth } from "../lib/useAuth";
 import { normalizeApiKey } from "../lib/useBoundTokenGroup";
+import {
+  currentUsableToken,
+  requireAvailableGroup,
+  requirePlainTokenKey,
+  requireUsableToken,
+  tokenStatus,
+  tokenUnavailableReason,
+} from "../lib/tokenStatus";
 import {
   getChannelGroupOverview,
   openUrl,
   getUserTokens,
+  getUserAvailableGroups,
   updateUserTokenGroup,
   getTokenKey,
   applyApiKeyToAgents,
@@ -134,7 +143,7 @@ export const TOOL_EXCLUSIVE_GUIDES: Record<string, ToolExclusiveGuide> = {
     title: "WorkBuddy 专属分组与密钥规则",
     tag: "多模型聚合通道",
     desc: "WorkBuddy 本地注册管理多种异构模型（如 DeepSeek、Claude、GPT-4o 等）。绑定的 Key 所属分组必须完整覆盖 models.json 中所配置目标模型的路由与额度权限。",
-    technicalNote: "建议关联全模型覆盖或高权限多渠道分组，确保切换不同助手模型时通道持续可用。配置将直接持久化于 ~/.workbuddy/models.json (并自动兼容 ~/.workbuddy-ai/models.json)。",
+    technicalNote: "默认读取 ~/.workbuddy/models.json。只有旧版目录时读取 ~/.workbuddy-ai/models.json。刷新时不会合并两个列表。",
     recommendedKeywords: ["workbuddy", "all", "svip", "default"],
   },
   acciowork: {
@@ -590,7 +599,7 @@ export function ChannelGroupMonitor({
     void loadData(true);
 
     try {
-      const userTokens = await getUserTokens();
+      const userTokens = await getUserTokens(undefined, true);
       if (!isCurrent()) return;
       const binding = boundTokenInfo ?? readToolBinding(effectiveToolId);
       const normalizedKey = normalizeApiKey(requestedKey);
@@ -598,7 +607,7 @@ export function ChannelGroupMonitor({
         ? userTokens.find((token) => normalizeApiKey(token.key) === normalizedKey)
         : undefined;
       const boundToken = userTokens.find((token) => token.id === binding?.id);
-      if (!matchingToken && boundToken) {
+      if (!matchingToken && boundToken && tokenStatus(boundToken) === 1) {
         if (!normalizedKey) {
           matchingToken = boundToken;
         } else {
@@ -613,18 +622,22 @@ export function ChannelGroupMonitor({
       }
       let defaultId = matchingToken?.id;
       let bindingError: string | null = null;
-      if (matchingToken) {
+      if (matchingToken && tokenStatus(matchingToken) !== 1) {
+        defaultId = undefined;
+        bindingError = `当前 API Key ${tokenUnavailableReason(matchingToken)}，请明确选择可用的 Key`;
+      } else if (matchingToken) {
         setBoundTokenInfo({ id: matchingToken.id, name: matchingToken.name, group: matchingToken.group });
       } else if (requestedKey || hasConfiguredKey || binding?.id) {
         bindingError = "当前工具的密钥未匹配到此账号的凭据，请明确选择要修改的 Key，或重新关联当前工具";
       } else {
         if (
           authState.selected_token_id &&
-          userTokens.some((t) => t.id === authState.selected_token_id)
+          userTokens.some((t) => t.id === authState.selected_token_id && tokenStatus(t) === 1)
         ) {
           defaultId = authState.selected_token_id;
         } else if (userTokens.length > 0) {
-          defaultId = userTokens[0].id;
+          defaultId = userTokens.find((token) => tokenStatus(token) === 1)?.id;
+          if (!defaultId) bindingError = "当前账号没有可用的 API Key，请先检查密钥状态";
         }
       }
 
@@ -659,7 +672,6 @@ export function ChannelGroupMonitor({
     }
 
     const tokenToUpdate = tokensList.find((t) => t.id === selectedTokenId);
-    if (!tokenToUpdate) throw new Error("该凭据不在当前账号列表中，请重新打开");
     const tokenName = tokenToUpdate?.name || "当前 API Key";
 
     setSwitchModalState((prev) => ({ ...prev, errorMessage: null }));
@@ -676,10 +688,26 @@ export function ChannelGroupMonitor({
 
     let updated: TokenItem;
     try {
+      requireUsableToken(tokenToUpdate);
+      const [groups, latest] = await Promise.all([
+        getUserAvailableGroups().catch(() => []),
+        getUserTokens(undefined, true),
+      ]);
+      if (!isCurrent()) return;
+      requireAvailableGroup(groups, targetGroupName);
+      currentUsableToken(latest, tokenToUpdate, userId);
+      const rateError = pricingInfo !== pricingRef.current
+        ? "费率正在刷新，请确认最新费率后再提交"
+        : getGroupSwitchError(pricingRef.current, targetGroupName, switchModalState.ackHighRatio);
+      if (rateError) throw new Error(rateError);
       updated = await updateUserTokenGroup(selectedTokenId, targetGroupName);
+      if (updated?.id !== selectedTokenId || (updated.group?.trim() || "default") !== targetGroupName ||
+          (updated.user_id != null && updated.user_id !== userId)) {
+        throw new Error("已提交修改，但未能确认目标分组，请重新打开核对");
+      }
     } catch (err: unknown) {
       if (isCurrent()) {
-        const msg = typeof err === "string" ? err : "切换分组失败，请检查账号权限";
+        const msg = typeof err === "string" ? err : err instanceof Error ? err.message : "切换分组失败，请检查账号权限";
         setSwitchModalState((prev) => ({ ...prev, errorMessage: msg }));
       }
       throw err;
@@ -700,14 +728,24 @@ export function ChannelGroupMonitor({
       detail: { tokenId: updated.id, group: targetGroupName },
     }));
 
+    const reason = tokenUnavailableReason(updated);
+    if (reason) {
+      handleCloseSwitchModal();
+      toast.warning(`云端分组已修改，但这把 API Key ${reason}，未同步到本地工具`);
+      return;
+    }
+
     if (syncToAllAgents) {
       try {
         if (!isCurrent()) return;
         const plainKey = await getTokenKey(selectedTokenId);
         if (!isCurrent()) return;
-        const results = await applyApiKeyToAgents(plainKey);
+        requirePlainTokenKey(plainKey);
+        requireUsableToken(updated);
+        const targets = ["chatgpt", "claude", "workbuddy", "acciowork", "cursor"];
+        const outcome = await applyApiKeyToAgents(plainKey, targets);
         if (!isCurrent()) return;
-        const toolIds = ["chatgpt", "claude", "workbuddy", "acciowork", "cursor"].filter((id) => results[id]);
+        const { toolIds, description } = summarizeAgentSync(targets, outcome);
 
         toolIds.forEach((tid) => {
           try {
@@ -721,16 +759,22 @@ export function ChannelGroupMonitor({
           }));
           if (toolIds.includes(effectiveToolId) && onSelectGroup) onSelectGroup(targetGroupName);
         }
-        if (toolIds.length < 5) {
-          toast.warning(`云端分组已修改；本地同步成功 ${toolIds.length}/5，请检查其余工具配置`);
+        if (description) {
+          // 云端修改已完成，关闭确认按钮，避免播放整项操作成功的动画或重复提交。
+          handleCloseSwitchModal();
+          if (!toolIds.length) toast.error("云端分组已修改，本地 Agent 同步失败", { description });
+          else toast.warning(`云端分组已修改，本地同步成功 ${toolIds.length}/${targets.length}`, { description });
           return;
         }
-      } catch {
-        if (isCurrent()) toast.warning("云端分组已修改，本地 Agent 同步失败，请单独重试同步");
+      } catch (error) {
+        if (isCurrent()) {
+          handleCloseSwitchModal();
+          toast.error("云端分组已修改，本地 Agent 同步失败", { description: String(error) });
+        }
         return;
       }
     }
-    if (isCurrent()) toast.success(`已成功将「${tokenName}」切换至「${targetGroupName}」分组！即时生效！`);
+    if (isCurrent()) toast.success(`已将「${tokenName}」切换至「${targetGroupName}」分组`);
   };
 
   // 判定当前工具是否已配置 Key
@@ -2419,19 +2463,25 @@ export function ChannelGroupMonitor({
                     <div className="space-y-2">
                       <select
                         value={switchModalState.selectedTokenId || ""}
+                        disabled={switchModalState.isSubmitting}
                         onChange={(e) =>
                           setSwitchModalState((prev) => ({
                             ...prev,
                             selectedTokenId: Number(e.target.value),
+                            errorMessage: null,
                           }))
                         }
                         className="w-full h-9 px-3 text-xs rounded-xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-black dark:focus:ring-white font-mono cursor-pointer"
                       >
-                        {switchModalState.tokensList.map((token) => (
-                          <option key={token.id} value={token.id}>
-                            {token.name} (当前分组: {token.group || "默认"})
-                          </option>
-                        ))}
+                        <option value="" disabled>请选择可用的 API Key</option>
+                        {switchModalState.tokensList.map((token) => {
+                          const reason = tokenUnavailableReason(token);
+                          return (
+                            <option key={token.id} value={token.id} disabled={!!reason}>
+                              {token.name} (当前分组: {token.group || "默认"}){reason ? ` · ${reason}` : ""}
+                            </option>
+                          );
+                        })}
                       </select>
 
                       {/* 当前选中的 Token 变更指引 */}
@@ -2465,6 +2515,7 @@ export function ChannelGroupMonitor({
                     <input
                       type="checkbox"
                       checked={switchModalState.syncToAllAgents}
+                      disabled={switchModalState.isSubmitting}
                       onChange={(e) =>
                         setSwitchModalState((prev) => ({
                           ...prev,
@@ -2498,7 +2549,7 @@ export function ChannelGroupMonitor({
                         <p className="text-[11px] text-amber-800 dark:text-amber-200/90">{restriction.message}</p>
                         {switchModalState.syncToAllAgents && (
                           <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">
-                            提示：已勾选同步至全部 4 大本地 Agent，非 Claude Code 工具同步后将无法正常请求。
+                            提示：已勾选同步至全部 5 大本地 Agent，非 Claude Code 工具同步后将无法正常请求。
                           </p>
                         )}
                       </div>
@@ -2574,7 +2625,8 @@ export function ChannelGroupMonitor({
                   accent="mono"
                   disabled={
                     switchModalState.isSubmitting || pricingLoading ||
-                    switchModalState.tokensList.length === 0 ||
+                    !switchModalState.tokensList.some((token) =>
+                      token.id === switchModalState.selectedTokenId && tokenStatus(token) === 1) ||
                     getGroupSwitchError(pricingInfo, switchModalState.targetGroupName, switchModalState.ackHighRatio) !== null
                   }
                   className="px-5 py-2 min-w-[180px]"

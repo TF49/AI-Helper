@@ -77,12 +77,22 @@ interface PreviewScenario {
   configured?: string[];
   running?: string[];
   bridgeDown?: boolean;
-  /** 模拟连接测试失败（目前只作用于 WorkBuddy）；填数字时作为返回的 HTTP 状态码，如 402、401、404 */
+  /** 模拟连接测试失败；填数字时作为返回的 HTTP 状态码，如 402、401、404 */
   failTest?: boolean | number;
 }
 
 const PREVIEW_SCENARIO_KEY = "ai_helper_preview_scenario";
-const PREVIEW_APP_TYPES = ["claude", "chatgpt", "workbuddy", "acciowork", "cursor", "dsh"];
+// claude_desktop 是 Claude 桌面版：写进 installed 可预览「只装了桌面版、没装命令行版」的卡片
+const PREVIEW_APP_TYPES = [
+  "claude",
+  "codex",
+  "chatgpt",
+  "workbuddy",
+  "acciowork",
+  "cursor",
+  "dsh",
+  "claude_desktop",
+];
 const PREVIEW_RESET_CLIENTS: Record<string, string> = {
   WorkBuddy: "workbuddy",
   "Accio Work": "acciowork",
@@ -118,16 +128,32 @@ function previewScenarioResponse(
           is_running: Boolean(scenario.running?.includes(app_type)),
         })),
       };
+    case "get_claude_config":
+      return configured("claude")
+        ? {
+            value: {
+              config_exists: true,
+              config_path: "~/.claude/settings.json",
+              base_url: "https://api.bob-api.com",
+              api_key: "preview-key",
+              model: "claude-sonnet-5-5",
+              is_installed: true,
+              app_path: scenario.installed?.includes("claude") ? "/usr/local/bin/claude" : null,
+            },
+          }
+        : null;
+    case "get_workbuddy_test_model":
+      return { value: configured("workbuddy") ? PREVIEW_WORKBUDDY_MODEL : null };
     case "get_workbuddy_config":
       return configured("workbuddy")
         ? {
             value: {
               config_exists: true,
               config_path: "~/.workbuddy/models.json",
-              base_url: "https://bob-api.com/v1",
+              base_url: "https://api.bob-api.com/v1",
               api_key: "preview-key",
               model: "glm-5.3",
-              configured_models: [{ id: "glm-5.3", name: "glm-5.3" }],
+              configured_models: [PREVIEW_WORKBUDDY_MODEL],
             },
           }
         : null;
@@ -137,7 +163,7 @@ function previewScenarioResponse(
             value: {
               config_exists: true,
               config_path: "~/.ai-helper/accio_config.json",
-              base_url: "https://bob-api.com/",
+              base_url: "https://api.bob-api.com/",
               api_key: "preview-key",
               model: "glm-5.3",
               bridge_port: 8787,
@@ -181,18 +207,12 @@ function previewScenarioResponse(
         }),
       );
       if (cmd === "sync_workbuddy_models") {
-        const p = args as { payload?: { model?: string }; extraModels?: string[] } | undefined;
-        return {
-          value: {
-            written: [p?.payload?.model ?? "glm-5.3", ...(p?.extraModels ?? [])],
-            skipped: [],
-            removed: [],
-          },
-        };
+        return { value: mockWorkbuddySync(args) };
       }
       return { value: undefined };
     }
     case "restart_target_app":
+    case "open_claude_desktop":
       return { value: "预览模式：未真正打开软件" };
     default:
       return null;
@@ -202,7 +222,7 @@ function previewScenarioResponse(
 /** 浏览器预览用的技能广场数据；添加 / 移除会改这份内存状态，刷新后复原 */
 const MOCK_SKILL_CLIENTS: SkillClient[] = [
   { id: "workbuddy", name: "WorkBuddy", available: true },
-  { id: "codex", name: "ChatGPT", available: true },
+  { id: "codex", name: "Codex / ChatGPT", available: true },
   { id: "claude", name: "Claude Code", available: true },
   { id: "dsh", name: "DeepSeek Harness", available: false },
 ];
@@ -276,11 +296,30 @@ function mockSkillAction(args: Record<string, unknown> | undefined, install: boo
   });
 }
 
+const PREVIEW_WORKBUDDY_MODEL: WorkbuddyModelItem = {
+  id: "glm-5.3", name: "glm-5.3", vendor: "Custom", url: "https://api.bob-api.com/v1",
+  api: "openai-responses", apiKey: "preview-key",
+};
+
+function mockWorkbuddySync(args?: Record<string, unknown>): WorkbuddySyncResult {
+  const payload = args?.payload as WorkbuddySavePayload;
+  const extra = args?.extraModels as string[] | undefined;
+  return { written: [payload.model, ...(extra ?? [])], skipped: [], removed: [] };
+}
+
 function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
   const scenario = readPreviewScenario();
   if (scenario) {
     const override = previewScenarioResponse(scenario, cmd, _args);
     if (override) return override.value as T;
+  } else if ([
+    "set_claude_config", "set_codex_config", "set_workbuddy_config", "sync_workbuddy_models",
+    "delete_workbuddy_model", "set_accio_config", "set_cursor_config", "set_dsh_config",
+    "patch_cursor_client", "restore_cursor_client", "apply_api_key_to_agents",
+    "save_app_paths", "start_cursor_bridge", "stop_cursor_bridge", "start_accio_bridge", "stop_accio_bridge",
+  ].includes(cmd)) {
+    // 只有显式启用的开发场景允许模拟保存。浏览器没有桌面端的磁盘写入与校验能力。
+    throw new Error("浏览器预览无法写入本机配置，请在桌面端操作。");
   }
   switch (cmd) {
     case "list_skill_catalog":
@@ -298,7 +337,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         config_exists: true,
         config_path: "~/.codex/config.toml",
-        url: "https://bob-api.com",
+        url: "https://api.bob-api.com",
         api_key: "",
         model: "gpt-5.6-sol",
       } as unknown as T;
@@ -306,10 +345,14 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         config_exists: true,
         config_path: "~/.claude/settings.json",
-        url: "https://bob-api.com",
+        url: "https://api.bob-api.com",
         api_key: "",
         model: "claude-sonnet-5-5",
       } as unknown as T;
+    case "sync_workbuddy_models":
+      return mockWorkbuddySync(_args) as T;
+    case "get_workbuddy_test_model":
+      return null as T;
     case "get_workbuddy_config":
       return {
         config_exists: true,
@@ -337,7 +380,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
           key_ref: kind === "domestic" ? "AIHELPER_CN_API_KEY" : `AIHELPER_${kind.toUpperCase()}_API_KEY`,
           configured: false,
           api_key: "",
-          base_url: kind === "claude" ? "https://bob-api.com/" : "https://bob-api.com/v1",
+          base_url: kind === "claude" ? "https://api.bob-api.com/" : "https://api.bob-api.com/v1",
           models: [],
         })),
         default_model: null,
@@ -375,7 +418,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         config_exists: true,
         config_path: "~/.ai-helper/accio_config.json",
-        base_url: "https://bob-api.com/",
+        base_url: "https://api.bob-api.com/",
         api_key: "",
         model: "claude-3-7-sonnet",
         bridge_port: 8787,
@@ -387,7 +430,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       } as unknown as T;
     case "get_cursor_config":
       return {
-        base_url: "https://bob-api.com",
+        base_url: "https://api.bob-api.com",
         api_key: "",
         model: "claude-3-7-sonnet",
         config_exists: true,
@@ -400,7 +443,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         id: 1,
         name: String(_args?.name ?? "预览令牌"),
-        key: "preview-token",
+        key: "sk-preview-token",
         status: 1,
         expired_time: -1,
         unlimited_quota: true,
@@ -415,13 +458,14 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
           "WorkBuddy",
           "Accio Work",
           "Cursor",
+          "DeepSeek Harness",
         ].map((client) => ({
           client,
           status: "skipped",
           message: "预览模式：未修改本机配置",
         })),
         warnings: ["当前是浏览器预览，未修改本机客户端文件。"],
-        requires_restart: true,
+        requires_restart: false,
       } as unknown as T;
     case "restore_client_to_official":
       return {
@@ -468,6 +512,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
             ],
           },
           { client: "WorkBuddy", action: "skip", reason: "预览模式：未读取本机配置" },
+          { client: "DeepSeek Harness", action: "skip", reason: "预览模式：未读取本机配置" },
           {
             client: "Accio Work",
             action: "remove_owned",
@@ -502,7 +547,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     case "stop_accio_bridge":
       return undefined as unknown as T;
     case "get_app_paths":
-      return { claude: null, chatgpt: null, workbuddy: null, accio: null } as unknown as T;
+      return { claude: null, codex: null, chatgpt: null, workbuddy: null, accio: null } as unknown as T;
     case "detect_all_app_paths":
       return [] as unknown as T;
     case "fetch_codex_models":
@@ -730,8 +775,9 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     case "delete_user_token":
     case "update_user_token_status":
       return undefined as unknown as T;
-    case "get_token_auto_groups":
     case "get_user_available_groups":
+      return ["auto", "default", "svip"] as unknown as T;
+    case "get_token_auto_groups":
       return ["default", "svip", "SVIP-codex", "ClaudeCode Kiro-1", "Azure Gpt"] as unknown as T;
     case "get_user_usage_logs":
       return {
@@ -911,11 +957,6 @@ export type ResetClient =
   | "Cursor"
   | "DeepSeek Harness";
 
-/** 界面上显示的软件名。恢复模块的客户端名存在本机恢复记录里不能改，Codex 命令行已不再支持。 */
-export function resetClientLabel(client: string): string {
-  return client === "Codex / ChatGPT" ? "ChatGPT" : client;
-}
-
 /** 只把一款软件恢复为官方，其余软件的配置与连接服务不受影响。 */
 export async function restoreClientToOfficial(client: ResetClient): Promise<ResetResult> {
   return invoke<ResetResult>("restore_client_to_official", { client });
@@ -925,7 +966,7 @@ export async function previewClientRestore(client: ResetClient): Promise<ResetPr
   return invoke<ResetPreview>("preview_client_restore", { client });
 }
 
-export type AppType = "claude" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh";
+export type AppType = "claude" | "codex" | "chatgpt" | "workbuddy" | "acciowork" | "cursor" | "dsh";
 
 export async function detectAppPath(
   appType: AppType,
@@ -956,6 +997,11 @@ export async function restartTargetApp(
   return invoke<string>("restart_target_app", { appType, customPath });
 }
 
+/** 打开 Claude 桌面版，已开着时调到前台。只打开，从不结束它的进程 */
+export async function openClaudeDesktop(): Promise<string> {
+  return invoke<string>("open_claude_desktop");
+}
+
 export async function getCodexConfig(): Promise<AgentConfig> {
   return invoke<AgentConfig>("get_codex_config");
 }
@@ -982,6 +1028,10 @@ export async function setClaudeConfig(
 
 export async function getWorkbuddyConfig(): Promise<WorkbuddyUIConfig> {
   return invoke<WorkbuddyUIConfig>("get_workbuddy_config");
+}
+
+export async function getWorkbuddyTestModel(): Promise<WorkbuddyModelItem | null> {
+  return invoke<WorkbuddyModelItem | null>("get_workbuddy_test_model");
 }
 
 export async function setWorkbuddyConfig(
@@ -1011,18 +1061,19 @@ export async function classifyDshModels(models: string[]): Promise<DshModelRoute
 export interface WorkbuddySyncResult {
   /** 写入（或更新）了的模型 */
   written: string[];
-  /** 用户自己配过同名模型，没有覆盖 */
+  /** 兼容旧版后端返回的未写入模型 */
   skipped: string[];
-  /** 以前写入、这次分组里已经没有的模型，已清掉 */
+  /** 完整替换时从自定义列表移除的模型 */
   removed: string[];
 }
 
-/** 一键配置：一次写入默认模型和分组里的其余模型，并清掉过期的旧模型 */
+/** 只有确认拿到完整列表后，才允许替换全部自定义模型。 */
 export async function syncWorkbuddyModels(
   payload: WorkbuddySavePayload,
   extraModels: string[],
+  prune = false,
 ): Promise<WorkbuddySyncResult> {
-  return invoke<WorkbuddySyncResult>("sync_workbuddy_models", { payload, extraModels });
+  return invoke<WorkbuddySyncResult>("sync_workbuddy_models", { payload, extraModels, prune });
 }
 
 export interface EnvConflict {
@@ -1032,9 +1083,9 @@ export interface EnvConflict {
   line: number | null;
 }
 
-export type EnvConflictClient = "claude";
+export type EnvConflictClient = "claude" | "codex";
 
-/** 找出 shell 启动文件里会盖过这里配置的环境变量（Claude Code） */
+/** 找出 shell 启动文件里会盖过这里配置的环境变量（Claude Code 与 Codex） */
 export async function checkEnvConflicts(client: EnvConflictClient): Promise<EnvConflict[]> {
   return invoke<EnvConflict[]>("check_env_conflicts", { client });
 }
@@ -1119,12 +1170,30 @@ export async function checkBobApiNetwork(): Promise<NetworkStatus> {
   return invoke<NetworkStatus>("check_bob_api_network");
 }
 
+async function invokeApiTest(command: string, args: Record<string, unknown>): Promise<ApiTestResult> {
+  const result = await invoke<{
+    success: boolean;
+    message: string;
+    status_code: number | null;
+    latency_ms: number | null;
+    response_preview: string | null;
+  }>(command, args);
+  return {
+    success: result.success,
+    message: result.message,
+    statusCode: result.status_code ?? undefined,
+    latencyMs: result.latency_ms ?? undefined,
+    responsePreview: result.response_preview ?? undefined,
+  };
+}
+
 export async function testCodexConfig(
   url: string,
   apiKey: string,
   model: string,
 ): Promise<ApiTestResult> {
-  return invoke<ApiTestResult>("test_codex_config", {
+  if (!isTauri) return previewTest("Codex");
+  return invokeApiTest("test_codex_config", {
     url,
     apiKey,
     model,
@@ -1136,11 +1205,22 @@ export async function testClaudeConfig(
   apiKey: string,
   model: string,
 ): Promise<ApiTestResult> {
-  return invoke<ApiTestResult>("test_claude_config", {
+  if (!isTauri) return previewTest("Claude");
+  return invokeApiTest("test_claude_config", {
     url,
     apiKey,
     model,
   });
+}
+
+function previewTest(client: string, onEvent?: (event: TestStreamEvent) => void): ApiTestResult {
+  const failure = readPreviewScenario()?.failTest;
+  const success = !failure;
+  const statusCode = success ? 200 : typeof failure === "number" ? failure : 503;
+  const message = success ? "测试连接成功" : "预览模式：模拟模型连不上";
+  onEvent?.({ type: "log", data: { text: `[Web Preview] 模拟发起 ${client} 连接测试...`, level: "info" } });
+  onEvent?.({ type: "finish", data: { success, message, latency_ms: 60, status_code: statusCode } });
+  return { success, message, latencyMs: 60, statusCode };
 }
 
 export async function testCodexStream(
@@ -1150,12 +1230,10 @@ export async function testCodexStream(
   onEvent: (event: TestStreamEvent) => void,
 ): Promise<ApiTestResult> {
   if (!isTauri) {
-    onEvent({ type: "log", data: { text: "[Web Preview] 模拟发起 ChatGPT 连接测试...", level: "info" } });
-    onEvent({ type: "finish", data: { success: true, message: "测试连接成功", latency_ms: 60, status_code: 200 } });
-    return { success: true, message: "测试连接成功", latencyMs: 60, statusCode: 200 };
+    return previewTest("Codex", onEvent);
   }
   const channel = new Channel<TestStreamEvent>(onEvent);
-  return invoke<ApiTestResult>("test_codex_stream", {
+  return invokeApiTest("test_codex_stream", {
     url,
     apiKey,
     model,
@@ -1170,12 +1248,10 @@ export async function testClaudeStream(
   onEvent: (event: TestStreamEvent) => void,
 ): Promise<ApiTestResult> {
   if (!isTauri) {
-    onEvent({ type: "log", data: { text: "[Web Preview] 模拟发起 Claude 连接测试...", level: "info" } });
-    onEvent({ type: "finish", data: { success: true, message: "测试连接成功", latency_ms: 60, status_code: 200 } });
-    return { success: true, message: "测试连接成功", latencyMs: 60, statusCode: 200 };
+    return previewTest("Claude", onEvent);
   }
   const channel = new Channel<TestStreamEvent>(onEvent);
-  return invoke<ApiTestResult>("test_claude_stream", {
+  return invokeApiTest("test_claude_stream", {
     url,
     apiKey,
     model,
@@ -1190,19 +1266,10 @@ export async function testWorkbuddyStream(
   onEvent: (event: TestStreamEvent) => void,
 ): Promise<ApiTestResult> {
   if (!isTauri) {
-    onEvent({ type: "log", data: { text: "[Web Preview] 模拟发起 WorkBuddy 连接测试...", level: "info" } });
-    const failTest = readPreviewScenario()?.failTest;
-    if (failTest) {
-      const message = "预览模式：模拟模型连不上";
-      const statusCode = typeof failTest === "number" ? failTest : 503;
-      onEvent({ type: "finish", data: { success: false, message, latency_ms: 60, status_code: statusCode } });
-      return { success: false, message, latencyMs: 60, statusCode };
-    }
-    onEvent({ type: "finish", data: { success: true, message: "测试连接成功", latency_ms: 60, status_code: 200 } });
-    return { success: true, message: "测试连接成功", latencyMs: 60, statusCode: 200 };
+    return previewTest("WorkBuddy", onEvent);
   }
   const channel = new Channel<TestStreamEvent>(onEvent);
-  return invoke<ApiTestResult>("test_workbuddy_stream", {
+  return invokeApiTest("test_workbuddy_stream", {
     url,
     apiKey,
     model,
@@ -1218,12 +1285,24 @@ export async function setAccioConfig(config: AccioConfig): Promise<void> {
   return invoke("set_accio_config", { config });
 }
 
+async function checkBridgeStatus(client: "Accio Work" | "Cursor", expectedPort: number | null) {
+  const status = await (client === "Cursor" ? getCursorBridgeStatus() : getAccioBridgeStatus());
+  if (expectedPort === null) {
+    if (status?.is_running !== false) throw new Error(`未能确认 ${client} 连接服务已停止`);
+  } else if (!expectedPort || !status?.is_running || status.port !== expectedPort) {
+    throw new Error(`${client} 连接服务未在预期地址运行`);
+  }
+}
+
 export async function startAccioBridge(port?: number): Promise<number> {
-  return invoke<number>("start_accio_bridge", { port });
+  const boundPort = await invoke<number>("start_accio_bridge", { port });
+  await checkBridgeStatus("Accio Work", boundPort);
+  return boundPort;
 }
 
 export async function stopAccioBridge(): Promise<void> {
-  return invoke<void>("stop_accio_bridge");
+  await invoke<void>("stop_accio_bridge");
+  await checkBridgeStatus("Accio Work", null);
 }
 
 export async function getAccioBridgeStatus(): Promise<AccioBridgeStatus> {
@@ -1237,12 +1316,10 @@ export async function testAccioStream(
   onEvent: (event: TestStreamEvent) => void,
 ): Promise<ApiTestResult> {
   if (!isTauri) {
-    onEvent({ type: "log", data: { text: "[Web Preview] 模拟发起 Accio Work 连接测试...", level: "info" } });
-    onEvent({ type: "finish", data: { success: true, message: "测试连接成功", latency_ms: 60, status_code: 200 } });
-    return { success: true, message: "测试连接成功", latencyMs: 60, statusCode: 200 };
+    return previewTest("Accio Work", onEvent);
   }
   const channel = new Channel<TestStreamEvent>(onEvent);
-  return invoke<ApiTestResult>("test_accio_stream", {
+  return invokeApiTest("test_accio_stream", {
     url,
     apiKey,
     model,
@@ -1257,12 +1334,10 @@ export async function testCursorStream(
   onEvent: (event: TestStreamEvent) => void,
 ): Promise<ApiTestResult> {
   if (!isTauri) {
-    onEvent({ type: "log", data: { text: "[Web Preview] 模拟发起 Cursor 连接测试...", level: "info" } });
-    onEvent({ type: "finish", data: { success: true, message: "测试连接成功", latency_ms: 60, status_code: 200 } });
-    return { success: true, message: "测试连接成功", latencyMs: 60, statusCode: 200 };
+    return previewTest("Cursor", onEvent);
   }
   const channel = new Channel<TestStreamEvent>(onEvent);
-  return invoke<ApiTestResult>("test_cursor_stream", {
+  return invokeApiTest("test_cursor_stream", {
     url,
     apiKey,
     model,
@@ -1279,11 +1354,14 @@ export async function setCursorConfig(config: CursorConfig): Promise<void> {
 }
 
 export async function startCursorBridge(port?: number): Promise<number> {
-  return invoke<number>("start_cursor_bridge", { port });
+  const boundPort = await invoke<number>("start_cursor_bridge", { port });
+  await checkBridgeStatus("Cursor", boundPort);
+  return boundPort;
 }
 
 export async function stopCursorBridge(): Promise<void> {
-  return invoke<void>("stop_cursor_bridge");
+  await invoke<void>("stop_cursor_bridge");
+  await checkBridgeStatus("Cursor", null);
 }
 
 export async function getCursorBridgeStatus(): Promise<CursorBridgeStatus> {
@@ -1592,11 +1670,16 @@ export async function setSelectedToken(
   });
 }
 
+export interface AgentSyncResult {
+  results: Record<string, boolean>;
+  errors: Record<string, string>;
+}
+
 export async function applyApiKeyToAgents(
   apiKey: string,
   targets: string[] = ["chatgpt", "claude", "workbuddy", "acciowork", "cursor"],
-): Promise<Record<string, boolean>> {
-  return invoke<Record<string, boolean>>("apply_api_key_to_agents", {
+): Promise<AgentSyncResult> {
+  return invoke<AgentSyncResult>("apply_api_key_to_agents", {
     apiKey,
     targets,
   });

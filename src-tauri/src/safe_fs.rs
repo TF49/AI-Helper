@@ -23,6 +23,31 @@ pub(crate) fn with_file_lock<T>(
     f()
 }
 
+/// Take the writer's lock without creating a directory or a lock file. Before
+/// the first write the lock may be absent. Discard the snapshot if a writer
+/// creates it during the read (writers leave their lock files in place).
+pub(crate) fn with_read_only_file_lock<T>(
+    path: &Path,
+    read: impl FnOnce() -> Result<T, AppError>,
+) -> Result<T, AppError> {
+    let lock = lock_path(path);
+    reject_link(&lock)?;
+    match File::open(&lock) {
+        Ok(file) => {
+            let _guard = platform::lock(file)?;
+            read()
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let value = read()?;
+            if lock.try_exists()? {
+                return Err(AppError::Other("配置正在更改，请重新读取".into()));
+            }
+            Ok(value)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 fn prepare_parent(path: &Path) -> Result<&Path, AppError> {
     let parent = path
         .parent()
@@ -134,12 +159,45 @@ pub(crate) fn atomic_write_locked(path: &Path, contents: impl AsRef<[u8]>) -> Re
 pub(crate) struct PreparedWrite {
     target: PathBuf,
     temporary: TemporaryFile,
+    expected: Vec<u8>,
 }
 
 impl PreparedWrite {
     /// The caller must keep the target's lock through preparation and commit.
     pub(crate) fn commit(self) -> Result<(), AppError> {
-        platform::replace(&self.temporary.0, &self.target)
+        platform::replace(&self.temporary.0, &self.target)?;
+        verify_written(&self.target, &self.expected)
+    }
+}
+
+/// Reopen the actual target, never a recovery copy or the staged file. Do not
+/// include either version of a configuration (possibly credentials) in errors.
+pub(crate) fn verify_written(path: &Path, expected: &[u8]) -> Result<(), AppError> {
+    match read_optional(path) {
+        Ok(Some(actual)) if actual == expected => Ok(()),
+        result => Err(AppError::FileVerification {
+            path: path.to_owned(),
+            reason: match result {
+                Ok(Some(_)) => {
+                    "磁盘内容与刚写入的配置不一致，请检查其他程序是否同时修改了文件".into()
+                }
+                Ok(None) => "写入后找不到文件".into(),
+                Err(error) => error.to_string(),
+            },
+        }),
+    }
+}
+
+pub(crate) fn check_writable_target(path: &Path) -> Result<(), AppError> {
+    reject_link(path)?;
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.permissions().readonly() => Err(AppError::Other(format!(
+            "配置文件为只读，请检查写入权限：{}",
+            path.display()
+        ))),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -149,7 +207,7 @@ pub(crate) fn prepare_write_locked(
     path: &Path,
     contents: impl AsRef<[u8]>,
 ) -> Result<PreparedWrite, AppError> {
-    reject_link(path)?;
+    check_writable_target(path)?;
     #[cfg(unix)]
     {
         // Detect a non-readable directory before a multi-file transaction
@@ -159,16 +217,27 @@ pub(crate) fn prepare_write_locked(
     Ok(PreparedWrite {
         target: path.to_path_buf(),
         temporary: write_temp(path, contents.as_ref())?,
+        expected: contents.as_ref().to_vec(),
     })
 }
 
 /// Caller must already hold `with_file_lock(path, ...)`.
 pub(crate) fn remove_file_locked(path: &Path) -> Result<(), AppError> {
-    reject_link(path)?;
+    check_writable_target(path)?;
     match fs::symlink_metadata(path) {
-        Ok(_) => platform::remove(path),
+        Ok(_) => platform::remove(path)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    }
+    match fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
+        result => Err(AppError::FileVerification {
+            path: path.to_owned(),
+            reason: match result {
+                Ok(_) => "删除后文件仍然存在".into(),
+                Err(error) => error.to_string(),
+            },
+        }),
     }
 }
 
@@ -181,6 +250,9 @@ pub(crate) fn restore_optional_locked(
     path: &Path,
     previous: Option<&[u8]>,
 ) -> Result<(), AppError> {
+    if read_optional(path)?.as_deref() == previous {
+        return Ok(());
+    }
     if let Some(contents) = previous {
         atomic_write_locked(path, contents)
     } else {
@@ -193,6 +265,7 @@ pub(crate) fn replace_with_backup_locked(
     previous: Option<&[u8]>,
     contents: &[u8],
 ) -> Result<(), AppError> {
+    check_writable_target(path)?;
     if let Some(previous) = previous {
         atomic_write_locked(&backup_path(path), previous)?;
     }
@@ -224,10 +297,7 @@ pub(crate) fn update_file_locked(
     recover_missing_file_locked(path)?;
     let previous = read_optional(path)?;
     let contents = update(previous.as_deref())?;
-    if let Some(previous) = previous {
-        atomic_write_locked(&backup_path(path), previous)?;
-    }
-    atomic_write_locked(path, contents)
+    replace_with_backup_locked(path, previous.as_deref(), &contents)
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -835,6 +905,38 @@ mod tests {
     use super::*;
     use std::process::{Child, Command, Stdio};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn commit_checks_actual_target_without_exposing_credentials_or_recovering_bak() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        let staged = prepare_write_locked(&path, b"expected-secret").unwrap();
+        fs::write(&staged.temporary.0, b"unexpected-secret").unwrap();
+        let error = staged.commit().unwrap_err();
+        assert!(error.file_was_committed(&path));
+        assert!(error.to_string().contains("回读校验失败"));
+        assert!(!error.to_string().contains("secret"));
+        fs::rename(&path, backup_path(&path)).unwrap();
+        assert!(verify_written(&path, b"unexpected-secret").is_err());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn read_only_target_rejects_save_and_removal_before_changing_backup() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        fs::write(&path, b"original").unwrap();
+        let permissions = fs::metadata(&path).unwrap().permissions();
+        let mut readonly = permissions.clone();
+        readonly.set_readonly(true);
+        fs::set_permissions(&path, readonly).unwrap();
+        let error = backup_then_atomic_write(&path, b"changed").unwrap_err();
+        assert!(error.to_string().contains("只读"));
+        assert!(remove_file_locked(&path).is_err());
+        assert!(!backup_path(&path).exists());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        fs::set_permissions(&path, permissions).unwrap();
+    }
 
     #[test]
     fn recovered_configuration_is_the_merge_input() {

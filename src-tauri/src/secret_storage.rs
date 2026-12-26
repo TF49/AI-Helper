@@ -134,6 +134,12 @@ pub fn delete_secret_for(purpose: CredentialPurpose, value: &str) -> Result<(), 
     platform::delete(purpose, parse_reference(purpose, value)?)
 }
 
+/// Check the format of an existing reference without accessing the OS store.
+/// A reference still needs full verification before activating a session.
+pub(crate) fn validate_reference(purpose: CredentialPurpose, value: &str) -> Result<(), AppError> {
+    parse_reference(purpose, value).map(|_| ())
+}
+
 fn parse_reference(purpose: CredentialPurpose, value: &str) -> Result<&str, AppError> {
     if value.len() > MAX_REFERENCE_BYTES {
         return Err(invalid_credential());
