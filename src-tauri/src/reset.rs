@@ -124,6 +124,10 @@ struct ClientBaseline {
     /// SHA256 hex hashes of files we last wrote. Used to detect external modifications.
     #[serde(default)]
     last_written: BTreeMap<PathBuf, String>,
+    /// Distinguish an edited MCP table from a user switching the active
+    /// Codex gateway. Store no additional URLs or credential data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_codex_provider: Option<String>,
     /// Captured by a version 1 build, before write hashes existed: reset can
     /// never tell whether these files were edited later, so they only get
     /// field-level cleaning. Persisted so it survives the upgrade to version 2.
@@ -365,6 +369,9 @@ fn capture_at(
                     ("Claude Code", Some(raw)) => clean_legacy_claude(raw),
                     ("Codex / ChatGPT", Some(raw)) => clean_legacy_codex(raw),
                     ("WorkBuddy", Some(raw)) => clean_legacy_workbuddy(raw),
+                    (crate::deepseek_harness::CLIENT, Some(raw)) => {
+                        crate::deepseek_harness::clean_managed_file(&target, raw)
+                    }
                     _ => Ok(None),
                 }
                 .ok()
@@ -373,7 +380,10 @@ fn capture_at(
                     baseline.legacy_limited = true;
                 }
                 let snapshot = if receipt.client == crate::deepseek_harness::CLIENT {
-                    crate::deepseek_harness::baseline_snapshot(&target, original.clone())
+                    crate::deepseek_harness::baseline_snapshot(
+                        &target,
+                        cleaned.or(original.clone()),
+                    )
                 } else {
                     cleaned.or(original.clone())
                 };
@@ -715,12 +725,19 @@ fn decide_file_locked(
     let Some(current) = current else {
         return Ok(FileDecision::Missing);
     };
-    Ok(
-        match reconcile_managed_fields(client, path, &current, original)? {
-            Some(bytes) => FileDecision::CleanManagedFields(bytes),
-            None => FileDecision::Unchanged,
-        },
-    )
+    let cleaned = if client == "Codex / ChatGPT"
+        && primary_file_of(path) == path
+        && baseline.last_codex_provider.is_some()
+        && codex_provider_hash(&current) == baseline.last_codex_provider
+    {
+        reset_codex_fields(&current, ResetSource::MatchingProvider(original))?
+    } else {
+        reconcile_managed_fields(client, path, &current, original)?
+    };
+    Ok(match cleaned {
+        Some(bytes) => FileDecision::CleanManagedFields(bytes),
+        None => FileDecision::Unchanged,
+    })
 }
 
 /// Caller holds the lock of `path`'s primary file.
@@ -811,12 +828,44 @@ const CLAUDE_MANAGED_ENV: [&str; 8] = [
     crate::claude::WINDOW_ENV[1],
 ];
 
+/// Capturing a first backup must preserve arbitrary user gateways. Only an
+/// explicit reset without a receipt also recognizes our custom-provider layout.
+#[derive(Clone, Copy)]
+enum ResetSource<'a> {
+    Snapshot(Option<&'a [u8]>),
+    MatchingProvider(Option<&'a [u8]>),
+    LegacyPreset,
+    WithoutBackup,
+}
+
 fn reconcile_claude(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec<u8>>, AppError> {
+    reset_claude_fields(current, ResetSource::Snapshot(snapshot))
+}
+
+fn reset_claude_fields(
+    current: &[u8],
+    source: ResetSource<'_>,
+) -> Result<Option<Vec<u8>>, AppError> {
+    if current.iter().all(u8::is_ascii_whitespace) {
+        return Ok(None);
+    }
     let invalid = || AppError::Other("Claude 配置格式无效，已保留原文件".into());
     let before: Value = serde_json::from_slice(current).map_err(|_| invalid())?;
+    if !before.is_object() || before.get("env").is_some_and(|env| !env.is_object()) {
+        return Err(invalid());
+    }
+    let url = before
+        .pointer("/env/ANTHROPIC_BASE_URL")
+        .and_then(Value::as_str);
+    let preset = url.is_some_and(managed_url);
+    let snapshot = match source {
+        ResetSource::Snapshot(snapshot) => parse_snapshot_json(snapshot),
+        ResetSource::LegacyPreset if preset => None,
+        ResetSource::WithoutBackup if preset || claude_custom_layout(&before) => None,
+        _ => return Ok(None),
+    };
     let mut root = before.clone();
     let object = root.as_object_mut().ok_or_else(invalid)?;
-    let snapshot = parse_snapshot_json(snapshot);
     let snapshot_env = snapshot
         .as_ref()
         .and_then(|value| value.get("env"))
@@ -841,6 +890,14 @@ fn reconcile_claude(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Ve
     if let Some(env) = object.get_mut("env") {
         let env = env.as_object_mut().ok_or_else(invalid)?;
         for name in CLAUDE_MANAGED_ENV {
+            // A user may have picked another tier model after configuring the
+            // gateway. The helper only ever mirrors ANTHROPIC_MODEL here.
+            if matches!(source, ResetSource::WithoutBackup)
+                && crate::claude::TIER_MODEL_ENV.contains(&name)
+                && env.get(name).and_then(Value::as_str) != managed_model.as_deref()
+            {
+                continue;
+            }
             match snapshot_env.and_then(|env| env.get(name)) {
                 Some(value) => {
                     env.insert(name.into(), value.clone());
@@ -875,6 +932,35 @@ fn reconcile_claude(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Ve
     Ok(Some(serde_json::to_vec_pretty(&root)?))
 }
 
+fn claude_custom_layout(root: &Value) -> bool {
+    let Some(env) = root.get("env").and_then(Value::as_object) else {
+        return false;
+    };
+    let get = |name: &str| {
+        env.get(name)
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+    };
+    let (Some(url), Some(_), Some(model)) = (
+        get("ANTHROPIC_BASE_URL"),
+        get("ANTHROPIC_AUTH_TOKEN"),
+        get("ANTHROPIC_MODEL"),
+    ) else {
+        return false;
+    };
+    // Old versions wrote the same model at both levels. Newer versions
+    // additionally set all three tier overrides. A URL alone is not ownership.
+    reqwest::Url::parse(url).is_ok_and(|url| {
+        matches!(url.scheme(), "https" | "http")
+            && url
+                .host_str()
+                .is_some_and(|host| host != "api.anthropic.com")
+    }) && (root.get("model").and_then(Value::as_str) == Some(model)
+        || crate::claude::TIER_MODEL_ENV
+            .iter()
+            .all(|name| get(name) == Some(model)))
+}
+
 fn toml_lookup<'a>(doc: &'a toml_edit::DocumentMut, path: &[&str]) -> Option<&'a toml_edit::Item> {
     let (first, rest) = path.split_first()?;
     let mut item = doc.get(first)?;
@@ -896,12 +982,40 @@ fn set_toml_entry(table: &mut dyn toml_edit::TableLike, key: &str, value: Option
 }
 
 fn reconcile_codex(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec<u8>>, AppError> {
+    reset_codex_fields(current, ResetSource::Snapshot(snapshot))
+}
+
+fn reset_codex_fields(
+    current: &[u8],
+    source: ResetSource<'_>,
+) -> Result<Option<Vec<u8>>, AppError> {
     use toml_edit::{DocumentMut, Item, Table};
     let text =
         std::str::from_utf8(current).map_err(|_| AppError::Other("Codex 配置不是 UTF-8".into()))?;
     let mut doc = text
         .parse::<DocumentMut>()
         .map_err(|_| AppError::Other("Codex 配置损坏，已保留原文件".into()))?;
+    let custom = toml_lookup(&doc, &["model_providers", "custom"]).and_then(Item::as_table_like);
+    let url = custom
+        .and_then(|p| p.get("base_url"))
+        .and_then(Item::as_str);
+    let preset = url.is_some_and(managed_url)
+        && custom
+            .and_then(|p| p.get("env_key"))
+            .is_none_or(|key| key.as_str() == Some(CODEX_ENV));
+    let snapshot = match source {
+        ResetSource::MatchingProvider(snapshot) => snapshot,
+        // Preserve a later manual switch away from a captured preset.
+        ResetSource::Snapshot(snapshot) => {
+            if url.is_some() && !preset && (snapshot.is_some() || !codex_custom_layout(&doc)) {
+                return Ok(None);
+            }
+            snapshot
+        }
+        ResetSource::LegacyPreset if preset => None,
+        ResetSource::WithoutBackup if preset || codex_custom_layout(&doc) => None,
+        _ => return Ok(None),
+    };
     let snapshot = snapshot.and_then(|bytes| {
         std::str::from_utf8(bytes)
             .ok()
@@ -917,14 +1031,6 @@ fn reconcile_codex(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec
             .and_then(|doc| toml_lookup(doc, path))
             .cloned()
     };
-
-    // Only a switch outside the managed origins opts out. TaijiAI remains a preset.
-    if toml_lookup(&doc, &["model_providers", "custom", "base_url"])
-        .and_then(Item::as_str)
-        .is_some_and(|url| !managed_url(url))
-    {
-        return Ok(None);
-    }
 
     // model_providers.custom
     match snapshot_value(&["model_providers", "custom"]) {
@@ -987,6 +1093,28 @@ fn reconcile_codex(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec
 
     // Top-level selection, only while it points at the managed provider.
     if doc.get("model_provider").and_then(Item::as_str) == Some("custom") {
+        // align_active_managed_profile also changes an active profile's
+        // model when it inherits the top-level provider. Keep its policy.
+        if let (Some(name), Some(model)) = (
+            doc.get("profile").and_then(Item::as_str).map(str::to_owned),
+            doc.get("model").and_then(Item::as_str).map(str::to_owned),
+        ) {
+            if let Some(profile) = doc
+                .get_mut("profiles")
+                .and_then(|profiles| profiles.get_mut(&name))
+                .and_then(Item::as_table_like_mut)
+            {
+                if profile.get("model_provider").is_none()
+                    && profile.get("model").and_then(Item::as_str) == Some(model.as_str())
+                {
+                    set_toml_entry(
+                        profile,
+                        "model",
+                        snapshot_value(&["profiles", &name, "model"]),
+                    );
+                }
+            }
+        }
         if doc.get("model_catalog_json").is_none() {
             if let Some(value) = snapshot_value(&["model_catalog_json"]) {
                 doc.insert("model_catalog_json", value);
@@ -1054,19 +1182,6 @@ fn reconcile_codex(current: &[u8], snapshot: Option<&[u8]>) -> Result<Option<Vec
     Ok(Some(updated.into_bytes()))
 }
 
-/// A WorkBuddy model entry AI Helper manages: custom (or unspecified)
-/// vendor pointing at a managed relay.
-fn is_managed_workbuddy_entry(entry: &Value) -> bool {
-    entry
-        .get("vendor")
-        .and_then(Value::as_str)
-        .is_none_or(|vendor| vendor == "Custom")
-        && entry
-            .get("url")
-            .and_then(Value::as_str)
-            .is_some_and(managed_url)
-}
-
 fn workbuddy_entries(root: &Value) -> Option<&Vec<Value>> {
     if root.is_array() {
         root.as_array()
@@ -1091,13 +1206,13 @@ fn reconcile_workbuddy(
     let before: Value = serde_json::from_slice(current).map_err(|_| invalid())?;
     let mut root = before.clone();
     let entries = workbuddy_entries_mut(&mut root).ok_or_else(invalid)?;
-    entries.retain(|entry| !is_managed_workbuddy_entry(entry));
+    entries.retain(|entry| !crate::workbuddy::is_managed_entry(entry));
     if let Some(snapshot) = parse_snapshot_json(snapshot) {
         entries.extend(
             workbuddy_entries(&snapshot)
                 .into_iter()
                 .flatten()
-                .filter(|entry| is_managed_workbuddy_entry(entry))
+                .filter(|entry| crate::workbuddy::is_managed_entry(entry))
                 .cloned(),
         );
     }
@@ -1126,28 +1241,49 @@ pub fn compute_hash(content: &[u8]) -> String {
 
 /// Update last_written hash for a file after successful write
 pub fn record_file_write(client: &str, path: &Path, content: &[u8]) -> Result<(), AppError> {
-    record_file_write_at(&state_path()?, client, path, content)
+    record_file_writes(client, [(path, content)])
 }
 
+pub(crate) fn record_file_writes<'a>(
+    client: &str,
+    files: impl IntoIterator<Item = (&'a Path, &'a [u8])>,
+) -> Result<(), AppError> {
+    record_file_writes_at(&state_path()?, client, files)
+}
+
+#[cfg(test)]
 fn record_file_write_at(
     baseline_path: &Path,
     client: &str,
     path: &Path,
     content: &[u8],
 ) -> Result<(), AppError> {
+    record_file_writes_at(baseline_path, client, [(path, content)])
+}
+
+// Record a complete client transaction with a single baseline replacement.
+fn record_file_writes_at<'a>(
+    baseline_path: &Path,
+    client: &str,
+    files: impl IntoIterator<Item = (&'a Path, &'a [u8])>,
+) -> Result<(), AppError> {
     crate::safe_fs::with_file_lock(baseline_path, || {
         let mut state = load_locked(baseline_path)?;
         if let Some(baseline) = state.clients.get_mut(client) {
-            let hash = compute_hash(content);
-            baseline.last_written.insert(path.to_path_buf(), hash);
-            // Also record backup file if it exists
-            let backup = crate::safe_fs::backup_path(path);
-            if backup.exists() {
+            for (path, content) in files {
+                let hash = compute_hash(content);
+                baseline.last_written.insert(path.to_path_buf(), hash);
+                if client == "Codex / ChatGPT" {
+                    baseline.last_codex_provider = codex_provider_hash(content);
+                }
+                // Also record backup file if it exists
+                let backup = crate::safe_fs::backup_path(path);
                 if let Some(backup_content) =
                     crate::safe_fs::read_optional_no_recovery_locked(&backup)?
                 {
-                    let backup_hash = compute_hash(&backup_content);
-                    baseline.last_written.insert(backup, backup_hash);
+                    baseline
+                        .last_written
+                        .insert(backup, compute_hash(&backup_content));
                 }
             }
             save_locked(baseline_path, &state)?;
@@ -1157,36 +1293,11 @@ fn record_file_write_at(
 }
 
 fn clean_legacy_claude(raw: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
-    if raw.iter().all(u8::is_ascii_whitespace) {
-        return Ok(None);
-    }
-    let mut root: Value = serde_json::from_slice(raw)?;
-    let managed = root
-        .pointer("/env/ANTHROPIC_BASE_URL")
-        .and_then(Value::as_str)
-        .is_some_and(managed_url);
-    if !managed {
-        return Ok(None);
-    }
-    let managed_model = root
-        .pointer("/env/ANTHROPIC_MODEL")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    if let Some(env) = root.get_mut("env").and_then(Value::as_object_mut) {
-        for name in CLAUDE_MANAGED_ENV {
-            env.remove(name);
-        }
-        if env.is_empty() {
-            root.as_object_mut().unwrap().remove("env");
-        }
-    }
-    if managed_model
-        .as_deref()
-        .is_some_and(|model| root.get("model").and_then(Value::as_str) == Some(model))
-    {
-        root.as_object_mut().unwrap().remove("model");
-    }
-    Ok(Some(serde_json::to_vec_pretty(&root)?))
+    reset_claude_fields(raw, ResetSource::LegacyPreset)
+}
+
+fn clean_unbacked_claude(raw: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
+    reset_claude_fields(raw, ResetSource::WithoutBackup)
 }
 
 #[cfg(test)]
@@ -1195,54 +1306,51 @@ pub fn clean_legacy_codex_for_test(raw: &[u8]) -> Result<Option<Vec<u8>>, AppErr
 }
 
 fn clean_legacy_codex(raw: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
-    use toml_edit::{DocumentMut, Item};
-    let text =
-        std::str::from_utf8(raw).map_err(|_| AppError::Other("Codex 配置不是 UTF-8".into()))?;
-    if text.trim().is_empty() {
-        return Ok(None);
+    reset_codex_fields(raw, ResetSource::LegacyPreset)
+}
+
+fn clean_unbacked_codex(raw: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
+    reset_codex_fields(raw, ResetSource::WithoutBackup)
+}
+
+fn codex_provider_hash(raw: &[u8]) -> Option<String> {
+    let doc = std::str::from_utf8(raw)
+        .ok()?
+        .parse::<toml_edit::DocumentMut>()
+        .ok()?;
+    let provider = toml_lookup(&doc, &["model_providers", "custom"])?;
+    Some(compute_hash(provider.to_string().as_bytes()))
+}
+
+fn codex_custom_layout(doc: &toml_edit::DocumentMut) -> bool {
+    use toml_edit::Item;
+    if doc.get("model_provider").and_then(Item::as_str) != Some("custom") {
+        return false;
     }
-    let mut doc = text
-        .parse::<DocumentMut>()
-        .map_err(|_| AppError::Other("Codex 配置损坏，已保留原文件".into()))?;
-    let Some(custom) = doc
-        .get("model_providers")
-        .and_then(|p| p.get("custom"))
-        .and_then(Item::as_table_like)
+    let Some(custom) =
+        toml_lookup(doc, &["model_providers", "custom"]).and_then(Item::as_table_like)
     else {
-        return Ok(None);
+        return false;
     };
-    let owned = custom
-        .get("base_url")
-        .and_then(Item::as_str)
-        .is_some_and(managed_url)
-        && custom
-            .get("env_key")
-            .and_then(Item::as_str)
-            .is_none_or(|key| key == CODEX_ENV);
-    if !owned {
-        return Ok(None);
-    }
-    if let Some(providers) = doc
-        .get_mut("model_providers")
-        .and_then(Item::as_table_like_mut)
+    let string = |name: &str| custom.get(name).and_then(Item::as_str);
+    if string("base_url").is_none_or(|url| url.trim().is_empty())
+        || ["auth", "gateway_oauth", "requires_openai_auth"]
+            .iter()
+            .any(|key| custom.contains_key(key))
     {
-        providers.remove("custom");
+        return false;
     }
-    if doc.get("model_provider").and_then(Item::as_str) == Some("custom") {
-        doc.remove("model_provider");
-        doc.remove("model");
+    // The generic name "custom" is also used by other tools. Match the
+    // credential binding and the provider shape AI Helper actually writes.
+    if let Some(key) = custom.get("env_key") {
+        return key.as_str() == Some(CODEX_ENV)
+            && (string("name") == Some("Custom")
+                || string("wire_api") == Some("responses")
+                || string("api") == Some("openai-responses"));
     }
-    if let Some(profiles) = doc.get_mut("profiles").and_then(Item::as_table_like_mut) {
-        for (_, item) in profiles.iter_mut() {
-            if let Some(profile) = item.as_table_like_mut() {
-                if profile.get("model_provider").and_then(Item::as_str) == Some("custom") {
-                    profile.remove("model_provider");
-                    profile.remove("model");
-                }
-            }
-        }
-    }
-    Ok(Some(doc.to_string().into_bytes()))
+    string("experimental_bearer_token").is_some_and(|key| !key.trim().is_empty())
+        && string("name") == Some("Custom")
+        && string("wire_api") == Some("responses")
 }
 
 pub fn clean_legacy_workbuddy(raw: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
@@ -1257,34 +1365,53 @@ pub fn clean_legacy_workbuddy(raw: &[u8]) -> Result<Option<Vec<u8>>, AppError> {
     }
     .ok_or_else(|| AppError::Other("WorkBuddy 配置格式无效，已保留原文件".into()))?;
     let before = entries.len();
-    entries.retain(|entry| !is_managed_workbuddy_entry(entry));
+    entries.retain(|entry| !crate::workbuddy::is_managed_entry(entry));
     if before == entries.len() {
         return Ok(None);
     }
     Ok(Some(serde_json::to_vec_pretty(&root)?))
 }
 
-pub fn clean_legacy_file(
+/// A rolling .bak may itself contain a previous gateway. Clean each file
+/// independently, never using the .bak as the user's original configuration.
+fn clean_unbacked_files_locked(
     path: &Path,
-    clean: impl Fn(&[u8]) -> Result<Option<Vec<u8>>, AppError>,
+    mut clean: impl FnMut(&Path, &[u8]) -> Result<Option<Vec<u8>>, AppError>,
 ) -> Result<bool, AppError> {
-    crate::safe_fs::with_file_lock(path, || clean_legacy_file_locked(path, clean))
-}
-
-pub fn clean_legacy_file_locked(
-    path: &Path,
-    clean: impl Fn(&[u8]) -> Result<Option<Vec<u8>>, AppError>,
-) -> Result<bool, AppError> {
-    let mut changed = false;
+    let mut writes = Vec::new();
     for target in [crate::safe_fs::backup_path(path), path.to_path_buf()] {
         if let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(&target)? {
-            if let Some(cleaned) = clean(&raw)? {
-                crate::safe_fs::atomic_write_locked(&target, cleaned)?;
-                changed = true;
+            if let Some(cleaned) = clean(&target, &raw)? {
+                writes.push(crate::safe_fs::prepare_write_locked(&target, cleaned)?);
             }
         }
     }
+    let changed = !writes.is_empty();
+    for write in writes {
+        write.commit()?;
+    }
     Ok(changed)
+}
+
+fn clean_unbacked_codex_files_locked(path: &Path) -> Result<(bool, bool), AppError> {
+    let mut uses_environment = false;
+    let changed = clean_unbacked_files_locked(path, |target, raw| {
+        let Some(cleaned) = clean_unbacked_codex(raw)? else {
+            return Ok(None);
+        };
+        // A stale backup or an inline credential alone says nothing about
+        // ownership of a live environment variable. Keep shared references.
+        if target == path && !String::from_utf8_lossy(&cleaned).contains(CODEX_ENV) {
+            let text = std::str::from_utf8(raw)
+                .map_err(|_| AppError::Other("Codex 配置不是 UTF-8".into()))?;
+            crate::codex::legacy_key_for_content(text, |_| {
+                uses_environment = true;
+                Ok(String::new())
+            })?;
+        }
+        Ok(Some(cleaned))
+    })?;
+    Ok((changed, uses_environment))
 }
 
 /// AI Helper-owned files for a client. Cursor also owns the Agent workspace
@@ -1302,11 +1429,10 @@ fn owned_files(client: &str) -> Result<Vec<PathBuf>, AppError> {
 
 /// Whether `restore_all` will restore the Cursor patch. Shared by preview and
 /// execution so both reach the same decision.
-fn cursor_patch_restore_needed() -> bool {
-    let config = crate::cursor::load_cursor_config();
-    let patch = crate::cursor::get_patch_status(config.cursor_path.as_deref());
-    (patch.is_patched && patch.backup_exists && patch.core_files_readable)
-        || crate::cursor::has_pending_patch_restore(config.cursor_path.as_deref())
+fn cursor_patch_restore_needed() -> Result<bool, AppError> {
+    let config = crate::cursor::config::try_load_cursor_config()?;
+    crate::cursor::has_pending_patch_restore(config.cursor_path.as_deref(), config.bridge_port)
+        .map_err(AppError::Other)
 }
 
 fn owned_file_present(path: &Path) -> bool {
@@ -1370,20 +1496,16 @@ fn remove_owned_file(path: &Path) -> Result<bool, AppError> {
 fn legacy_cleanup(client: &str) -> Result<bool, AppError> {
     match client {
         "Codex / ChatGPT" => {
-            #[cfg(all(target_os = "macos", not(test)))]
-            let changed = {
-                let path = crate::codex::codex_config_path()?;
-                crate::safe_fs::with_file_lock(&path, || {
-                    crate::codex_login::reset_locked(&crate::codex_login::home()?, || {
-                        clean_legacy_file_locked(&path, clean_legacy_codex)
-                    })
-                })?
-            };
-            #[cfg(any(not(target_os = "macos"), test))]
-            let changed =
-                clean_legacy_file(&crate::codex::codex_config_path()?, clean_legacy_codex)?;
+            let path = crate::codex::codex_config_path()?;
+            let (changed, uses_environment) = crate::safe_fs::with_file_lock(&path, || {
+                let clean = || clean_unbacked_codex_files_locked(&path);
+                #[cfg(all(target_os = "macos", not(test)))]
+                return crate::codex_login::reset_locked(&crate::codex_login::home()?, clean);
+                #[cfg(any(not(target_os = "macos"), test))]
+                clean()
+            })?;
             let env_removed = cleanup_legacy_codex_env(
-                changed,
+                uses_environment,
                 current_codex_env_values,
                 crate::credential_policy::is_managed_key,
                 || crate::codex::delete_registry_env(CODEX_ENV),
@@ -1391,13 +1513,14 @@ fn legacy_cleanup(client: &str) -> Result<bool, AppError> {
             Ok(changed || env_removed)
         }
         "Claude Code" => {
-            clean_legacy_file(&crate::claude::claude_config_path()?, clean_legacy_claude)
+            let path = crate::claude::claude_config_path()?;
+            crate::safe_fs::with_file_lock(&path, || {
+                clean_unbacked_files_locked(&path, |_, raw| clean_unbacked_claude(raw))
+            })
         }
         "WorkBuddy" => crate::workbuddy::reset_legacy_configs(clean_legacy_workbuddy),
         "Accio Work" | "Cursor" => remove_owned_files(&owned_files(client)?),
-        // DeepSeek Harness was never written by older versions: without a
-        // baseline there is nothing AI Helper owns.
-        crate::deepseek_harness::CLIENT => Ok(false),
+        crate::deepseek_harness::CLIENT => crate::deepseek_harness::reset_without_baseline(),
         _ => Err(AppError::Other("未知客户端".into())),
     }
 }
@@ -1469,6 +1592,50 @@ pub fn known_client(client: &str) -> Result<&'static str, AppError> {
         .ok_or_else(|| AppError::Other("未知客户端".into()))
 }
 
+/// A completed restore leaves an empty receipt. In particular, a user's
+/// original third-party endpoint must not be treated as a missing backup
+/// and removed on the next "restore all".
+fn completed_restore(state: &ResetState, client: &str) -> bool {
+    matches!(client, "Claude Code" | "Codex / ChatGPT")
+        && state
+            .clients
+            .get(client)
+            .is_some_and(|b| b.files.is_empty() && b.environment.is_empty())
+}
+
+#[cfg(not(test))]
+fn check_restored_connection(client: &str, had_backup: bool) -> Result<Option<String>, AppError> {
+    let path = match client {
+        "Claude Code" => crate::claude::claude_config_path()?,
+        "Codex / ChatGPT" => crate::codex::codex_config_path()?,
+        _ => return Ok(None),
+    };
+    let Some(raw) = crate::safe_fs::read_optional_no_recovery_locked(&path)? else {
+        return Ok(None);
+    };
+    let remaining = if client == "Claude Code" {
+        clean_unbacked_claude(&raw)?
+    } else {
+        clean_unbacked_codex(&raw)?
+    };
+    if !had_backup && remaining.is_some() {
+        return Err(AppError::Other(format!(
+            "{client} 回读后仍有接入配置，请检查是否被其他程序改写"
+        )));
+    }
+    let has_override = if client == "Claude Code" {
+        !crate::claude::get_claude_config()?
+            .base_url
+            .trim()
+            .is_empty()
+    } else {
+        !crate::codex::get_codex_config()?.base_url.trim().is_empty()
+    };
+    Ok(has_override.then(|| {
+        format!("{client} 的原有设置包含自定义服务地址，已保留。当前连接可能仍使用该地址。")
+    }))
+}
+
 fn restore_clients(
     only: Option<&str>,
     cursor_bridge_error: Option<String>,
@@ -1497,78 +1664,90 @@ fn restore_clients(
             );
             continue;
         }
-        let outcome: Result<(&str, &str), AppError> = (|| {
-            let mut patch_restored = false;
-            if client == "Cursor" && cursor_patch_restore_needed() {
-                let config = crate::cursor::load_cursor_config();
-                crate::cursor::restore_patch(config.cursor_path.as_deref())
-                    .map_err(AppError::Other)?;
-                patch_restored = true;
-                if crate::cursor::patcher::state_db_backup_pending() {
-                    result.warnings.push(
-                        "Cursor 状态库 (state.vscdb) 未能还原，已保留备份；请关闭 Cursor 后再次执行清除配置。"
-                            .into(),
-                    );
+        let outcome: Result<(&str, &str), AppError> =
+            (|| {
+                let mut patch_restored = false;
+                if client == "Cursor" && cursor_patch_restore_needed()? {
+                    let config = crate::cursor::config::try_load_cursor_config()?;
+                    crate::cursor::restore_patch(config.cursor_path.as_deref())
+                        .map_err(AppError::Other)?;
+                    patch_restored = true;
                 }
-            }
-            if matches!(client, "Accio Work" | "Cursor") {
-                let removed = remove_owned_files(&owned_files(client)?)?;
-                if client == "Cursor" {
-                    if let Some(store) = crate::cursor::workspace_auth::global() {
-                        store.clear_pending();
+                if matches!(client, "Accio Work" | "Cursor") {
+                    let removed = remove_owned_files(&owned_files(client)?)?;
+                    if client == "Cursor" {
+                        if let Some(store) = crate::cursor::workspace_auth::global() {
+                            store.clear_pending();
+                        }
+                    }
+                    return Ok(if patch_restored {
+                        (
+                            "cleaned",
+                            "已还原 Cursor 接入并移除 AI Helper 专用配置与凭据",
+                        )
+                    } else if removed {
+                        ("cleaned", "已移除 AI Helper 专用配置与凭据")
+                    } else {
+                        ("skipped", "未发现 AI Helper 专用配置")
+                    });
+                }
+                if completed_restore(&state, client) {
+                    return Ok(("skipped", "已恢复过原始设置，没有新的接入记录"));
+                }
+                if let Some(baseline) = state.clients.get(client).filter(|baseline| {
+                    !baseline.files.is_empty() || !baseline.environment.is_empty()
+                }) {
+                    if client == "WorkBuddy" {
+                        crate::workbuddy::prepare_for_reset()?;
+                    }
+                    let legacy_limited = baseline.legacy_limited;
+                    let restore = restore_baseline(baseline, client)?;
+                    let field_cleaned = restore.field_cleaned();
+                    result.warnings.extend(restore.warnings);
+                    if baseline.environment.is_empty()
+                        && restore.applied.iter().all(|(_, action)| *action == "skip")
+                    {
+                        return Ok(("skipped", "没有需要恢复的配置项，现有设置已保留"));
+                    }
+                    if legacy_limited {
+                        Ok(("cleaned", "已清理旧版接入设置，其他配置已保留"))
+                    } else if field_cleaned {
+                        Ok((
+                            "cleaned",
+                            "部分文件在接管后被修改，已只清理受管字段，其他内容已保留",
+                        ))
+                    } else {
+                        Ok(("restored", "已恢复首次接管前的配置"))
+                    }
+                } else {
+                    let changed = legacy_cleanup(client)?;
+                    if changed {
+                        Ok(("cleaned", "已移除接入配置，使用客户端内置的官方默认值"))
+                    } else {
+                        Ok(("skipped", "未发现可识别的受管配置；其他自定义配置已保留"))
                     }
                 }
-                return Ok(if patch_restored {
-                    (
-                        "cleaned",
-                        "已还原 Cursor 接入并移除 AI Helper 专用配置与凭据",
-                    )
-                } else if removed {
-                    ("cleaned", "已移除 AI Helper 专用配置与凭据")
-                } else {
-                    ("skipped", "未发现 AI Helper 专用配置")
-                });
-            }
-            if let Some(baseline) = state.clients.get(client) {
-                if client == "WorkBuddy" {
-                    crate::workbuddy::prepare_for_reset()?;
-                }
-                let legacy_limited = baseline.legacy_limited;
-                let restore = restore_baseline(baseline, client)?;
-                let field_cleaned = restore.field_cleaned();
-                result.warnings.extend(restore.warnings);
-                if legacy_limited {
-                    result.warnings.push(format!("{client} 的快照包含旧版受管配置，已清理可识别项；无法还原旧版本覆盖前的原值。"));
-                    Ok(("cleaned", "已清理旧版本受管项；原始值无法还原"))
-                } else if field_cleaned {
-                    Ok((
-                        "cleaned",
-                        "部分文件在接管后被修改，已只清理受管字段，其他内容已保留",
-                    ))
-                } else {
-                    Ok(("restored", "已恢复首次接管前的配置"))
-                }
-            } else {
-                let changed = legacy_cleanup(client)?;
-                if changed {
-                    result.warnings.push(format!("{client} 缺少首次接管基线，已清理可识别的受管配置；无法还原被旧版本覆盖的原值。"));
-                    Ok(("cleaned", "已清理旧版本受管配置"))
-                } else {
-                    Ok(("skipped", "未发现可识别的受管配置；其他自定义配置已保留"))
-                }
-            }
-        })();
+            })();
         match outcome {
             Ok((status, message)) => {
-                // Claude Code's sign-in flow was skipped outside the snapshot
-                // (see `claude::skip_cli_onboarding`); bring it back with the
-                // rest of the official state. Never against a real home in tests.
                 #[cfg(not(test))]
-                if client == "Claude Code" {
-                    if let Err(error) = crate::claude::restore_cli_onboarding() {
-                        result
-                            .warnings
-                            .push(format!("未能恢复 Claude Code 的首次登录引导：{error}"));
+                {
+                    let verify = || -> Result<Option<String>, AppError> {
+                        if client == "Claude Code" {
+                            crate::claude::restore_cli_onboarding()?;
+                        }
+                        check_restored_connection(client, state.clients.contains_key(client))
+                    };
+                    match verify() {
+                        Ok(warning) => result.warnings.extend(warning),
+                        Err(error) => {
+                            result.record(
+                                client,
+                                "failed",
+                                format!("恢复校验失败，已保留恢复记录：{error}"),
+                            );
+                            continue;
+                        }
                     }
                 }
                 // Skills added from the skill plaza live outside the snapshot too:
@@ -1585,6 +1764,10 @@ fn restore_clients(
                         "未能移除 {client} 中由 AI Helper 添加的技能：{error}"
                     )),
                 }
+                if status == "skipped" {
+                    result.record(client, status, message);
+                    continue;
+                }
                 let previous = state
                     .clients
                     .insert(client.into(), ClientBaseline::default());
@@ -1595,6 +1778,8 @@ fn restore_clients(
                     Err(error) => {
                         if let Some(previous) = previous {
                             state.clients.insert(client.into(), previous);
+                        } else {
+                            state.clients.remove(client);
                         }
                         result.record(
                             client,
@@ -1648,16 +1833,19 @@ fn baseline_client_plan(client: &str, baseline: &ClientBaseline) -> ClientResetP
     let field_cleaned = files
         .iter()
         .any(|file| file.action == "clean_managed_fields");
-    let (action, reason) = if baseline.legacy_limited {
-        ("clean_managed_fields", "包含旧版受管配置，只清理受管字段")
-    } else if field_cleaned {
-        (
-            "clean_managed_fields",
-            "部分文件在接管后被修改，只清理受管字段，其他内容保留",
-        )
-    } else {
-        ("restore_snapshot", "恢复首次接管前的配置")
-    };
+    let (action, reason) =
+        if baseline.environment.is_empty() && files.iter().all(|file| file.action == "skip") {
+            ("skip", "没有需要恢复的配置项")
+        } else if baseline.legacy_limited {
+            ("clean_managed_fields", "包含旧版受管配置，只清理受管字段")
+        } else if field_cleaned {
+            (
+                "clean_managed_fields",
+                "部分文件在接管后被修改，只清理受管字段，其他内容保留",
+            )
+        } else {
+            ("restore_snapshot", "恢复首次接管前的配置")
+        };
     ClientResetPlan {
         client: client.to_string(),
         action: action.to_string(),
@@ -1693,7 +1881,7 @@ fn preview_clients(only: Option<&str>) -> Result<ResetPreview, AppError> {
         };
 
         if matches!(client, "Accio Work" | "Cursor") {
-            let patch_restore = client == "Cursor" && cursor_patch_restore_needed();
+            let patch_restore = client == "Cursor" && cursor_patch_restore_needed()?;
             plans.push(owned_client_plan(
                 client,
                 &owned_files(client)?,
@@ -1702,15 +1890,20 @@ fn preview_clients(only: Option<&str>) -> Result<ResetPreview, AppError> {
             continue;
         }
 
-        if let Some(baseline) = state.clients.get(client) {
+        if completed_restore(&state, client) {
+            plan.action = "skip".into();
+            plan.reason = "已恢复过原始设置，没有新的接入记录".into();
+        } else if let Some(baseline) = state
+            .clients
+            .get(client)
+            .filter(|baseline| !baseline.files.is_empty() || !baseline.environment.is_empty())
+        {
             plans.push(baseline_client_plan(client, baseline));
             continue;
-        } else if client == crate::deepseek_harness::CLIENT {
-            plan.action = "skip".to_string();
-            plan.reason = "AI Helper 尚未写入过该客户端配置".to_string();
         } else {
             plan.action = "clean_managed_fields".to_string();
-            plan.reason = "缺少快照，将清理可识别的受管配置".to_string();
+            plan.reason = "没有原始备份，将移除接入配置并使用客户端内置的官方默认值，保留其他设置"
+                .to_string();
         }
 
         plans.push(plan);
@@ -2090,6 +2283,158 @@ mod tests {
             .unwrap()
             .get("ANTHROPIC_AUTH_TOKEN")
             .is_none());
+    }
+
+    #[test]
+    fn unbacked_claude_reverts_custom_gateway_without_touching_user_settings() {
+        let original = serde_json::json!({
+            "permissions": {"deny": ["Bash"]},
+            "env": {"UNRELATED":"keep", "ANTHROPIC_API_KEY":"official-login"},
+            "hooks": {"keep":true}
+        });
+        let mut managed = crate::claude::merge_claude_settings(
+            original.clone(),
+            "https://gateway.example",
+            "fake-key",
+            Some("glm-5.3"),
+        )
+        .unwrap();
+        managed["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = serde_json::json!("user-model");
+        let raw = serde_json::to_vec(&managed).unwrap();
+        // A first capture must never guess that a custom URL is legacy.
+        assert!(clean_legacy_claude(&raw).unwrap().is_none());
+        let result = clean_unbacked_claude(&raw).unwrap().unwrap();
+        let mut expected = original;
+        expected["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = serde_json::json!("user-model");
+        assert_eq!(serde_json::from_slice::<Value>(&result).unwrap(), expected);
+        assert!(clean_unbacked_claude(&result).unwrap().is_none());
+        for manual in [
+            r#"{"env":{"ANTHROPIC_BASE_URL":"https://user.example","ANTHROPIC_AUTH_TOKEN":"manual"}}"#,
+            r#"{"model":"a","env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com","ANTHROPIC_AUTH_TOKEN":"official","ANTHROPIC_MODEL":"a"}}"#,
+        ] {
+            assert!(clean_unbacked_claude(manual.as_bytes()).unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn codex_custom_gateway_and_user_edits_have_independent_restore_decisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let state = dir.path().join("state.json");
+        let original = "model = 'gpt-user'\n";
+        std::fs::write(&path, original).unwrap();
+        let mut receipt = CaptureReceipt::new("Codex / ChatGPT");
+        capture_at(&state, &mut receipt, &path).unwrap();
+        let doc =
+            crate::codex::prepare_codex_doc("https://gateway.example/v1", Some("demo")).unwrap();
+        let managed = doc.to_string();
+        managed_write(&state, "Codex / ChatGPT", &path, managed.as_bytes());
+        let saved = load(&state);
+        let baseline = &saved.clients["Codex / ChatGPT"];
+        let extra = "\n[mcp_servers.editor]\ncommand = 'editor'\n";
+        std::fs::write(&path, format!("{managed}{extra}")).unwrap();
+        restore_baseline(baseline, "Codex / ChatGPT").unwrap();
+        let output = std::fs::read_to_string(&path).unwrap();
+        assert!(output.contains("gpt-user") && output.contains("mcp_servers.editor"));
+        assert!(!output.contains("gateway.example"));
+        let manual = managed.replace("gateway.example", "other.example");
+        std::fs::write(&path, &manual).unwrap();
+        assert_eq!(
+            baseline_client_plan("Codex / ChatGPT", baseline).action,
+            "skip"
+        );
+        restore_baseline(baseline, "Codex / ChatGPT").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), manual);
+    }
+
+    #[test]
+    fn unbacked_codex_reverts_a_generated_gateway_and_preserves_policy_and_mcp() {
+        let original = r#"profile = "work"
+model_provider = "custom"
+[profiles.work]
+model = "previous"
+approval_policy = "untrusted"
+[model_providers.other]
+name = "other"
+env_key = "KEEP"
+[mcp_servers.editor]
+command = "editor"
+"#;
+        let mut doc = original.parse::<toml_edit::DocumentMut>().unwrap();
+        crate::codex::merge_codex_managed_fields(
+            &mut doc,
+            "https://gateway.example/v1",
+            Some("next"),
+        )
+        .unwrap();
+        let raw = doc.to_string();
+        assert!(clean_legacy_codex(raw.as_bytes()).unwrap().is_none());
+        let result = clean_unbacked_codex(raw.as_bytes()).unwrap().unwrap();
+        assert!(clean_unbacked_codex(&result).unwrap().is_none());
+        let clean = String::from_utf8(result)
+            .unwrap()
+            .parse::<toml_edit::DocumentMut>()
+            .unwrap();
+        for key in ["model", "model_provider", crate::codex::CONTEXT_WINDOW_KEY] {
+            assert!(clean.get(key).is_none());
+        }
+        assert!(clean["model_providers"].get("custom").is_none());
+        assert!(clean["profiles"]["work"].get("model").is_none());
+        assert_eq!(
+            clean["profiles"]["work"]["approval_policy"].as_str(),
+            Some("untrusted")
+        );
+        assert_eq!(
+            clean["model_providers"]["other"]["env_key"].as_str(),
+            Some("KEEP")
+        );
+        assert_eq!(
+            clean["mcp_servers"]["editor"]["command"].as_str(),
+            Some("editor")
+        );
+        let manual = raw.replace(CODEX_ENV, "USER_OWN_KEY");
+        assert!(clean_unbacked_codex(manual.as_bytes()).unwrap().is_none());
+    }
+
+    #[test]
+    fn rolling_backup_cannot_replace_the_primary_or_claim_a_manual_environment_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let backup = crate::safe_fs::backup_path(&path);
+        let manual = b"model_provider='openai'\n[projects.keep]\ntrust_level='trusted'\n";
+        let generated =
+            crate::codex::prepare_codex_doc("https://gateway.example/v1", Some("model"))
+                .unwrap()
+                .to_string();
+        let clean = || {
+            crate::safe_fs::with_file_lock(&path, || clean_unbacked_codex_files_locked(&path))
+                .unwrap()
+        };
+        std::fs::write(&backup, &generated).unwrap();
+        std::fs::write(&path, manual).unwrap();
+        assert_eq!(clean(), (true, false));
+        assert_eq!(std::fs::read(&path).unwrap(), manual);
+        assert!(!std::fs::read_to_string(&backup)
+            .unwrap()
+            .contains(CODEX_ENV));
+        std::fs::write(&backup, manual).unwrap();
+        std::fs::write(&path, &generated).unwrap();
+        assert_eq!(clean(), (true, true));
+        assert_eq!(std::fs::read(&backup).unwrap(), manual);
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("projects.keep"));
+        std::fs::write(
+            &path,
+            generated.replace(
+                "env_key = \"CUSTOM_OPENAI_API_KEY\"",
+                "experimental_bearer_token = \"fake-key\"",
+            ),
+        )
+        .unwrap();
+        assert_eq!(clean(), (true, false));
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("fake-key"));
+        assert_eq!(clean(), (false, false));
     }
 
     #[test]
@@ -2752,8 +3097,22 @@ base_url = "https://other.example/v1"
     }
 
     #[test]
-    fn deepseek_harness_without_baseline_is_skipped() {
-        assert!(!legacy_cleanup(crate::deepseek_harness::CLIENT).unwrap());
-        assert!(CLIENTS.contains(&crate::deepseek_harness::CLIENT));
+    fn deepseek_without_snapshot_offers_the_same_fallback_after_a_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let client = crate::deepseek_harness::CLIENT;
+        with_test_state_path(&path, || {
+            let mut state = ResetState::default();
+            for marker in [false, true] {
+                if marker {
+                    state
+                        .clients
+                        .insert(client.into(), ClientBaseline::default());
+                }
+                save_locked(&path, &state).unwrap();
+                let plan = preview_client(client).unwrap();
+                assert_eq!(plan.clients[0].action, "clean_managed_fields");
+            }
+        });
     }
 }

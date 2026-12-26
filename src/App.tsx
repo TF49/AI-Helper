@@ -7,7 +7,7 @@ import {
   X,
   Loader2,
   RefreshCw,
-  ShieldCheck,
+  Layers,
   User,
   Radio,
   MessageSquare,
@@ -48,8 +48,10 @@ import { checkBobApiNetwork, openUrl, isTauri, exitApp } from "./lib/api";
 import { isMac } from "./lib/platform";
 import { ForceUpdateModal, useAppUpdater } from "./components/ForceUpdateModal";
 import { useSettings } from "./lib/useSettings";
-import type { MainNav, AgentTool, UserInfo } from "./types";
-import { dshBindingToolId, DSH_QUICK_MODEL } from "./lib/dshQuickPayload";
+import { accountGateway, type MainNav, type AgentTool, type UserInfo } from "./types";
+import { dshBindingToolId } from "./lib/dshQuickPayload";
+import { QUICK_MODELS } from "./lib/quickConfig";
+import type { ProductResult } from "./lib/groupSetup";
 
 // 首页以外的页面点开时才加载，缩短启动时间
 const UsageLogsView = lazy(() => import("./components/views/UsageLogsView").then((m) => ({ default: m.UsageLogsView })));
@@ -98,12 +100,14 @@ function AppContent() {
 
   const [activeTool, setActiveTool] = useState<AgentTool>(() => {
     const saved = localStorage.getItem("ai_helper_active_agent_tool");
-    return (saved as AgentTool) || "chatgpt";
+    return saved && Object.prototype.hasOwnProperty.call(QUICK_MODELS, saved) ? saved as AgentTool : "chatgpt";
   });
 
   const [networkState, setNetworkState] = useState<NetworkState>("checking");
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [initModalOpen, setInitModalOpen] = useState(false);
+  const [initTarget, setInitTarget] = useState<AgentTool | "all" | null>(null);
+  const initModalOpen = initTarget !== null;
+  const [configRevision, setConfigRevision] = useState(0);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [qqGroupModalOpen, setQqGroupModalOpen] = useState(false);
   // 社群渠道全部来自管理员后台；一个可显示的渠道都没有时，所有入口都不显示
@@ -271,7 +275,7 @@ function AppContent() {
       updatePhase === "ready"
     ) {
       setLoginModalOpen(false);
-      setInitModalOpen(false);
+      setInitTarget(null);
       setTokenModalOpen(false);
       setQqGroupModalOpen(false);
     }
@@ -295,17 +299,19 @@ function AppContent() {
     onLoginSuccess(user);
   };
 
-  const handleInitFinish = () => {
-    localStorage.setItem("ai_helper_init_completed", "true");
-    sessionStorage.setItem("ai_helper_init_completed", "true");
-    setIsInitialized(true);
-    setInitModalOpen(false);
+  const openGroupSelection = (target: AgentTool | "all") => {
+    setInitTarget(target);
+    if (isAuthReady && !currentUser) setLoginModalOpen(true);
   };
 
-  const handleInitClose = () => {
-    localStorage.setItem("ai_helper_init_completed", "true");
+  const handleInitFinish = (results: ProductResult[]) => {
+    if (!results.some(item => item.ok && (initTarget === "all" || item.target === initTarget))) return;
+    if (initTarget !== "all") setConfigRevision(n => n + 1);
     setIsInitialized(true);
-    setInitModalOpen(false);
+    try {
+      localStorage.setItem("ai_helper_init_completed", "true");
+      sessionStorage.setItem("ai_helper_init_completed", "true");
+    } catch { /* 本地存储受限时，仍保留已核验的结果。 */ }
   };
 
   // 初始化完成后自动提示一次社群入口；用户关闭后写入 localStorage，不再自动弹出
@@ -318,7 +324,7 @@ function AppContent() {
     ) {
       return;
     }
-    if (initModalOpen || !isInitialized) return;
+    if (initModalOpen || loginModalOpen || !isInitialized) return;
     // 后台没有可显示的渠道时不提示
     if (!hasCommunity) return;
     if (localStorage.getItem(COMMUNITY_DISMISSED_KEY) === "true") return;
@@ -332,6 +338,7 @@ function AppContent() {
     isAuthReady,
     updatePhase,
     initModalOpen,
+    loginModalOpen,
     isInitialized,
     hasCommunity,
   ]);
@@ -600,7 +607,7 @@ function AppContent() {
                   ? "bg-white text-slate-900 shadow-[0_2px_12px_rgba(0,0,0,0.04)] dark:bg-white/15 dark:text-white"
                   : "text-slate-400 hover:text-slate-700 hover:bg-white/40 dark:text-gray-400 dark:hover:text-white"
               )}
-              title="接入 (一键配置与 Agent 矩阵)"
+              title="接入（选择分组）"
             >
               <div className="flex items-center justify-center">
                 <svg
@@ -822,7 +829,9 @@ function AppContent() {
                   <WorkspaceView
                     activeTool={activeTool}
                     onSelectTool={handleSelectTool}
-                    onOpenEnvironmentCheck={() => setInitModalOpen(true)}
+                    onSelectGroup={openGroupSelection}
+                    configRevision={configRevision}
+                    onOpenEnvironmentCheck={() => handleSelectNav("tools")}
                     onOpenCommunity={hasCommunity ? handleOpenQqGroup : undefined}
                   />
                 </motion.div>
@@ -863,7 +872,7 @@ function AppContent() {
                 >
                   <Suspense fallback={null}>
                   <ToolsEnvironmentView
-                    onOpenInitModal={() => setInitModalOpen(true)}
+                    onOpenInitModal={() => openGroupSelection("all")}
                     onOpenToolsModal={() => setToolsOpen(true)}
                   />
                   </Suspense>
@@ -910,21 +919,9 @@ function AppContent() {
       <QuickToolsModal
         open={toolsOpen}
         onClose={() => setToolsOpen(false)}
-        // DeepSeek Harness 默认的国产模型走 OpenAI Chat Completions
-        activeTab={activeTool === "dsh" ? "cursor" : activeTool}
-        currentUrl="https://bob-api.com/"
-        currentKey=""
-        currentModel={
-          activeTool === "dsh"
-            ? DSH_QUICK_MODEL
-            : activeTool === "claude"
-              ? "claude-sonnet-5-5"
-              : activeTool === "workbuddy"
-                ? "gpt-5.6-sol"
-                : activeTool === "acciowork"
-                  ? "claude-3-7-sonnet"
-                  : "gpt-4o"
-        }
+        activeTab={activeTool}
+        currentUrl={accountGateway(activeTool)}
+        currentModel={QUICK_MODELS[activeTool]}
       />
 
       <FeedbackModal
@@ -960,8 +957,9 @@ function AppContent() {
       />
 
       <InitializationModal
-        open={initModalOpen}
-        onClose={handleInitClose}
+        open={initModalOpen && isAuthReady}
+        targets={initTarget && initTarget !== "all" ? [initTarget] : undefined}
+        onClose={() => setInitTarget(null)}
         onFinish={handleInitFinish}
       />
 
@@ -1046,12 +1044,12 @@ function AppContent() {
                 type="button"
                 onClick={() => {
                   handleUpdateClose();
-                  setInitModalOpen(true);
+                  openGroupSelection("all");
                 }}
                 className="flex-1 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-black hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 transition-colors shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <ShieldCheck size={14} />
-                <span>配置引导向导</span>
+                <Layers size={14} />
+                <span>批量选择分组</span>
               </button>
               <button
                 type="button"

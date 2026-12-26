@@ -9,15 +9,17 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { openUrl } from "../lib/api";
+import { QUICK_MODELS } from "../lib/quickConfig";
+import { isClaudeModel } from "../lib/utils";
+import { accountGateway, type AgentTool } from "../types";
 import { OpenAIIcon, ClaudeIcon, WorkbuddyIcon, AccioWorkIcon } from "./BrandIcons";
 import { ButtonToLoaderToSuccess } from "./ui/ButtonToLoaderToSuccess";
 
 interface QuickToolsModalProps {
   open: boolean;
   onClose: () => void;
-  activeTab: "chatgpt" | "claude" | "workbuddy" | "acciowork" | "cursor";
+  activeTab: AgentTool;
   currentUrl: string;
-  currentKey: string;
   currentModel: string;
 }
 
@@ -26,12 +28,9 @@ export function QuickToolsModal({
   onClose,
   activeTab,
   currentUrl,
-  currentKey,
   currentModel,
 }: QuickToolsModalProps) {
-  const [selectedProtocol, setSelectedProtocol] = useState<
-    "chatgpt" | "claude" | "workbuddy" | "acciowork" | "cursor"
-  >(activeTab);
+  const [selectedProtocol, setSelectedProtocol] = useState(activeTab);
 
   useEffect(() => {
     setSelectedProtocol(activeTab);
@@ -39,24 +38,28 @@ export function QuickToolsModal({
 
   if (!open) return null;
 
-  const effectiveKey = currentKey || "YOUR_API_KEY";
-  const effectiveModel =
-    currentModel ||
-    (selectedProtocol === "claude"
-      ? "claude-sonnet-5-5"
-      : selectedProtocol === "workbuddy"
-        ? "gpt-5.6-sol"
-        : selectedProtocol === "acciowork"
-          ? "claude-3-7-sonnet"
-          : "gpt-4o");
-  const base = currentUrl.endsWith("/") ? currentUrl : `${currentUrl}/`;
-
-  const curlCommand =
-    selectedProtocol === "claude"
-      ? `curl ${base}v1/messages \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: ${effectiveKey}" \\\n  -H "anthropic-version: 2023-06-01" \\\n  -d '{\n    "model": "${effectiveModel}",\n    "max_tokens": 100,\n    "messages": [{"role": "user", "content": "Hi!"}]\n  }'`
-      : selectedProtocol === "acciowork"
-        ? `# 1. 测试上游服务商 OpenAI 兼容接口\ncurl ${base}v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer ${effectiveKey}" \\\n  -d '{\n    "model": "${effectiveModel}",\n    "messages": [{"role": "user", "content": "Hi!"}]\n  }'\n\n# 2. 测试本地 Accio Work Bridge 伪造模型列表 (Bridge 运行状态下)\ncurl http://127.0.0.1:8787/api/llm/config/v2`
-        : `curl ${base}v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer ${effectiveKey}" \\\n  -d '{\n    "model": "${effectiveModel}",\n    "messages": [{"role": "user", "content": "Hi!"}]\n  }'`;
+  // 工具箱只展示示例，不读取或复制账号的实际凭据。
+  const model = selectedProtocol === activeTab ? currentModel : QUICK_MODELS[selectedProtocol];
+  const gateway = selectedProtocol === activeTab ? currentUrl : accountGateway(selectedProtocol);
+  const base = gateway.replace(/\/+$/, "").replace(/\/v1$/, "");
+  const messages = selectedProtocol === "claude" || (selectedProtocol === "cursor" && isClaudeModel(model));
+  const responses = selectedProtocol === "chatgpt" || selectedProtocol === "workbuddy";
+  const path = messages ? "messages" : responses ? "responses" : "chat/completions";
+  const headers = messages
+    ? ['-H "x-api-key: YOUR_API_KEY"', '-H "anthropic-version: 2023-06-01"']
+    : ['-H "Authorization: Bearer YOUR_API_KEY"'];
+  const body = responses
+    ? { model, input: "Hi!", max_output_tokens: 16 }
+    : { model, ...(messages ? { max_tokens: 16 } : {}), messages: [{ role: "user", content: "Hi!" }] };
+  const command = [
+    `curl ${base}/v1/${path}`,
+    '-H "Content-Type: application/json"',
+    ...headers,
+    `-d '${JSON.stringify(body, null, 2)}'`,
+  ].join(" \\\n  ");
+  const curlCommand = selectedProtocol === "acciowork"
+    ? `${command}\n\n# 检查本地连接服务（示例使用默认端口）\ncurl http://127.0.0.1:8787/api/llm/config/v2`
+    : command;
 
   return (
     <div className="fixed inset-0 top-11 z-50 flex items-center justify-center p-4 bg-black/50 dark:bg-black/75 backdrop-blur-sm animate-fade-in">
@@ -203,17 +206,16 @@ export function QuickToolsModal({
                 •{" "}
                 <strong className="text-slate-800 dark:text-gray-200">
                   WorkBuddy
-                </strong>
-                : 自定义服务商模型配置保存在用户目录下的{" "}
+                </strong>{" "}
+                默认读取{" "}
                 <code className="text-emerald-600 dark:text-emerald-300 font-mono font-medium">
                   ~/.workbuddy/models.json
-                </code>{" "}
-                (同时自动双向兼容{" "}
+                </code>
+                。只有旧版目录时，读取{" "}
                 <code className="text-emerald-600 dark:text-emerald-300 font-mono font-medium">
                   ~/.workbuddy-ai/models.json
                 </code>
-                )，API Key
-                仅以明文形式直接保存在配置文件中（无需注入系统环境变量），支持客户端内部实时热重载。
+                。刷新时不会合并两个列表。配置文件中包含明文 API Key，请勿分享。
               </p>
               <p className="text-slate-400 dark:text-gray-500 text-[11px]">
                 提示：修改配置后，可通过应用与路径管理或主界面一键重启对应的客户端或

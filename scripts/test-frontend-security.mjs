@@ -11,6 +11,7 @@ import ts from "typescript";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fakeToken = { id: 11, name: "fake-token", key: "masked", status: 1,
   expired_time: -1, unlimited_quota: true, remain_quota: 0, group: "default", user_id: 1 };
+const autoToken = { ...fakeToken, group: "auto", key: "sk-fake-account-key" };
 const auth = (id) => ({ is_logged_in: id !== null, user: id === null ? null : { id, username: `fake-${id}` } });
 const pricing = (ratio = 1.2) => ({ success: true, group_ratio: { default: 1, target: ratio },
   usable_group: { default: "default", target: "target" }, data: [], vendors: [], auto_groups: [], pricing_version: "test" });
@@ -88,8 +89,8 @@ function environment() {
   };
   env.impl = {
     getUserTokens: () => [fakeToken], getTokenKey: () => "sk-fake-test-only", setSelectedToken: () => undefined,
-    applyApiKeyToAgents: () => ({ chatgpt: true, claude: true, workbuddy: true, acciowork: true }),
-    getPricingData: () => pricing(), getChannelGroupOverview: () => [], getUserAvailableGroups: () => ["target"],
+    applyApiKeyToAgents: (_key, targets) => ({ results: Object.fromEntries(targets.map(id => [id, true])), errors: {} }),
+    getPricingData: () => pricing(), getChannelGroupOverview: () => [], getUserAvailableGroups: () => ["target", "auto"],
     updateUserTokenGroup: (id, group) => ({ ...fakeToken, id, group }), getAuthState: () => auth(null),
     getUserWallet: () => ({ balance: "fake-wallet" }), logoutAccount: () => undefined, openUrl: () => undefined,
     checkBobApiNetwork: () => ({ reachable: true }),
@@ -170,6 +171,9 @@ class Harness {
       if (modules.has(relative)) return modules.get(relative);
       const filename = path.join(root, relative);
       let source = fs.readFileSync(filename, "utf8");
+      if (component === "ClientResetSection" && relative.endsWith("/SettingsView.tsx")) {
+        source += "\nexport { ClientResetSection };";
+      }
       if (capture === "BoundTokenGroupHost") {
         // Mount the real hook with the same mocked React/IPC runtime as the
         // components. The resolver and its asynchronous helpers stay unmodified.
@@ -194,8 +198,14 @@ class Harness {
         };
         if (name.endsWith("/platform")) return { isMac: () => !!env.mac };
         if (name.endsWith("/useAuth")) return { useAuth: () => env.authContext };
+        if (name.endsWith("/useModelFetch")) return { useModelFetch: () => ({ models: [], refreshingModels: false }) };
+        if (name.endsWith("/useDshKeyStatus")) return {
+          useDshKeyStatus: () => ({}), dshKeyStatusId: ({ url, apiKey }) => `${url}::${apiKey}`,
+        };
         if (name.endsWith("/useAvatar")) return { AVATAR_ACCEPT: "image/*",
           useAvatar: () => ({ avatar: null, uploadAvatar: async () => {}, removeAvatar() {} }) };
+        if (name.endsWith("/quickConfig")) return load("src/lib/quickConfig.ts");
+        if (name.endsWith("/tokenStatus")) return load("src/lib/tokenStatus.ts");
         if (name.endsWith("/groupPricing")) return load("src/lib/groupPricing.ts");
         if (name.endsWith("/groupRestrictions")) return load("src/lib/groupRestrictions.ts");
         if (name.endsWith("/quotaDisplay")) return load("src/lib/quotaDisplay.ts");
@@ -204,8 +214,9 @@ class Harness {
         if (name.endsWith("/testFailure")) return load("src/lib/testFailure.ts");
         if (name.endsWith("/dshQuickPayload")) return load("src/lib/dshQuickPayload.ts");
         if (name.endsWith("/workbuddyQuick")) return load("src/lib/workbuddyQuick.ts");
-        if (component === "BatchTerminalModal" && name === "./AgentCard")
-          return load("src/components/workbench/AgentCard.tsx");
+        if (name.endsWith("/groupSetup")) return load("src/lib/groupSetup.ts");
+        if (name.endsWith("/verifyQuickConfig")) return load("src/lib/verifyQuickConfig.ts");
+        if (name.endsWith("/envConflicts")) return { warnEnvConflicts: async () => {} };
         if (name.endsWith("/secureClipboard")) return { scheduleClipboardClear: (key) => env.clipboardCleanup.push(key) };
         if (name.endsWith("/utils")) return { ...load("src/lib/utils.ts"), cn: (...args) => args.filter((arg) => typeof arg === "string").join(" ") };
         if (name.endsWith("/types")) return load("src/types.ts");
@@ -236,7 +247,15 @@ class Harness {
     const updater = component === "useAppUpdater" || component === "ForceUpdateModal";
     // Mounted as they are, without the closure-capturing transformer.
     const plain = { TerminalTestModal: "src/components/TerminalTestModal.tsx",
-      BatchTerminalModal: "src/components/workbench/BatchTerminalModal.tsx",
+      ClientResetSection: "src/components/views/SettingsView.tsx",
+      CursorPanel: "src/components/CursorPanel.tsx",
+      AccioWorkPanel: "src/components/AccioWorkPanel.tsx",
+      ClaudePanel: "src/components/ClaudePanel.tsx",
+      ChatGPTPanel: "src/components/ChatGPTPanel.tsx",
+      WorkbuddyPanel: "src/components/WorkbuddyPanel.tsx",
+      DshPanel: "src/components/DshPanel.tsx",
+      GroupConfigEntry: "src/components/GroupConfigEntry.tsx",
+      InitializationModal: "src/components/InitializationModal.tsx",
       AgentCard: "src/components/workbench/AgentCard.tsx" }[component];
     const filename = updater ? "src/components/ForceUpdateModal.tsx"
       : plain ? plain
@@ -320,7 +339,7 @@ function textOf(node) {
 function findButton(tree, text) {
   if (Array.isArray(tree)) return tree.map((node) => findButton(node, text)).find(Boolean);
   if (!tree || typeof tree !== "object") return undefined;
-  if (tree.type === "button" && textOf(tree) === text) return tree;
+  if ((tree.type === "button" || tree.type === "Button") && textOf(tree) === text) return tree;
   return findButton(tree.props?.children, text);
 }
 
@@ -662,12 +681,26 @@ test("successful copy uses fake clipboard and expiry cleanup without caching pla
 });
 
 test("partial token sync cannot mark the current failed tool as bound through its callback", async () => {
-  const h = await ready("TokenSelectModal"); h.env.impl.applyApiKeyToAgents = () => ({ chatgpt: false, claude: true });
+  const h = await ready("TokenSelectModal");
+  h.env.impl.applyApiKeyToAgents = () => ({ results: { chatgpt: false, claude: true }, errors: { chatgpt: "回读内容不一致" } });
   await h.capture.handleApplyToAll(fakeToken); await settle(h);
+  assert.deepEqual(Array.from(h.env.calls.get("applyApiKeyToAgents")[0][1]), ["chatgpt", "claude", "workbuddy", "acciowork"]);
+  assert.match(h.env.notices.at(-1)[2].description, /ChatGPT.*回读内容不一致/);
   assert.equal(h.selected.length, 0); assert.equal(h.env.storage.has("bound_token_chatgpt"), false);
   assert.ok(h.env.storage.has("bound_token_claude"));
   const event = h.env.events.find((item) => item.type === "ai_helper_sync_all_tokens");
   assert.equal(event.detail.toolIds.join(","), "claude");
+});
+
+test("all failed token writes leave bindings intact and show the verification reason", async () => {
+  const h = await ready("TokenSelectModal");
+  h.env.impl.applyApiKeyToAgents = () => ({ results: { claude: false }, errors: { claude: "配置回读失败" } });
+  await h.capture.handleApplyToAll(fakeToken); await settle(h);
+  assert.equal(h.env.notices.at(-1)[0], "error");
+  assert.match(h.env.notices.at(-1)[2].description, /Claude Code.*配置回读失败/);
+  assert.equal(h.env.storage.size, 0);
+  assert.equal(h.selected.length, 0);
+  assert.ok(h.env.events.every(event => event.type !== "ai_helper_sync_all_tokens"));
 });
 
 test("reveal and stale event callbacks cannot survive an auth-session change or reopen", async () => {
@@ -701,7 +734,7 @@ for (const action of ["handleCopyKey", "handleToggleReveal", "handleSelectToken"
   test(`${action}: obsolete key failure cannot notify or mutate the new account`, async () => {
     const h = await ready("TokenSelectModal"), wait = deferred();
     h.env.impl.getTokenKey = () => wait.promise;
-    const pending = h.capture[action](fakeToken);
+    const pending = h.capture[action](fakeToken); await settle(h);
     h.env.changeAuth(2); h.render(); wait.reject("fake old-account error"); await pending; await settle(h);
     assert.equal(h.env.notices.length, 0); assert.equal(h.env.clipboard.length, 0);
     assert.equal(Object.keys(h.capture.revealedKeys).length, 0);
@@ -742,7 +775,7 @@ test("cloud group success after close stays success but cannot update local meta
   const h = await tokenEditor(), wait = deferred();
   const oldButton = buttons(h.tree).find((button) => button.onAction === h.capture.handleSaveTokenGroup);
   h.env.impl.updateUserTokenGroup = () => wait.promise;
-  const pending = h.capture.handleSaveTokenGroup(); h.capture.handleCloseEditGroup(); h.flush();
+  const pending = h.capture.handleSaveTokenGroup(); await settle(h); h.capture.handleCloseEditGroup(); h.flush();
   await h.capture.handleOpenEditGroup({ ...fakeToken, id: 22 }); await settle(h);
   wait.resolve({ ...fakeToken, group: "target" }); await pending; await settle(h);
   oldButton.onBusyChange(false); oldButton.onComplete(); h.flush();
@@ -886,19 +919,34 @@ test("monitor token-list completion after close cannot refill the modal", async 
 test("monitor cloud mutation already sent is not reported as cancelled after account change", async () => {
   const h = await monitorEditor(), wait = deferred(); h.env.impl.updateUserTokenGroup = () => wait.promise;
   h.capture.setSwitchModalState((previous) => ({ ...previous, syncToAllAgents: true })); h.flush();
-  const pending = h.capture.handleConfirmSwitchGroup(); h.env.changeAuth(2); h.render();
+  const pending = h.capture.handleConfirmSwitchGroup(); await settle(h); h.env.changeAuth(2); h.render();
   wait.resolve({ ...fakeToken, group: "target" }); await pending; await settle(h);
   assert.equal(h.env.count("updateUserTokenGroup"), 1); assert.equal(h.env.count("getTokenKey"), 0);
   assert.equal(h.env.storage.size, 0); assert.equal(h.capture.switchModalState.open, false);
 });
 
 test("monitor partial local-sync failure preserves cloud success and only binds successful tools", async () => {
-  const h = await monitorEditor(); h.env.impl.applyApiKeyToAgents = () => ({ chatgpt: true, claude: false });
+  const h = await monitorEditor();
+  h.env.impl.applyApiKeyToAgents = () => ({ results: { chatgpt: true, claude: false }, errors: { claude: "回读内容不一致" } });
   h.capture.setSwitchModalState((previous) => ({ ...previous, syncToAllAgents: true })); h.flush();
   await h.capture.handleConfirmSwitchGroup(); await settle(h);
   assert.equal(h.env.count("updateUserTokenGroup"), 1);
   assert.ok(h.env.storage.has("bound_token_chatgpt")); assert.equal(h.env.storage.has("bound_token_claude"), false);
   assert.ok(h.env.notices.some(([kind, message]) => kind === "warning" && message.includes("云端分组已修改")));
+  assert.equal(h.capture.switchModalState.open, false);
+  assert.match(h.env.notices.at(-1)[2].description, /Claude Code.*回读内容不一致/);
+});
+
+test("monitor reports all local writes failing without announcing a successful switch", async () => {
+  const h = await monitorEditor();
+  h.env.impl.applyApiKeyToAgents = () => ({ results: {}, errors: { cursor: "没有权限" } });
+  h.capture.setSwitchModalState((previous) => ({ ...previous, syncToAllAgents: true })); h.flush();
+  await h.capture.handleConfirmSwitchGroup(); await settle(h);
+  assert.equal(h.env.count("updateUserTokenGroup"), 1);
+  assert.equal(h.env.storage.has("bound_token_default"), false);
+  assert.deepEqual(h.env.notices.map(([kind]) => kind), ["error"]);
+  assert.match(h.env.notices[0][2].description, /Cursor.*没有权限/);
+  assert.equal(h.capture.switchModalState.open, false);
 });
 
 test("failed session restore prompts relogin once and never displays a logged-in account", async () => {
@@ -978,7 +1026,7 @@ test("unmounted wallet and token requests cannot apply results", async () => {
 });
 
 async function credentialInput(env = environment()) {
-  env.impl.getUserTokens = () => [];
+  env.impl.getUserTokens = () => [fakeToken, { ...fakeToken, id: 22 }];
   const destinations = [];
   const h = await ready("ApiKeyInput", env, { onDestinationChange: (url) => destinations.push(url) });
   h.destinations = destinations;
@@ -1067,17 +1115,17 @@ test("quick setup uses the account gateway throughout a relay switch", async () 
   const h = await credentialInput();
   const { accountGateway } = h.load("src/types.ts");
   for (const target of ["chatgpt", "claude", "cursor", "acciowork", "dsh"]) {
-    assert.equal(accountGateway(target), "https://bob-api.com/");
+    assert.equal(accountGateway(target), "https://api.bob-api.com/");
   }
-  assert.equal(accountGateway("workbuddy"), "https://bob-api.com/v1");
+  assert.equal(accountGateway("workbuddy"), "https://api.bob-api.com/v1");
   const { buildDshQuickPayload } = h.load("src/lib/dshQuickPayload.ts");
   h.env.impl.getDshConfig = () => ({ routes: [
     { configured: true, base_url: "https://old.example/v1", api_key: "fake-old", models: ["old"] },
   ] });
   h.env.impl.fetchDshModels = () => ["new-model"];
   const { payload } = await buildDshQuickPayload("fake-new");
-  assert.deepEqual(h.env.calls.get("fetchDshModels")[0], ["https://bob-api.com/", "fake-new"]);
-  assert.equal(payload.base_url, "https://bob-api.com/");
+  assert.deepEqual(h.env.calls.get("fetchDshModels")[0], ["https://api.bob-api.com/", "fake-new"]);
+  assert.equal(payload.base_url, "https://api.bob-api.com/");
   assert.equal(payload.default_model, "new-model");
 });
 
@@ -1108,7 +1156,7 @@ test("selecting a WorkBuddy account key includes the API version", async () => {
   const h = await credentialInput();
   h.render({ toolId: "workbuddy", destinationUrl: "https://old.example/v1" });
   h.capture.handleKeySelected("sk-fake-new", fakeToken);
-  assert.deepEqual(h.destinations, ["https://bob-api.com/v1"]);
+  assert.deepEqual(h.destinations, ["https://api.bob-api.com/v1"]);
 });
 
 test("selecting an account key replaces a previous relay destination", async () => {
@@ -1116,7 +1164,7 @@ test("selecting an account key replaces a previous relay destination", async () 
   h.render({ destinationUrl: "https://api.kunkunapi.top/" });
   assert.deepEqual(h.destinations, []);
   h.capture.handleKeySelected("sk-fake-new", fakeToken);
-  assert.deepEqual(h.destinations, ["https://bob-api.com/"]);
+  assert.deepEqual(h.destinations, ["https://api.bob-api.com/"]);
   assert.deepEqual(h.changed, ["sk-fake-new"]);
   assert.equal(h.env.notices.filter(([, text]) => text.includes("切换到 BobAPI")).length, 1);
   assert.equal(h.env.count("confirmCredentialDestination"), 0);
@@ -1129,8 +1177,8 @@ test("credential broadcasts switch all mounted panels without duplicate notices"
   env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens",
     detail: { id: 11, name: "fake", toolIds: ["chatgpt", "workbuddy"] } });
   await settle(first); await settle(second);
-  assert.deepEqual(first.destinations, ["https://bob-api.com/"]);
-  assert.deepEqual(second.destinations, ["https://bob-api.com/v1"]);
+  assert.deepEqual(first.destinations, ["https://api.bob-api.com/"]);
+  assert.deepEqual(second.destinations, ["https://api.bob-api.com/v1"]);
   assert.equal(env.notices.filter(([kind]) => kind === "info").length, 0);
 });
 
@@ -1140,7 +1188,7 @@ test("credential sync events affect only toolIds that actually succeeded", async
   await settle(h); assert.equal(h.env.count("getTokenKey"), 0); assert.equal(h.changed.length, 0);
   h.env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens", detail: { id: 11, name: "fake", toolIds: ["chatgpt"] } });
   await settle(h); assert.equal(h.env.count("getTokenKey"), 1); assert.equal(h.changed[0], "sk-fake-test-only");
-  assert.deepEqual(h.destinations, ["https://bob-api.com/"]);
+  assert.deepEqual(h.destinations, ["https://api.bob-api.com/"]);
 });
 
 test("credential confirmation cannot authorize after the auth session changes", async () => {
@@ -1427,6 +1475,246 @@ async function lobbyCards(options) {
 const leftover = { config_exists: true, is_installed: true };
 const written = { ...leftover, api_key: "sk-fake-test-only" };
 
+test("single restore only reports and unbinds confirmed changes", async () => {
+  for (const [status, kind] of [["skipped", "info"], ["failed", "error"], ["unknown", "error"],
+    [null, "error"], ["restored", "success"], ["cleaned", "success"], ["warn", "warning"]]) {
+    const env = environment();
+    env.storage.set("bound_token_claude", "previous");
+    env.api.previewClientRestore = async client => ({ clients: [{ client, action: "clean_managed_fields", reason: "恢复默认连接" }] });
+    env.api.restoreClientToOfficial = async client => ({
+      clients: status ? [{ client, status: status === "warn" ? "cleaned" : status, message: "配置回读校验失败" }] : [],
+      warnings: status === "warn" ? ["仍有其他连接设置"] : [],
+    });
+    const lobby = await mountLobby({ detected: ["claude"], configs: { claude: written }, env });
+    const card = lobby.card("claude-cli");
+    card.onRestore(card.agent); await settle(lobby.h);
+    assert.match(textOf(lobby.h.tree), /恢复默认连接/);
+    findButton(lobby.h.tree, "恢复为官方").props.onClick(); await settle(lobby.h);
+    assert.deepEqual(env.notices.map(([type]) => type), [kind], status);
+    if (status === "failed") assert.match(env.notices[0][2].description, /回读校验失败/);
+    assert.equal(env.storage.has("bound_token_claude"), !["restored", "cleaned", "warn"].includes(status), status);
+    lobby.h.unmount();
+  }
+});
+
+test("single and full restore confirmations disclose the same-version Cursor download on macOS", async () => {
+  const env = environment();
+  env.mac = true;
+  env.api.previewClientRestore = async client => ({ clients: [{ client, action: "clean_managed_fields", reason: "恢复默认连接" }] });
+  env.api.previewClientReset = async () => ({ clients: [] });
+  const lobby = await mountLobby({ detected: ["cursor"], configs: { cursor: written }, env });
+  const cursor = lobby.card("cursor-ide");
+  cursor.onRestore(cursor.agent); await settle(lobby.h);
+  assert.match(textOf(lobby.h.tree), /从 Cursor 官方下载同版本文件并校验/);
+  lobby.h.unmount();
+  const settings = await ready("ClientResetSection", env);
+  findButton(settings.tree, "清除配置").props.onClick(); await settle(settings);
+  assert.match(textOf(settings.tree), /从 Cursor 官方下载同版本文件并校验/);
+  settings.unmount();
+});
+
+test("settings restore reports incomplete, skipped and failed results and keeps unconfirmed bindings", async () => {
+  const clients = ["Codex / ChatGPT", "Claude Code", "Cursor", "Accio Work", "WorkBuddy", "DeepSeek Harness"];
+  for (const [status, kind] of [["failed", "error"], ["unknown", "error"], ["skipped", "info"],
+    ["missing", "error"], ["cleaned", "success"]]) {
+    const env = environment();
+    env.storage.set("bound_token_cursor", "previous");
+    env.api.isTauri = true;
+    env.api.previewClientReset = async () => ({ clients: [] });
+    env.api.resetAllClientConfigs = async () => ({
+      clients: clients.filter(client => client !== "Cursor" || status !== "missing").map(client => ({
+        client, status: client === "Cursor" ? status : "skipped", message: "回读校验失败",
+      })), warnings: [], requires_restart: false,
+    });
+    const h = await ready("ClientResetSection", env);
+    findButton(h.tree, "清除配置").props.onClick(); await settle(h);
+    findButton(h.tree, "确认清除").props.onClick(); await settle(h);
+    assert.deepEqual(env.notices.map(([type]) => type), [kind], status);
+    if (status === "failed") assert.match(env.notices[0][2].description, /回读校验失败/);
+    assert.equal(env.storage.has("bound_token_cursor"), status !== "cleaned");
+    h.unmount();
+  }
+});
+
+function panelNodes(tree, type) {
+  if (Array.isArray(tree)) return tree.flatMap(child => panelNodes(child, type));
+  if (!tree?.props) return [];
+  return [...(tree.type === type ? [tree.props] : []), ...panelNodes(tree.props.children, type)];
+}
+
+const savedPanelConfig = {
+  config_exists: true, config_path: "fake-path", model: "glm-5.3",
+  base_url: "https://previous.example/v1", api_key: "sk-fake-previous-provider",
+};
+const savedPanelModel = {
+  id: savedPanelConfig.model, url: savedPanelConfig.base_url, apiKey: savedPanelConfig.api_key,
+};
+function panelEnvironment(configured) {
+  const env = environment();
+  const config = configured ? savedPanelConfig : { config_exists: false, config_path: "unused" };
+  Object.assign(env.api, {
+    getClaudeConfig: async () => config, getCodexConfig: async () => config,
+    getWorkbuddyConfig: async () => ({ ...config, configured_models: configured ? [savedPanelModel] : [] }),
+    getCursorConfig: async () => ({ ...config, custom_models: ["glm-5.3", "extra"] }),
+    getAccioConfig: async () => ({ ...config, cached_models: ["glm-5.3", "extra"] }),
+    getCursorBridgeStatus: async () => ({ is_running: false }),
+    getAccioBridgeStatus: async () => ({ is_running: false }),
+    getCursorPatchStatus: async () => null, checkAppProcessStatus: async () => false,
+    getDshConfig: async () => ({ selected_profile: "desktop", routes: configured
+      ? [{ ...config, kind: "domestic", configured: true, models: [config.model], route: "aihelper-cn" }]
+      : [] }),
+    classifyDshModels: async models => models.map(model => ({ model, kind: "domestic" })),
+  });
+  return env;
+}
+
+test("client panels open only group selection for new configuration without forwarding saved credentials", async () => {
+  for (const component of ["ClaudePanel", "ChatGPTPanel", "CursorPanel", "AccioWorkPanel", "WorkbuddyPanel", "DshPanel"]) {
+    for (const configured of [false, true]) {
+      const env = panelEnvironment(configured), calls = [];
+      const h = await ready(component, env, { onSelectGroup: (...args) => calls.push(args) });
+      assert.deepEqual(env.notices, [], component);
+      for (const removed of ["NodeCardSelector", "ApiKeyInput", "ModelInput", "StepIndicator"]) {
+        assert.equal(panelNodes(h.tree, removed).length, 0, component);
+      }
+      assert.ok(!panelNodes(h.tree, "TerminalTestModal").some(modal => modal.open));
+      const entries = panelNodes(h.tree, "GroupConfigEntry");
+      assert.equal(entries.length, 1, component);
+      assert.equal(!!entries[0].empty, !configured, component);
+      const entry = await ready("GroupConfigEntry", env, entries[0]);
+      assert.deepEqual(calls, []);
+      findButton(entry.tree, "选择分组").props.onClick({ type: "click" });
+      assert.deepEqual(calls, [[]], component);
+      assert.equal(env.count("applyApiKeyToAgents"), 0);
+      assert.equal(env.count("fetchDshModels"), 0);
+      entry.unmount();
+      h.unmount();
+    }
+  }
+  const detached = await ready("GroupConfigEntry", environment(), { empty: true });
+  assert.match(textOf(detached.tree), /首页选择分组/);
+  assert.equal(findButton(detached.tree, "选择分组"), undefined);
+  detached.unmount();
+});
+
+test("bridge maintenance preserves each client's existing origin, credential and saved model list", async () => {
+  for (const [component, payload, models] of [
+    ["CursorPanel", "cursorPayload", "custom_models"],
+    ["AccioWorkPanel", "accioPayload", "cached_models"],
+  ]) {
+    const h = await ready(component, panelEnvironment(true));
+    findButton(h.tree, "手动编辑桥接设置").props.onClick(); await settle(h);
+    findButton(h.tree, "保存桥接设置").props.onClick(); await settle(h);
+    const [modal] = panelNodes(h.tree, "TerminalTestModal");
+    assert.equal(modal.open, true);
+    assert.equal(modal[payload].base_url, savedPanelConfig.base_url);
+    assert.equal(modal[payload].api_key, savedPanelConfig.api_key);
+    assert.deepEqual(Array.from(modal[payload][models]), ["glm-5.3", "extra"]);
+    assert.equal(panelNodes(h.tree, "ApiKeyInput").length, 0);
+    h.unmount();
+  }
+});
+
+test("WorkBuddy maintenance verifies the specific saved model and keeps its custom endpoint", async () => {
+  const env = panelEnvironment(true);
+  const other = { id: "other", url: "https://other.example/proxy/", apiKey: "sk-fake-other", useCustomProtocol: true };
+  let rows = [savedPanelModel, other];
+  env.api.getWorkbuddyConfig = async () => ({ ...savedPanelConfig, configured_models: rows });
+  const h = await ready("WorkbuddyPanel", env);
+  panelNodes(h.tree, "button").find(button => button["aria-label"] === "手动编辑 other").onClick();
+  await settle(h);
+  findButton(h.tree, "保存模型参数").props.onClick(); await settle(h);
+  const [modal] = panelNodes(h.tree, "TerminalTestModal");
+  assert.equal(modal.open, true);
+  assert.equal(modal.workbuddyPayload.model, other.id);
+  assert.equal(modal.workbuddyPayload.url, other.url);
+  assert.equal(modal.workbuddyPayload.api_key, other.apiKey);
+  for (const stale of [{ apiKey: savedPanelModel.apiKey }, { url: other.url.slice(0, -1) }, { useCustomProtocol: false }]) {
+    rows = [savedPanelModel, { ...other, ...stale }];
+    await assert.rejects(modal.onSuccess(), /未能确认 WorkBuddy/);
+  }
+  rows = [savedPanelModel, other];
+  await modal.onSuccess(); await settle(h);
+  assert.equal(panelNodes(h.tree, "GroupConfigEntry").length, 1);
+  h.unmount();
+});
+
+test("WorkBuddy never reuses the previous credential on a keyless model or after the last deletion", async () => {
+  const env = panelEnvironment(true);
+  let rows = [savedPanelModel, { id: "keyless", url: "https://unrelated.example/v1" }];
+  env.api.getWorkbuddyConfig = async () => ({ ...savedPanelConfig, configured_models: rows });
+  env.api.deleteWorkbuddyModel = async id => (rows = rows.filter(row => row.id !== id));
+  const h = await ready("WorkbuddyPanel", env);
+  const bound = "bound_token_workbuddy";
+  const byLabel = label => panelNodes(h.tree, "button").find(button => button["aria-label"] === label);
+  const modal = () => panelNodes(h.tree, "TerminalTestModal")[0];
+  env.storage.set(bound, JSON.stringify({ id: 11, group: "default" }));
+  byLabel("手动编辑 keyless").onClick(); await settle(h);
+  assert.equal(modal().apiKey, "");
+  assert.equal(modal().apiKeyGroup, null);
+  assert.equal(env.storage.has(bound), false);
+  assert.equal(findButton(h.tree, "保存模型参数"), undefined);
+  const remove = async id => {
+    byLabel(`从 WorkBuddy 中移除模型 ${id}`).onClick({ stopPropagation() {} });
+    await settle(h);
+  };
+  env.window.confirm = () => false;
+  await remove("keyless");
+  assert.equal(rows.length, 2);
+  env.window.confirm = () => true;
+  await remove("keyless");
+  assert.equal(modal().apiKey, savedPanelModel.apiKey);
+  env.storage.set(bound, JSON.stringify({ id: 11, group: "default" }));
+  await remove(savedPanelModel.id);
+  assert.equal(rows.length, 0);
+  assert.equal(modal().apiKey, "");
+  assert.equal(modal().model, "");
+  assert.equal(modal().url, "");
+  assert.equal(env.storage.has(bound), false);
+  assert.equal(panelNodes(h.tree, "GroupConfigEntry")[0].empty, true);
+  h.unmount();
+});
+
+test("DeepSeek Harness manual route maintenance keeps the saved credential on its original gateway", async () => {
+  const env = panelEnvironment(true);
+  env.impl.fetchDshModels = () => [savedPanelConfig.model, "other"];
+  const h = await ready("DshPanel", env);
+  findButton(h.tree, "手动编辑").props.onClick(); await settle(h);
+  assert.deepEqual(env.calls.get("fetchDshModels"), [["https://previous.example/", savedPanelConfig.api_key]]);
+  assert.equal(panelNodes(h.tree, "ApiKeyInput").length, 0);
+  assert.equal(panelNodes(h.tree, "StepIndicator")[0].steps.length, 2);
+  assert.equal(panelNodes(h.tree, "TerminalTestModal")[0].dshPayload.api_key, savedPanelConfig.api_key);
+  h.unmount();
+});
+
+test("Cursor panel waits for the official route to be confirmed before reporting success", async () => {
+  for (const status of ["patched", "unreadable", "error", "clean"]) {
+    const env = environment(), after = deferred();
+    env.mac = true;
+    const before = { is_installed: true, core_files_readable: true, is_patched: true };
+    let restored = false;
+    Object.assign(env.api, {
+      getCursorConfig: async () => ({ ...written, cursor_path: "fake-path" }),
+      getCursorBridgeStatus: async () => ({ is_running: false }),
+      checkAppProcessStatus: async () => false,
+      getCursorPatchStatus: async () => restored ? after.promise : before,
+      restoreCursorClient: async () => { restored = true; return "ok"; },
+    });
+    const h = await ready("CursorPanel", env);
+    findButton(h.tree, "恢复官方连接").props.onClick(); await settle(h);
+    assert.equal(restored, false);
+    assert.match(textOf(h.tree), /从 Cursor 官方下载同版本文件并校验/);
+    findButton(h.tree, "确认恢复").props.onClick(); await settle(h);
+    assert.equal(restored, true);
+    assert.deepEqual(env.notices, []);
+    if (status === "error") after.reject(Error("read failed"));
+    else after.resolve({ ...before, is_patched: status === "patched", core_files_readable: status !== "unreadable" });
+    await settle(h);
+    assert.deepEqual(env.notices.map(([type]) => type), [status === "clean" ? "success" : "error"]);
+    h.unmount();
+  }
+});
+
 test("home page never treats the Claude desktop app as the Claude Code CLI", async () => {
   // Only the desktop app is installed: no configure, no open, and the card says why.
   let claude = (await lobbyCards({ detected: ["claude_desktop"], configs: { claude: leftover } }))["claude-cli"];
@@ -1456,7 +1744,7 @@ test("the shared card shows the running state of the client it actually opens", 
 
 test("home page offers to open software only when it can be started", async () => {
   const configs = { claude: written, codex: { ...written, base_url: "https://bob-api.com/", model: "gpt-5.6-sol" }, workbuddy: written,
-    dsh: { is_installed: true, routes: [{ kind: "domestic", configured: true, api_key: "sk-fake-test-only", models: ["fake-model"] }] } };
+    dsh: { is_installed: true, routes: [{ kind: "domestic", configured: true, api_key: "sk-fake-test-only", base_url: "https://api.bob-api.com/v1", models: ["fake-model"] }] } };
   const ids = ["claude-cli", "codex-cli", "workbuddy-app", "dsh-app"];
   // A config file left on disk is not an installed program.
   const missing = await lobbyCards({ configs });
@@ -1465,6 +1753,10 @@ test("home page offers to open software only when it can be started", async () =
     assert.equal(missing[id].appExists, false, id);
   }
   assert.equal(missing["claude-cli"].uninstalledNote, undefined);
+  const broken = await lobbyCards({detected: ["dsh"], configs: {dsh: {
+    routes: [{...configs.dsh.routes[0], base_url: ""}],
+  }}});
+  assert.equal(broken["dsh-app"].status, "unconfigured");
   const present = await lobbyCards({ detected: ["claude", "codex", "workbuddy", "dsh"], configs });
   for (const id of ids) assert.equal(present[id].appExists, true, id);
   // Detection can miss an install, so a leftover config still allows configuring.
@@ -1609,6 +1901,53 @@ test("save retries run once and a later test uses the confirmed target even if t
   h.unmount();
 });
 
+test("save waits for the panel to refresh and keeps restart disabled when refresh fails", async () => {
+  const wait = deferred();
+  const { h, env, outcome } = await configModal({ props: { onSuccess: () => wait.promise } });
+  assert.deepEqual(env.notices, []);
+  assert.doesNotMatch(textOf(h.tree), /立即重启|配置已保存/);
+  wait.reject(Error("无法读取客户端文件")); await settle(h);
+  assert.match(outcome.failure[0][0], /无法读取客户端文件/);
+  assert.match(textOf(h.tree), /重试写入/);
+  assert.deepEqual(env.notices.map(([kind]) => kind), ["error"]);
+  h.unmount();
+});
+
+test("a rejected disk verification never reaches successful save callbacks or restart", async () => {
+  for (const [type, method] of [["claude", "setClaudeConfig"], ["codex", "setCodexConfig"],
+    ["workbuddy", "setWorkbuddyConfig"], ["dsh", "setDshConfig"], ["cursor", "setCursorConfig"],
+    ["acciowork", "setAccioConfig"]]) {
+    let starts = 0;
+    const { h, env, outcome } = await configModal({ props: { type, dshPayload: { models: ["fake"] } },
+      api: {
+        [method]: async () => { throw "配置回读校验失败"; },
+        startCursorBridge: async () => ++starts, startAccioBridge: async () => ++starts,
+      } });
+    assert.equal(outcome.success, 0, type);
+    assert.equal(starts, 0, type);
+    assert.match(outcome.failure[0][0], /配置回读校验失败/, type);
+    assert.match(textOf(h.tree), /配置回读校验失败/, type);
+    assert.deepEqual(env.notices.map(([kind]) => kind), ["error"], type);
+    h.unmount();
+  }
+});
+
+test("Cursor one-click waits for patch verification on the actual port; manual save leaves patching separate", async () => {
+  for (const connectCursor of [false, true]) {
+    const patched = [];
+    const { h, env, outcome } = await configModal({ props: { type: "cursor", connectCursor,
+      cursorPayload: { cursor_path: "chosen", bridge_port: 8969 } }, api: {
+      setCursorConfig: async () => {}, startCursorBridge: async () => 8970,
+      patchCursorClient: async (...args) => { patched.push(args); throw "挂接回读失败"; },
+    } });
+    assert.deepEqual(patched, connectCursor ? [["chosen", 8970]] : []);
+    assert.equal(outcome.success, connectCursor ? 0 : 1);
+    if (connectCursor) assert.match(outcome.failure[0][0], /挂接回读失败/);
+    assert.deepEqual(env.notices.map(([kind]) => kind), [connectCursor ? "error" : "success"]);
+    h.unmount();
+  }
+});
+
 test("late stream events, successes and rejections cannot reach a reopened or logged-out modal", async () => {
   const oldTest = deferred(), newTest = deferred();
   let first = true, oldEvent;
@@ -1685,81 +2024,262 @@ test("WorkBuddy tests use the saved protocol; custom endpoints stay in the clien
   h.unmount();
 });
 
-test("batch configure writes configs without sending test requests", () => {
-  const source = fs.readFileSync(path.join(root, "src/components/workbench/BatchTerminalModal.tsx"), "utf8");
-  assert.doesNotMatch(source, /test(Claude|Codex|Workbuddy|Accio|Cursor)Stream|runDshConnectivityTests/);
-  assert.match(source, /setClaudeConfig\(/);
-});
+async function groupPicker(env, targets, props = {}) {
+  return ready("InitializationModal", env, { targets, ...props });
+}
 
-test("cancelled batch cannot save a key after an asynchronous config read", async () => {
-  for (const cancel of ["unmount", "change account"]) {
-    const env = environment(), config = deferred();
-    let current = true, reads = 0, writes = 0;
-    env.api.getAccioConfig = async () => { reads++; return config.promise; };
-    env.api.setAccioConfig = async () => { writes++; };
-    const h = await ready("BatchTerminalModal", env, { targets: ["acciowork"],
-      onResolveKey: async () => ({ key: "sk-fake-test-only", token: null }),
-      isSessionCurrent: () => current });
-    assert.equal(reads, 1);
-    if (cancel === "unmount") h.unmount();
-    else current = false;
-    config.resolve({ base_url: "https://fake.example" });
+async function selectGroup(h, label = "auto默认") {
+  const choice = findButton(h.tree, label);
+  assert.ok(choice, textOf(h.tree));
+  choice.props.onClick();
+  await finishGroupChecks(h);
+}
+
+async function finishGroupChecks(h) {
+  for (let round = 0; round < 5; round++) {
     await settle(h);
-    assert.equal(writes, 0, cancel);
-    assert.equal(env.events.length, 0, cancel);
+    h.env.advance(500);
   }
-});
+  await settle(h);
+}
 
-test("a partially saved batch offers restart and refresh only for saved clients", async () => {
-  const env = environment(), probed = [];
-  let writes = 0, refreshed = 0;
-  env.api.setClaudeConfig = async () => { writes++; };
-  env.api.setCodexConfig = async () => { throw Error("read-only file"); };
-  env.api.checkAppProcessStatus = async (target) => { probed.push(target); return true; };
-  const h = await ready("BatchTerminalModal", env, { targets: ["claude", "chatgpt"],
-    onResolveKey: async () => ({ key: "sk-fake-test-only", token: null }),
-    onSuccess: () => { refreshed++; } });
-  assert.equal(writes, 1);
-  assert.equal(refreshed, 1);
-  assert.deepEqual(probed, ["claude"]);
-  assert.deepEqual(Array.from(env.events.at(-1).detail.toolIds), ["claude"]);
-  assert.match(textOf(h.tree), /部分软件已保存/);
+test("picker shows only authorized compatible groups and does nothing until a row is chosen", async () => {
+  const env = environment();
+  env.impl.getUserAvailableGroups = () => ["target", "auto", "target", "  ", "Claude code Max【DR】", "private"];
+  env.impl.getPricingData = () => ({ ...pricing(), usable_group: { private: "禁止外接" } });
+  const h = await groupPicker(env, ["workbuddy", "claude"]);
+  const text = textOf(h.tree);
+  assert.match(text, /选择分组.*WorkBuddy.*Claude Code.*2 个可用分组.*auto.*target/);
+  assert.match(text, /先备份，再替换/);
+  assert.doesNotMatch(text, /选择来源|选择模型|测试接口|节点|private|default|【DR】/);
+  assert.equal(env.count("fetchDshModels"), 0);
+  assert.equal(env.count("getUserAvailableGroups"), 1);
+  env.impl.getUserAvailableGroups = () => ["changed"];
+  findByTitle(h.tree, "刷新分组").props.onClick(); await settle(h);
+  assert.ok(findButton(h.tree, "changed"));
+  assert.doesNotMatch(textOf(h.tree), /target|auto/);
   h.unmount();
 });
 
-test("home page configures without testing and tests the saved config on request", async () => {
-  const saved = { ...written, base_url: "https://fake.example/", model: "fake-model[1m]" };
+test("logged out picker requests login before discovery, then autodetects only installed clients", async () => {
   const env = environment();
-  env.api.ensureUserToken = async () => ({ ...fakeToken, key: "sk-fake-account-key" });
-  const lobby = await mountLobby({ detected: ["claude"], configs: { claude: saved }, env });
-  const agent = lobby.card("claude-cli").agent;
-  assert.match(agent.subtitle, /^命令行版/);
-  assert.match(agent.openLabel, /终端/);
-  // 「测试接口」 uses what is saved (no account token is fetched) and only tests.
-  lobby.card("claude-cli").onTest(agent); await settle(lobby.h);
-  let modal = lobby.nodes("TerminalTestModal")[0].props;
-  assert.equal(modal.mode, "test");
-  assert.deepEqual([modal.url, modal.apiKey, modal.model], ["https://fake.example/", "sk-fake-test-only", "fake-model"]);
-  assert.equal(lobby.card("claude-cli").phase.task, "test");
-  modal.onFailure("fake failure", "reconfigure"); await settle(lobby.h);
-  assert.deepEqual({ ...lobby.card("claude-cli").phase },
-    { kind: "failed", task: "test", text: "fake failure", fix: "reconfigure" });
-  // A passing test is shown on the card and binds nothing.
-  lobby.card("claude-cli").onTest(agent); await settle(lobby.h);
-  modal = lobby.nodes("TerminalTestModal")[0].props;
-  await modal.onSuccess(); await settle(lobby.h);
+  env.changeAuth(null);
+  let login = false;
+  env.authContext.setLoginModalOpen = v => { login = v; };
+  env.api.detectAllAppPaths = async () => ["codex","chatgpt","claude_desktop","workbuddy"].map(app_type =>
+    ({ app_type, exists: app_type !== "workbuddy" }));
+  const h = await groupPicker(env);
+  assert.equal(env.count("getUserAvailableGroups"), 0);
+  findButton(h.tree, "登录 Bob API").props.onClick();
+  assert.ok(login);
+  env.changeAuth(1); h.render(); await settle(h);
+  assert.match(textOf(h.tree), /ChatGPT .*Codex/);
+  assert.doesNotMatch(textOf(h.tree), /WorkBuddy|Claude|Codex、ChatGPT/);
+  h.unmount();
+});
+
+test("fresh permissions on click cannot be replaced by pricing, token history or an inactive session", async () => {
+  for (const [groups, reason] of [
+    [() => [], /没有可用分组/],
+    [() => ["default"], /未开通 auto/],
+    [() => { throw "HTTP 429"; }, /频繁/],
+    [() => { throw "HTTP 401"; }, /重新登录/],
+    [() => { throw "offline sk-do-not-show"; }, /网络/],
+  ]) {
+    const env = environment();
+    let attempts = 0;
+    env.api.ensureUserToken = async () => { attempts++; return autoToken; };
+    const h = await groupPicker(env, ["workbuddy"]);
+    env.impl.getUserAvailableGroups = groups;
+    await selectGroup(h);
+    assert.match(textOf(h.tree), /配置失败/);
+    assert.match(textOf(h.tree), reason);
+    assert.doesNotMatch(textOf(h.tree), /sk-do-not-show/);
+    assert.equal(attempts, 0);
+    assert.equal(env.storage.size, 0);
+    h.unmount();
+  }
+});
+
+test("switching accounts during model discovery cannot write, bind, or complete the old selection", async () => {
+  const env = environment(), wait = deferred(), writes = [];
+  env.api.ensureUserToken = async () => autoToken;
+  env.impl.fetchDshModels = () => wait.promise;
+  env.api.setClaudeConfig = async (...args) => writes.push(args);
+  const h = await groupPicker(env, ["claude"], { onFinish: () => writes.push("stale finish") });
+  await selectGroup(h);
+  assert.match(textOf(h.tree), /正在配置/);
+  env.changeAuth(2); h.render();
+  wait.resolve(["claude-sonnet-5-5"]); await settle(h);
+  assert.deepEqual(writes, []);
+  assert.equal(env.storage.size, 0);
+  assert.match(textOf(h.tree), /选择分组/);
+  h.unmount();
+});
+
+test("cancelled batch cannot save a key after an asynchronous config read", async () => {
+  const env = environment(), wait = deferred(), writes = [];
+  env.api.ensureUserToken = async () => autoToken;
+  env.impl.fetchDshModels = () => ["glm-5.3"];
+  env.api.getAccioConfig = () => wait.promise;
+  env.api.setAccioConfig = async () => writes.push("write");
+  const h = await groupPicker(env, ["acciowork","workbuddy"]);
+  await selectGroup(h);
+  assert.match(textOf(h.tree), /正在读取本地设置/);
+  h.unmount(); wait.resolve({}); await settle(h);
+  assert.deepEqual(writes, []);
+  assert.equal(env.count("fetchDshModels"), 1);
+});
+
+test("auto keys must match the account, group and valid metadata, with no secrets in failures", async () => {
+  const env = environment();
+  for (const [override, reason] of [
+    [{ user_id: 2 }, /不匹配/], [{ group: "default" }, /不匹配/],
+    [{ status: 2 }, /不可用/], [{ expired_time: 500 }, /不可用/],
+    [{ unlimited_quota: false, remain_quota: 0 }, /不可用/],
+    [{ key: "sk-****" }, /完整密钥/], [{ key: "" }, /完整密钥/],
+    ["「auto」分组已有令牌，但均不可用", /启用状态/],
+    ["读取明文失败 sk-do-not-show", /完整密钥/],
+    ["分页期间 API Key 列表已变化", /列表/],
+    ["令牌创建结果待确认", /重复创建/],
+  ]) {
+    env.api.ensureUserToken = async () => {
+      if (typeof override === "string") throw override;
+      return { ...autoToken, ...override };
+    };
+    const h = await groupPicker(env, ["workbuddy"]);
+    await selectGroup(h);
+    assert.match(textOf(h.tree), /配置失败/);
+    assert.match(textOf(h.tree), reason);
+    assert.doesNotMatch(textOf(h.tree), /sk-do-not-show|sk-fake/);
+    h.unmount();
+  }
+  assert.equal(env.count("fetchDshModels"), 0);
+});
+
+test("model access denials and partial catalogs stop WorkBuddy and DeepSeek writes and hide response bodies", async () => {
+  const env = environment(), writes = [];
+  env.api.ensureUserToken = async () => autoToken;
+  env.api.getDshConfig = async () => ({ routes: [] });
+  env.api.setDshConfig = env.api.syncWorkbuddyModels = async () => writes.push("write");
+  for (const status of [401, 402, 403, 500]) {
+    env.impl.fetchDshModels = () => { throw `HTTP ${status} denied: sk-do-not-show`; };
+    const h = await groupPicker(env, ["workbuddy","dsh"]);
+    await selectGroup(h);
+    assert.match(textOf(h.tree), /配置失败/);
+    assert.match(textOf(h.tree), /未写入配置|已保留/);
+    assert.doesNotMatch(textOf(h.tree), /sk-do-not-show/);
+    h.unmount();
+  }
+  assert.deepEqual(writes, []);
+});
+
+test("changing a key group requires live permissions on open and again at submit", async () => {
+  const env = environment();
+  env.impl.getUserAvailableGroups = () => ["target"];
+  const h = await tokenEditor(env);
+  assert.deepEqual(Array.from(h.capture.availableGroups), ["target"]);
+  env.impl.getUserAvailableGroups = () => ["unrelated"];
+  await assert.rejects(h.capture.handleSaveTokenGroup());
+  assert.equal(env.count("updateUserTokenGroup"), 0);
+  h.unmount();
+  const m = await monitorEditor();
+  m.env.impl.getUserAvailableGroups = () => [];
+  await assert.rejects(m.capture.handleConfirmSwitchGroup());
+  assert.equal(m.env.count("updateUserTokenGroup"), 0);
+  m.unmount();
+});
+
+test("stale, revoked or exhausted selections cannot reach account-key reads or writes", async () => {
+  for (const action of ["handleSelectToken", "handleApplyToAll"]) {
+    const h = await ready("TokenSelectModal");
+    for (const token of [null, {status: 2}, {expired_time: 500}, {unlimited_quota: false, remain_quota: 0},
+      {user_id: 2}, {group: "other"}]) {
+      h.env.impl.getUserTokens = () => token ? [{ ...fakeToken, ...token }] : [];
+      await h.capture[action](fakeToken); await settle(h);
+    }
+    for (const call of ["getTokenKey", "setSelectedToken", "applyApiKeyToAgents"]) assert.equal(h.env.count(call), 0);
+    assert.equal(h.selected.length, 0);
+    h.unmount();
+  }
+});
+
+test("home card opens group picker; selecting once writes once and checks twice without a chat request", async () => {
+  const env = environment(), writes = [], keys = [];
+  const lobby = await mountLobby({ detected: ["claude"], env });
+  const card = lobby.card("claude-cli");
+  assert.equal(card.onTest, undefined);
+  assert.equal(card.onOpenAdvanced, undefined);
+  card.onConfigure(card.agent); await settle(lobby.h);
+  const props = lobby.nodes("InitializationModal")[0].props;
+  assert.deepEqual([...props.targets], ["claude"]);
+  env.api.ensureUserToken = async (...args) => { keys.push(args); return { ...autoToken, group: "target" }; };
+  env.impl.fetchDshModels = () => ["glm-5.3","claude-picked"];
+  env.api.setClaudeConfig = async (...args) => writes.push(args);
+  let reads = 0;
+  env.api.getClaudeConfig = async () => {
+    reads++;
+    const [base_url, api_key, model] = writes[0];
+    return { config_exists: true, base_url, api_key, model };
+  };
+  const h = await groupPicker(env, props.targets, props);
+  assert.deepEqual(keys, []);
+  const button = findButton(h.tree, "target1.2×");
+  button.props.onClick(); button.props.onClick(); await settle(h);
+  assert.equal(reads, 1);
+  assert.equal(env.storage.has("bound_token_claude"), false);
+  await finishGroupChecks(h); await settle(lobby.h);
+  assert.equal(keys.length, 1);
+  assert.equal(keys[0][1], "target");
+  assert.deepEqual(writes, [["https://api.bob-api.com/", autoToken.key, "claude-picked"]]);
+  assert.equal(reads, 3); // Two verified reads plus the lobby's normal sync refresh.
+  assert.match(textOf(h.tree), /配置成功/);
+  assert.doesNotMatch(textOf(h.tree), /sk-fake|测试接口/);
   assert.equal(lobby.card("claude-cli").phase.kind, "done");
-  assert.equal(lobby.card("claude-cli").phase.task, "test");
-  assert.match(lobby.card("claude-cli").phase.text, /测试通过，「fake-model」可以正常使用/);
-  assert.equal(lobby.env.storage.has("bound_token_claude"), false);
-  assert.equal(lobby.nodes("TerminalTestModal").length, 0);
-  // 「一键配置」 fetches the account key and writes, without a test.
-  lobby.card("claude-cli").onConfigure(agent); await settle(lobby.h);
-  modal = lobby.nodes("TerminalTestModal")[0].props;
-  assert.equal(modal.mode, "apply");
-  assert.equal(modal.apiKey, "sk-fake-account-key");
-  assert.equal(lobby.card("claude-cli").phase.task, undefined);
-  lobby.h.unmount();
+  assert.equal(JSON.parse(env.storage.get("bound_token_claude")).group, "target");
+  findButton(h.tree, "完成").props.onClick(); await settle(lobby.h);
+  assert.equal(lobby.nodes("InitializationModal").length, 0);
+  h.unmount(); lobby.h.unmount();
+});
+
+test("unverified writes and unreadable configs are failures and never bind a new token", async () => {
+  for (const fail of ["saved", "permissions"]) {
+    const env = environment(), writes = [];
+    env.api.ensureUserToken = async () => autoToken;
+    env.impl.fetchDshModels = () => ["claude-sonnet-5-5"];
+    env.api.getClaudeConfig = async () => ({ config_exists: true, api_key: "sk-old" });
+    env.api.getCursorConfig = async () => { throw "permission denied sk-do-not-show"; };
+    env.api.setClaudeConfig = env.api.setCursorConfig = async () => writes.push(1);
+    const h = await groupPicker(env, [fail === "saved" ? "claude" : "cursor"]);
+    await selectGroup(h);
+    assert.equal(writes.length, fail === "saved" ? 1 : 0);
+    assert.match(textOf(h.tree), /配置失败/);
+    assert.match(textOf(h.tree), fail === "saved" ? /本地配置|本地密钥/ : /权限/);
+    assert.doesNotMatch(textOf(h.tree), /sk-/);
+    assert.equal(env.storage.size, 0);
+    findButton(h.tree, "重新选择分组").props.onClick(); await settle(h);
+    assert.equal(env.count("getUserAvailableGroups"), 3);
+    h.unmount();
+  }
+});
+
+test("retry after a partial batch success only reconfigures failed clients", async () => {
+  const env = environment(), writes = [], notifications = [];
+  env.api.ensureUserToken = async () => autoToken;
+  env.impl.fetchDshModels = () => ["claude-sonnet-5-5","gpt-new"];
+  env.api.setClaudeConfig = async () => writes.push("claude");
+  env.api.getClaudeConfig = async () => ({ config_exists: true, api_key: autoToken.key,
+    base_url: "https://api.bob-api.com/", model: "claude-sonnet-5-5" });
+  env.api.setCodexConfig = async () => { writes.push("chatgpt"); throw new Error("permission denied"); };
+  const h = await groupPicker(env, ["claude","chatgpt"], { onFinish: items => notifications.push(items.length) });
+  await selectGroup(h);
+  assert.match(textOf(h.tree), /部分配置成功/);
+  findButton(h.tree, "为失败的软件重新选择").props.onClick(); await settle(h);
+  assert.doesNotMatch(textOf(h.tree), /Claude Code/);
+  await selectGroup(h);
+  assert.deepEqual(notifications, [2,1]);
+  assert.deepEqual(writes, ["claude","chatgpt","chatgpt"]);
+  h.unmount();
 });
 
 test("home page shows the Claude desktop app as its own card that is only ever opened", async () => {
@@ -1802,32 +2322,18 @@ async function cardView(props) {
 const configuredCard = { id: "claude-cli", name: "Fake App", subtitle: "", category: "cli", icon: "Icon",
   status: "installed", toolKey: "claude", modelFamily: "Claude", appExists: true, configuredModel: "fake-model" };
 
-test("a configured card offers an interface test that leaves the main action alone", async () => {
+test("home card offers group selection and a single retry after failure", async () => {
   let view = await cardView({ agent: configuredCard });
   assert.equal(view.main, "打开 Fake App");
-  view.link("测试接口").props.onClick();
-  assert.deepEqual(view.clicks, ["test"]);
-  assert.equal((await cardView({ agent: { ...configuredCard, status: "unconfigured" } })).link("测试接口"), undefined);
-  // While testing the card is busy and says so.
-  view = await cardView({ agent: configuredCard, phase: { kind: "working", task: "test", text: "testing" } });
-  assert.equal(view.main, "正在测试…");
+  view.link("切换分组").props.onClick();
+  assert.deepEqual(view.clicks, ["configure"]);
   assert.equal(view.link("测试接口"), undefined);
-  // A failed test did not change the config: the app can still be opened, and the test repeated.
-  view = await cardView({ agent: configuredCard, phase: { kind: "failed", task: "test", text: "fake failure" } });
-  assert.equal(view.main, "打开 Fake App");
-  assert.match(view.text, /测试失败.*fake failure/);
-  view.link("重新测试").props.onClick();
-  assert.deepEqual(view.clicks, ["test"]);
-  assert.ok(view.link("重新配置"));
-  // When there is a better next step it becomes the main button, once.
-  view = await cardView({ agent: configuredCard,
-    phase: { kind: "failed", task: "test", text: "fake failure", fix: "reconfigure" } });
-  assert.equal(view.main, "重新配置");
-  assert.equal(view.link("重新配置"), undefined);
-  assert.equal(view.link("重试"), undefined);
-  view = await cardView({ agent: configuredCard, phase: { kind: "done", task: "test", text: "12:00 测试通过" } });
-  assert.match(view.text, /测试通过/);
-  assert.equal(view.main, "打开 Fake App");
+  view = await cardView({ agent: { ...configuredCard, status: "unconfigured" } });
+  assert.equal(view.main, "选择分组");
+  view = await cardView({ agent: configuredCard, phase: { kind: "failed", text: "fake failure" } });
+  assert.match(view.text, /配置失败.*fake failure/);
+  assert.equal(view.main, "选择分组");
+  assert.equal(view.link("切换分组"), undefined);
 });
 
 test("an info-only card explains itself and offers nothing but opening the app", async () => {
@@ -1847,87 +2353,76 @@ test("a running Cursor connection on a different port still needs attention on t
   assert.equal(cards["cursor-ide"].attention.actionLabel, "重试连接");
 });
 
-test("home tests the saved DeepSeek default with its own key, URL and route protocol", async () => {
-  const domestic = { kind: "domestic", route: "aihelper-cn", configured: true,
-    api_key: "fake-domestic", base_url: "https://first.example/v1", models: ["domestic-model"] };
-  const claude = { kind: "claude", route: "aihelper-claude", configured: true,
-    api_key: "fake-claude", base_url: "https://second.example/team/", models: ["private-alias"] };
-  const dsh = { routes: [domestic, claude], default_model: { provider: claude.route, model: "private-alias" } };
-  const lobby = await mountLobby({ detected: ["dsh"], configs: { dsh } });
-  const card = lobby.card("dsh-app");
-  assert.equal(card.agent.configuredKey, claude.api_key);
-  assert.equal(card.agent.configuredModel, "private-alias");
-  card.onTest(card.agent); await settle(lobby.h);
-  const modal = lobby.nodes("TerminalTestModal")[0].props;
-  assert.deepEqual([modal.url, modal.apiKey, modal.model], [claude.base_url, claude.api_key, "private-alias"]);
-  const calls = [];
-  const { h, outcome } = await configModal({ mode: "test", props: { type: "dsh", dshPayload: modal.dshPayload },
-    api: { testClaudeStream: async (url, key, model) => {
-      calls.push([url, key, model]); return { success: true };
-    } } });
-  assert.deepEqual(calls, [[claude.base_url, claude.api_key, "private-alias"]]);
-  assert.equal(outcome.success, 1);
-  h.unmount(); lobby.h.unmount();
-});
-
-test("closing a DeepSeek test while its model classification is pending sends no request", async () => {
-  const classification = deferred();
-  let sent = 0;
-  const { h } = await configModal({ mode: "test", props: { type: "dsh",
-    dshPayload: { base_url: "https://fake.example/", api_key: "fake", models: ["alias"] } },
-    api: { fetchDshModels: async () => ["alias"], classifyDshModels: () => classification.promise,
-      testClaudeStream: async () => { sent++; return { success: true }; } } });
-  h.unmount();
-  classification.resolve([{ model: "alias", kind: "claude" }]); await settle(h);
-  assert.equal(sent, 0);
-});
-
-test("WorkBuddy reads one saved entry for a test and ignores old results after closing it", async () => {
-  const env = environment();
-  const entry = { id: "custom-model", name: "My model", url: "https://fake.example/team/v1",
-    apiKey: "fake-local-key", api: "openai-responses" };
-  env.api.getWorkbuddyTestModel = async () => entry;
-  const lobby = await mountLobby({ detected: ["workbuddy"], configs: {
-    workbuddy: { ...written, base_url: "https://different.example/", model: "fallback" } }, env });
-  const card = lobby.card("workbuddy-app");
-  card.onTest(card.agent); await settle(lobby.h);
-  const first = lobby.nodes("TerminalTestModal")[0].props;
-  assert.deepEqual([first.url, first.apiKey, first.model, first.workbuddyTestProtocol],
-    [entry.url, entry.apiKey, entry.id, "responses"]);
-  first.onClose(); await settle(lobby.h);
-  assert.equal(lobby.card("workbuddy-app").phase, null);
-  card.onTest(card.agent); await settle(lobby.h);
-  const second = lobby.nodes("TerminalTestModal")[0].props;
-  first.onFailure("stale"); await first.onSuccess(); await settle(lobby.h);
-  assert.equal(lobby.card("workbuddy-app").phase.kind, "working");
-  assert.equal(lobby.nodes("TerminalTestModal")[0].props.model, second.model);
-  second.onClose(); await settle(lobby.h);
-  env.api.getWorkbuddyTestModel = async () => ({ ...entry, useCustomProtocol: true });
-  card.onTest(card.agent); await settle(lobby.h);
-  assert.equal(lobby.nodes("TerminalTestModal").length, 0);
-  assert.match(lobby.card("workbuddy-app").phase.text, /直接在 WorkBuddy/);
+test("batch uses the same picker for each installed client, with WorkBuddy replacement disclosed", async () => {
+  const lobby = await mountLobby({ detected: ["claude","claude_desktop","chatgpt","codex","cursor","workbuddy","acciowork","dsh"] });
+  const button = findButton(lobby.h.tree, "批量选择分组");
+  assert.match(button.props.title, /先备份.*替换/);
+  button.props.onClick(); await settle(lobby.h);
+  const props = lobby.nodes("InitializationModal")[0].props;
+  assert.deepEqual([...props.targets].sort(), ["acciowork","chatgpt","claude","cursor","dsh","workbuddy"]);
+  assert.equal(lobby.env.count("getUserAvailableGroups"), 0);
+  props.onFinish([{target:"workbuddy",ok:false,message:"未核对"},{target:"claude",ok:true,message:"已核对"}], "target");
+  await settle(lobby.h);
+  assert.equal(lobby.card("workbuddy-app").phase.kind, "failed");
+  assert.equal(lobby.card("claude-cli").phase.kind, "done");
   lobby.h.unmount();
 });
 
-test("a missing WorkBuddy model catalog preserves existing models and never fakes a successful write", async () => {
+test("WorkBuddy verifies the edited row instead of accepting another valid model", () => {
+  const h = new Harness("AgentCard");
+  const { requireSavedWorkbuddyModel } = h.load("src/lib/workbuddyQuick.ts");
+  const expected = { model: "target", url: "https://fake.example/", api_key: "sk-new", use_custom_protocol: false };
+  const row = { id: "target", url: "https://fake.example/v1", apiKey: "sk-new" };
+  const saved = (edit) => ({ config_exists: true, api_key: "sk-old", configured_models: [
+    { ...row, id: "other", apiKey: "sk-old" }, { ...row, ...edit },
+  ] });
+  requireSavedWorkbuddyModel(saved({}), expected);
+  for (const edit of [{id: "other"}, {url: "https://other.example/v1"}, {apiKey: "sk-old"}, {useCustomProtocol: true}]) {
+    assert.throws(() => requireSavedWorkbuddyModel(saved(edit), expected), /未能确认/);
+  }
+  requireSavedWorkbuddyModel(saved({ url: expected.url, useCustomProtocol: true }), { ...expected, use_custom_protocol: true });
+});
+
+test("WorkBuddy default sync is non-destructive and rejects partial write confirmations", async () => {
+  for (const written of [["other"], ["target"]]) {
+    const calls = [];
+    const { h, outcome } = await configModal({ props: { type: "workbuddy", workbuddyPayload: { model: "target" },
+      workbuddyExtraModels: ["other"] }, api: { syncWorkbuddyModels: async (_base, _extra, prune) => {
+        calls.push(prune); return { written, skipped: [], removed: [] };
+      } } });
+    assert.deepEqual(calls, [false]);
+    assert.equal(outcome.success, 0);
+    assert.match(outcome.failure[0][0], /所有目标模型/);
+    h.unmount();
+  }
+});
+
+test("ordinary browser preview never confirms a native configuration write", async () => {
+  const api = new Harness("AgentCard").load("src/lib/api.ts");
+  for (const write of [api.setClaudeConfig, api.setCodexConfig, api.setWorkbuddyConfig, api.syncWorkbuddyModels,
+    api.setDshConfig, api.setAccioConfig, api.setCursorConfig, api.deleteWorkbuddyModel, api.patchCursorClient,
+    api.restoreCursorClient, api.applyApiKeyToAgents, api.saveAppPaths, api.startCursorBridge,
+    api.stopCursorBridge, api.startAccioBridge, api.stopAccioBridge]) {
+    await assert.rejects(write(), /浏览器预览无法写入本机配置/);
+  }
+});
+
+test("bridge starts and stops require confirmation on the actual port", async () => {
   const env = environment();
-  env.api.ensureUserToken = async () => fakeToken;
-  env.api.fetchDshModels = async () => { throw Error("offline"); };
-  const lobby = await mountLobby({ detected: ["workbuddy"], env });
-  const card = lobby.card("workbuddy-app");
-  card.onConfigure(card.agent); await settle(lobby.h);
-  const modal = lobby.nodes("TerminalTestModal")[0].props;
-  assert.equal(modal.workbuddyPrune, false);
-  let pruneWas;
-  const { h, outcome } = await configModal({ props: { type: "workbuddy", workbuddyPayload: modal.workbuddyPayload,
-    workbuddyExtraModels: modal.workbuddyExtraModels, workbuddyPrune: modal.workbuddyPrune }, api: {
-    syncWorkbuddyModels: async (_payload, _extra, prune) => {
-      pruneWas = prune; return { written: [], skipped: ["glm-5.3"], removed: [] };
-    } } });
-  assert.equal(pruneWas, false);
-  assert.equal(outcome.success, 0);
-  assert.match(outcome.failure[0][0], /同名模型/);
-  h.unmount(); lobby.h.unmount();
+  env.window.__TAURI_INTERNALS__ = {};
+  let status;
+  env.invoke = async (command) => command.endsWith("_status") ? status : 8970;
+  const api = new Harness("AgentCard", env).load("src/lib/api.ts");
+  for (const [start, stop] of [[api.startCursorBridge, api.stopCursorBridge], [api.startAccioBridge, api.stopAccioBridge]]) {
+    status = { is_running: false };
+    await assert.rejects(start(8969), /未在预期地址运行/);
+    await stop();
+    status = { is_running: true, port: 8969 };
+    await assert.rejects(start(8969), /未在预期地址运行/);
+    await assert.rejects(stop(), /未能确认/);
+    status = { is_running: true, port: 8970 };
+    assert.equal(await start(8969), 8970);
+  }
 });
 
 test("native connection tests keep the HTTP status, latency and response preview", async () => {
@@ -1971,6 +2466,7 @@ test("group restrictions flag Claude code Max【DR】 and dynamic 禁止外接 g
 test("token modal preflight pauses selection for non-Claude tools and full sync on Claude code Max【DR】", async () => {
   const drToken = { ...fakeToken, id: 99, name: "dr-key", group: "Claude code Max【DR】" };
   const h = await ready("TokenSelectModal", environment(), { toolId: "cursor", toolName: "Cursor IDE" });
+  h.env.impl.getUserTokens = () => [drToken];
   await h.capture.handleSelectToken(drToken);
   h.flush();
   assert.equal(h.env.count("getTokenKey"), 0, "must pause before reading plaintext key");
@@ -1983,6 +2479,7 @@ test("token modal preflight pauses selection for non-Claude tools and full sync 
   assert.ok(h.env.notices.some(([kind]) => kind === "warning"));
 
   const claude = await ready("TokenSelectModal", environment(), { toolId: "claude", toolName: "Claude Code" });
+  claude.env.impl.getUserTokens = () => [drToken];
   await claude.capture.handleApplyToAll(drToken);
   claude.flush();
   assert.equal(claude.env.count("applyApiKeyToAgents"), 0, "full sync must pause even when opened from Claude Code");

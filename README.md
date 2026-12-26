@@ -8,7 +8,7 @@ English | [简体中文](./README_ZH.md)
 
 <p align="center">
   <b>Open-source desktop config manager and local bridge for AI coding clients.</b><br />
-  One-click Bob API endpoint, key and model setup for Cursor, Claude Code, OpenAI Codex CLI, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness.
+  Group-based Bob API setup for Cursor, Claude Code, OpenAI Codex CLI, ChatGPT Desktop, WorkBuddy, Accio Work and DeepSeek Harness.
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@ English | [简体中文](./README_ZH.md)
   <a href="https://github.com/TF49/AI-Helper/issues">Issues</a>
 </p>
 
-**Bob AI Helper** (shown in the app as "AI Helper") is a free, MIT-licensed desktop app for Windows and macOS that sets the API endpoint, API key and model for your AI coding clients from one place. It detects installed clients, writes their local settings, tests API connections on request, and launches or restarts the client. Cursor and Accio Work reach third-party models through a built-in local bridge; DeepSeek Harness gets one API key split across Claude, GPT and Chinese-model routes by protocol.
+**Bob AI Helper** (shown in the app as "AI Helper") is a free, MIT-licensed desktop app for Windows and macOS that sets the API endpoint, API key and model for your AI coding clients from one place. It detects installed clients, writes their local settings, verifies the saved configuration, and launches or restarts the client. Cursor and Accio Work reach third-party models through a built-in local bridge; DeepSeek Harness gets one API key split across Claude, GPT and Chinese-model routes by protocol.
 
 - **Current version:** <!--ver-->v1.0.94<!--/ver--> (<!--date-->2026-12-22<!--/date-->)
 - **Platforms:** Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon and Intel
@@ -37,20 +37,22 @@ English | [简体中文](./README_ZH.md)
 > Not to be confused with the Discourse "AI Helper" plugin or browser extensions of the same name. Bob AI Helper is the desktop configuration tool published at [helper.bob-api.com](https://helper.bob-api.com) and [github.com/TF49/AI-Helper](https://github.com/TF49/AI-Helper).
 
 <p align="center">
-  <img src="./README.png" alt="AI Helper main window: agent matrix with one-click configuration for Cursor, Claude Code, ChatGPT, WorkBuddy, Accio Work and DeepSeek Harness" width="1040" />
+  <img src="./README.png" alt="AI Helper main window: agent matrix with group selection for Cursor, Claude Code, ChatGPT, WorkBuddy, Accio Work and DeepSeek Harness" width="1040" />
 </p>
 
 ## Supported clients
 
 | Client | What AI Helper does | Config location |
 | --- | --- | --- |
-| Claude Code | Detects the CLI; sets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`; streaming test; launch/restart | `~/.claude/settings.json` (`env` block) |
+| Claude Code | Detects the CLI; sets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`; local verification and restart | `~/.claude/settings.json` (`env` block) |
 | Cursor | Custom models via a local Connect-RPC / HTTP2 bridge (default `127.0.0.1:8969`); reversible client patch | `~/.ai-helper/cursor_config.json` |
-| WorkBuddy | Maintains multiple models, puts the recommended model first, keeps user-added models | `~/.workbuddy/models.json` |
+| WorkBuddy | Backs up and replaces the custom model list during group setup, or edits one model at a time in the panel | `~/.workbuddy/models.json` |
 | Accio Work | Custom models via a local bridge (default `127.0.0.1:8787`); model list injection | `~/.ai-helper/accio_config.json` |
 | DeepSeek Harness (desktop) | Fetches every chat model of a key and writes it by protocol to `aihelper-claude` (Anthropic Messages), `aihelper-codex` (OpenAI Responses) or `aihelper-cn` (Chat Completions); multiple keys side by side; launch/restart | `~/.dsh/profiles/desktop/cordis.patch.yml` and `.credentials.yaml` (`DSH_HOME` overrides `~/.dsh`) |
-| OpenAI Codex CLI | Detects, configures, tests and launches Codex CLI with the same settings as ChatGPT Desktop | `~/.codex/config.toml` |
-| ChatGPT Desktop | Install detection; sets a custom `model_provider` base URL, API key and model; streaming test; launch/restart | `~/.codex/config.toml` |
+| OpenAI Codex CLI | Detects, configures, verifies and launches Codex CLI with the same settings as ChatGPT Desktop | `~/.codex/config.toml` |
+| ChatGPT Desktop | Install detection; sets a custom `model_provider` base URL, API key and model; local verification and restart | `~/.codex/config.toml` |
+
+> WorkBuddy uses `~/.workbuddy/models.json` by default. AI Helper supports `~/.workbuddy-ai/models.json` when only the older directory exists. Refreshing or restarting does not merge the two lists or restore deleted models from a `.bak` file, even if you clear the entire list.
 
 ## Manual setup vs AI Helper
 
@@ -61,8 +63,8 @@ English | [简体中文](./README_ZH.md)
 | Use a third-party model in Cursor | Overriding the OpenAI base URL does not reach every model, because Cursor talks Connect-RPC / HTTP2 | Local bridge translates the protocol; the client patch can be reverted |
 | Route DeepSeek Harness to Claude, GPT and Chinese models | Hand-edit YAML under `~/.dsh`, one route per protocol | Splits a key's models into three managed routes; your own routes are kept |
 | Find the right model ID | Look it up in the provider's docs | Fetches the model list from the endpoint |
-| Check that it works | Restart the client and read its error | Real streaming request with HTTP status, time to first byte and troubleshooting hints |
-| Change keys across several clients | Repeat each edit per client | One panel per client, or one-click setup for all of them |
+| Check that it works | Restart the client and read its error | Two consecutive checks of the saved configuration |
+| Change keys across several clients | Repeat each edit per client | One panel per client, or group setup for all of them |
 | Undo | Keep your own backups | Snapshot before the first change; restore from Settings |
 
 ## Download
@@ -100,15 +102,17 @@ The PKG installs to `~/Applications` and has no Apple notarization. If Gatekeepe
 
 1. Install AI Helper using the download or terminal option for your system.
 2. Open AI Helper and let it detect installed clients. If you installed to your home folder, run `open "$HOME/Applications/AI Helper.app"`.
-3. Open a client panel and enter an API base URL, an API key and a model. Or sign in with a Bob API account and use one-click setup.
-4. In builds from this branch, save the settings, then choose **测试接口** on the client card to check the saved endpoint, key and model. Earlier releases run the test during setup.
-5. For Cursor and Accio Work, start the local bridge as the panel prompts. Then launch or restart the client.
+3. Sign in to Bob API. Choose **选择分组** on a client card, **切换分组** to change groups, or **批量选择分组** to configure all detected clients.
+4. Click a group to apply it. AI Helper selects compatible models, writes the configuration and checks it locally. The results show which clients passed and why any failed.
+5. Reopen clients that were already running so they can load the new settings.
 
 ## Key features
 
-- **Built-in Bob API nodes.** Every panel lets you choose the BobAPI official node (`https://bob-api.com`) or the TaijiAI accelerated node (backup line), enter an API key and pick a model, and can fetch the model list from the node. Manual setup needs no sign-in.
-- **One-click setup** (requires a Bob API account). Picks or creates an API key in the matching key group for each client and writes a recommended model together with it, so you never end up with a new key and a stale model (`model_not_found`).
-- **Real streaming test.** Picks the Messages, Responses or Chat Completions protocol per model and reports HTTP status, time to first byte and hints for common errors.
+- **Group selection.** The picker loads the groups your account can use with the selected clients. Choosing a group checks access again, reuses an active key or creates one if the group has no keys, and retrieves the available chat models from `https://api.bob-api.com`.
+- **Model selection.** AI Helper chooses compatible models from the group. It stops before writing if the list is incomplete or has no suitable model. DeepSeek Harness routes the available models by protocol.
+- **WorkBuddy custom models.** AI Helper backs up the current configuration and replaces the entire custom list, including entries from other providers. Use local management to edit just one existing model.
+- **Automatic verification.** Two consecutive reads must match the intended settings within three attempts. Checks include the endpoint, key, models and any needed routes or local bridges. No chat request is sent. Retrying a partial batch only updates the clients that failed.
+
 - **Cursor bridge.** Translates between Cursor and OpenAI Chat Completions / Responses or Anthropic Messages. Supports text, image input, streaming, reasoning summaries and Claude tool calls. Cursor Agent can read and search workspace files; writes require per-workspace approval.
 - **Accio Work bridge.** Model list, chat, image generation, Responses API and MCP proxying, with an instance token, origin checks, rate limiting and payload limits.
 - **Client detection and launch.** Finds Windows, Microsoft Store and macOS installs plus Homebrew / NVM CLIs; launches, restarts and opens config files.
@@ -123,9 +127,10 @@ The PKG installs to `~/Applications` and has no Apple notarization. If Gatekeepe
 
 - **OS credential storage.** Session data and cached keys are protected with DPAPI on Windows and the Keychain on macOS. No plaintext key file of its own is kept in the app directory.
 - **Key egress policy.** HTTPS only. Keys taken from a signed-in Bob API account can only be sent to Bob API domains, and requests never follow redirects with credentials attached.
-- **Safe writes.** File locks, atomic temp-file replacement and backups.
-- **Your settings are kept.** Claude Code, ChatGPT and WorkBuddy configs are merged, changing only endpoint, key and model fields. For DeepSeek Harness only `aihelper-*` routes and `AIHELPER_*` key refs are managed in the `desktop` profile; your routes, `records`, comments, `!!js` tags and the official DeepSeek account and API-key routes are preserved.
-- **One-click restore.** Settings can stop the bridges, revert the Cursor patch and restore ChatGPT, Claude Code, WorkBuddy and DeepSeek Harness to the snapshot taken before AI Helper's first change (`~/.ai-helper/reset_state.json`).
+- **Verified writes.** AI Helper reopens configuration files to check the saved contents and confirms that deleted files are gone. The app reports permission errors, failed writes and mismatches for each affected client.
+- **Your settings are kept.** For Claude Code and ChatGPT, AI Helper merges endpoint, key and model fields into the existing configuration. WorkBuddy keeps its built-in models, conversations and other settings when the custom list changes. For DeepSeek Harness only `aihelper-*` routes and `AIHELPER_*` key refs are managed in the `desktop` profile. Your routes, `records`, comments, `!!js` tags and the official DeepSeek account and API-key routes are preserved.
+- **One-click restore.** Codex / ChatGPT, Claude Code, WorkBuddy and DeepSeek Harness use the original snapshot in `~/.ai-helper/reset_state.json` when available. This may restore a previous custom endpoint. Without a snapshot, AI Helper removes recognized connection overrides so the client can use its built-in defaults. Unrelated settings are preserved.
+- **Cursor recovery.** AI Helper tries local backups first. On macOS, if local recovery is incomplete, it reads the missing files from the matching release on `downloads.cursor.com` and verifies their SHA-256 digests against the installed app's code signature resource manifest. Recovery stops if verification fails.
 - **Bridge hardening.** The Cursor bridge only accepts connections from processes owned by the same OS user and rejects anything it cannot verify, on top of Host / Origin and Content-Type checks.
 - **Encrypted telemetry.** Diagnostics and crash reports go to `https://monitor.bob-api.com` over HTTPS.
 
@@ -137,16 +142,16 @@ Security reviews are in [docs/security](./docs/security/). To report a vulnerabi
 Yes. The app is MIT-licensed and free. Model usage is billed by Bob API.
 
 **Which API endpoints can I use?**
-AI Helper is built for the Bob API service. Each panel offers the BobAPI official node and the TaijiAI accelerated node (backup line); you paste an API key or sign in for one-click setup. Account keys and one-click setup only work with the BobAPI official node; a hand-entered key must be confirmed once per node (确认用于此节点). It does not provide a field for other API providers.
+Group setup uses `https://api.bob-api.com` and adds the path required by each client.
 
 **Is my API key uploaded anywhere?**
-AI Helper stores keys locally. Account keys go only to BobAPI. To use TaijiAI, enter a separate key and confirm that destination.
+AI Helper stores keys locally and sends account keys only to Bob API.
 
 **How do I use glm-5.3 or another third-party model in Cursor?**
-Enter the endpoint, key and model in the Cursor panel, pass the test and save; this starts the local bridge (default `127.0.0.1:8969`). Then click **Connect AI Helper** (接入 AI Helper) to patch Cursor, restart Cursor and pick your model from the list. See the [Cursor guide](https://helper.bob-api.com/en/guides/cursor-custom-model.html).
+Choose a group on the Cursor card. AI Helper picks a compatible model, starts the local bridge (default `127.0.0.1:8969`) and connects Cursor. Reopen Cursor after verification.
 
 **Will it overwrite my existing settings?**
-Only endpoint, key and model fields are changed. A snapshot is taken before the first change and can be restored from Settings. Other WorkBuddy models are not removed.
+AI Helper changes endpoint, key and model settings. In WorkBuddy, group setup replaces the custom model list when it can retrieve the full list for your key. Use the WorkBuddy panel to change one model and keep the others. In Settings, you can restore the snapshot taken before AI Helper's first change.
 
 <details>
 <summary>More questions: Cursor bridge, Claude Code, ChatGPT Desktop, DeepSeek Harness, tray mode</summary>
@@ -154,10 +159,10 @@ Only endpoint, key and model fields are changed. A snapshot is taken before the 
 **Why does Cursor need a local bridge?**
 Cursor uses Connect-RPC / HTTP2 and internal message formats, so changing an OpenAI base URL alone cannot connect every third-party model. The bridge translates requests, model lists and streaming responses.
 
-**How do I switch Claude Code to another endpoint and model?**
+**Where does Claude Code read its model settings?**
 Claude Code reads `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_MODEL` from the `env` block of `~/.claude/settings.json`. AI Helper merges those three fields and keeps everything else. See the [Claude Code guide](https://helper.bob-api.com/en/guides/claude-code-custom-api.html).
 
-**How do I set a custom endpoint for ChatGPT Desktop and Codex CLI?**
+**Which settings do ChatGPT Desktop and Codex CLI share?**
 ChatGPT Desktop and Codex CLI both read `[model_providers.custom]` from `~/.codex/config.toml`, with the top-level `model_provider` pointing at it. AI Helper writes the provider's `base_url` and model for you. On Windows the key goes into the `CUSTOM_OPENAI_API_KEY` user variable (`env_key`). AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock.
 
 When AI Helper overwrites an existing file, `config.toml.bak` keeps only the previous version. It may contain an old key. Keep it private. Reset uses a separate snapshot from before the first change.
@@ -169,7 +174,7 @@ No. Only `aihelper-*` routes and `AIHELPER_*` key refs in the desktop profile ar
 Closing the window sends AI Helper to the system tray and the bridge keeps running. Quitting from the tray stops it.
 
 **What is a "key group"?**
-A group (分组) is the name used to organize API keys inside a Bob API account, not a model name. It only matters for one-click setup; for manual setup you paste a key yourself. See the [about page](https://helper.bob-api.com/about.html#groups).
+A group (分组) organizes API keys and determines which models they can access. Select any group available to your account and compatible with the target clients. The `auto` group appears only if your account has access.
 
 </details>
 
@@ -186,7 +191,7 @@ A group (分组) is the name used to organize API keys inside a Bob API account,
 | [v1.0.93](./docs/releases/v1.0.93.md) | 2026-12-22 | Official gateway for account keys and macOS Keychain restoration at login |
 | [v1.0.88-macos.7](./docs/releases/v1.0.88-macos.7.md) | 2026-11-29 | Automatic updates and signature verification for this repository's Apple Silicon app |
 | [v1.0.88-macos.6](./docs/releases/v1.0.88-macos.6.md) | 2026-11-29 | This repository's Apple Silicon build: skill plaza, tray balance and client status, next-step buttons when setup fails, real context window for every client |
-| [v1.0.88](./docs/releases/v1.0.88.md) | 2026-11-22 | WorkBuddy default context (`maxInputTokens`) raised from 32K to 256K; one-click setup writes it explicitly |
+| [v1.0.88](./docs/releases/v1.0.88.md) | 2026-11-22 | WorkBuddy default context (`maxInputTokens`) raised from 32K to 256K; group setup writes it explicitly |
 | [v1.0.87](./docs/releases/v1.0.87.md) | 2026-11-21 | DeepSeek Harness support: one key split into three routes by protocol, multiple keys side by side, lossless YAML writes |
 | [v1.0.86](./docs/releases/v1.0.86.md) | 2026-11-20 | Telemetry moved to `monitor.bob-api.com`, HTTPS end to end |
 

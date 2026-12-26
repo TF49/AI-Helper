@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
 import { MousePointerClick, ShieldCheck, ChevronDown, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
-import { accountGateway, hasManagedCodexConfig } from "../../types";
-import { getGroupClientRestriction } from "../../lib/groupRestrictions";
-import { isChatgptKeyRestoreWarning } from "../../lib/utils";
+import { hasManagedCodexConfig } from "../../types";
+import type { QuickTarget as ApplyTarget } from "../../lib/quickConfig";
+import { detectedTargets, type ProductResult } from "../../lib/groupSetup";
+import { CURSOR_RESTORE_NOTICE, isChatgptKeyRestoreWarning, isResetApplied, requireSavedConfig } from "../../lib/utils";
 import { BrandHero } from "./BrandHero";
 import { AgentCard, type AgentCardItem, type CardPhase } from "./AgentCard";
 import {
@@ -14,8 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
-import { TerminalTestModal } from "../TerminalTestModal";
-import { BatchTerminalModal, type BatchApplyTarget } from "./BatchTerminalModal";
+import { InitializationModal } from "../InitializationModal";
 import {
   ClaudeIcon,
   ClaudeCliIcon,
@@ -29,10 +29,8 @@ import {
   detectAllAppPaths,
   getClaudeConfig,
   getCodexConfig,
-  getPricingData,
   getCursorConfig,
   getWorkbuddyConfig,
-  getWorkbuddyTestModel,
   getAccioConfig,
   getDshConfig,
   startAccioBridge,
@@ -42,7 +40,6 @@ import {
   getCursorBridgeStatus,
   getCursorPatchStatus,
   patchCursorClient,
-  ensureUserToken,
   restartTargetApp,
   openClaudeDesktop,
   openUrl,
@@ -51,31 +48,9 @@ import {
   updateTray,
   type ResetClient,
 } from "../../lib/api";
-import type { FailureFix } from "../../lib/testFailure";
-import type { WorkbuddySyncResult } from "../../lib/api";
-import { warnEnvConflicts } from "../../lib/envConflicts";
 import { useAuth } from "../../lib/useAuth";
-import {
-  describeWorkbuddySync,
-  resolveWorkbuddyQuickModels,
-  workbuddyQuickPayload,
-} from "../../lib/workbuddyQuick";
-import type {
-  AgentTool,
-  TokenItem,
-  CursorConfig,
-  AccioConfig,
-  WorkbuddySavePayload,
-  DshSavePayload,
-} from "../../types";
-import {
-  buildDshQuickPayload,
-  dshBindingToolId,
-  dshSavedTestModel,
-  type DshTestPayload,
-  DSH_QUICK_GROUP,
-  DSH_QUICK_MODEL,
-} from "../../lib/dshQuickPayload";
+import type { AgentTool } from "../../types";
+import { dshBindingToolId, dshSavedTestModel } from "../../lib/dshQuickPayload";
 
 /** 窗口重新聚焦后重新检测各软件状态的最短间隔 */
 const FOCUS_REFRESH_MIN_INTERVAL_MS = 3000;
@@ -104,7 +79,7 @@ const PRIMARY_CARD_IDS = ["workbuddy-app", "accio-work"];
  * Claude 桌面版（Claude App，里面带 Code 标签页）的说明卡，装了才显示，紧跟在命令行版后面。
  * 它和命令行版 Claude Code 是两款软件：这里仅配置命令行版，
  * 所以这张卡只说明这一点并提供「打开」，不配置、不测试、不恢复，也不放进 agents
- * （不计入已配置数量、托盘状态和「全部配置」）。
+ * （不计入已配置数量、托盘状态和「批量选择分组」）。
  */
 const CLAUDE_DESKTOP_CARD: AgentCardItem = {
   id: "claude-desktop",
@@ -148,14 +123,14 @@ const OFFICIAL_DOWNLOAD_URL: Record<string, string> = {
 
 // 恢复为官方时，确认框里用一句话说清楚会清理什么、保留什么
 const RESTORE_SUMMARY: Record<string, string> = {
-  "workbuddy-app": "会移除 AI Helper 添加的模型，你自己添加的模型会保留。",
+  "workbuddy-app": "会优先恢复首次配置前的备份，之前的自定义模型也可能恢复。没有备份时只移除 AI Helper 管理的模型。",
   "accio-work":
     "会停止本地连接服务，并删除 AI Helper 为它保存的设置。Accio Work 的账号、会话和技能不受影响。",
   "cursor-ide":
-    "会还原 Cursor 的接入、停止本地连接服务，并删除 AI Helper 为它保存的设置。Cursor 自己的设置不受影响。",
-  "claude-cli": "会移除 AI Helper 写入的服务地址、认证和模型，其他偏好会保留。之后需要用 /login 登录。",
+    `会停止本地连接服务，并删除 AI Helper 为 Cursor 保存的设置。${CURSOR_RESTORE_NOTICE}`,
+  "claude-cli": "会还原服务地址、认证和模型，保留其他偏好。如需重新登录，请使用 /login。",
   "codex-cli":
-    "会移除 AI Helper 写入的服务商、密钥和模型，账号、会话和项目会保留。之后需要用 ChatGPT 账号登录。",
+    "会还原服务商、密钥和模型，保留账号、会话和项目。如需重新登录，请使用 ChatGPT 账号。",
   "dsh-app": "会移除 AI Helper 管理的模型路由和密钥，官方账号和你自建的路由会保留。",
 };
 
@@ -168,7 +143,7 @@ function readLastConfiguredCard(): string | null {
 }
 
 // ChatGPT 桌面端与 Codex CLI 共用 ~/.codex/config.toml。
-type ApplyTarget = "claude" | "chatgpt" | "cursor" | "workbuddy" | "acciowork" | "dsh";
+
 type RestartTarget =
   | "claude"
   | "codex"
@@ -197,49 +172,6 @@ const RESTART_TARGET_BY_CARD: Record<string, RestartTarget> = {
   "dsh-app": "dsh",
 };
 
-// 各客户端默认分组与推荐模型配置
-const TARGET_DEFAULT_GROUP: Record<ApplyTarget, string> = {
-  claude: "Claude code Max",
-  chatgpt: "Codex-不降质",
-  cursor: "Claude code Max",
-  workbuddy: "国产Token计划",
-  acciowork: "国产Token计划",
-  // DeepSeek Harness 一键配置自动挑选令牌的推荐分组；写入该 Key 可用的全部模型
-  dsh: DSH_QUICK_GROUP,
-};
-
-const TARGET_DEFAULT_MODEL: Record<ApplyTarget, string> = {
-  claude: "claude-sonnet-5-5",
-  chatgpt: "gpt-5.6-sol",
-  cursor: "claude-sonnet-5-5",
-  workbuddy: "glm-5.3",
-  acciowork: "glm-5.3",
-  dsh: DSH_QUICK_MODEL,
-};
-
-const GROUP_DEFAULT_TOKEN_NAMES: Record<string, string> = {
-  "Claude code Max": "Claude Code 专属令牌 (Claude code Max)",
-  "Codex-不降质": "Codex 专属令牌 (Codex-不降质)",
-  "国产Token计划": "国产模型专属令牌 (国产Token计划)",
-};
-
-type ResolvedKey = {
-  key: string;
-  token: TokenItem | null;
-  usableGroup?: Record<string, string>;
-};
-
-function readBoundTokenId(toolId: string): number | null {
-  try {
-    const saved = localStorage.getItem(`bound_token_${toolId}`);
-    if (!saved) return null;
-    const parsed = JSON.parse(saved) as { id?: unknown };
-    return typeof parsed.id === "number" ? parsed.id : null;
-  } catch {
-    return null;
-  }
-}
-
 export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   onSelectTool,
   onOpenEnvironmentCheck,
@@ -248,15 +180,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
 }) => {
   const [openingAgentId, setOpeningAgentId] = useState<string | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
-  // 每张卡片当前任务（配置或测试接口）的进度：进行中 / 失败待处理 / 刚成功
+  // 每张卡片当前任务（分组配置）的进度：进行中 / 失败待处理 / 刚成功
   const [cardPhase, setCardPhase] = useState<Record<string, CardPhase | undefined>>({});
-  // 是否展开本次配置或测试的完整技术日志
-  const [detailsVisible, setDetailsVisible] = useState(false);
-  const detailsVisibleRef = useRef(false);
-  detailsVisibleRef.current = detailsVisible;
-  const runIdRef = useRef(0);
-  const isWorkingRef = useRef(false);
-  isWorkingRef.current = Object.values(cardPhase).some((phase) => phase?.kind === "working");
   const chatgptAppExistsRef = useRef(false);
   const [confirm, setConfirm] = useState<{
     title: string;
@@ -275,52 +200,19 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     }
   });
 
-  // 单张卡片当前在后台执行的任务（写入配置，或测试接口）
-  const [activeTerminalTarget, setActiveTerminalTarget] = useState<{
-    /** apply = 把配置写入软件（不发测试请求）；test = 用已保存的配置发一次请求（不改配置） */
-    mode: "apply" | "test";
-    type: "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh";
-    target: ApplyTarget;
-    /** 发起这次任务的卡片，用于在卡片内显示进度与结果 */
-    cardId: string;
-    cardName: string;
-    /** 每次任务递增，保证重试时重新执行 */
-    runId: number;
-    url: string;
-    apiKey: string;
-    model: string;
-    token: TokenItem | null;
-    usableGroup?: Record<string, string>;
-    session: number;
-    cursorPayload?: CursorConfig;
-    accioPayload?: AccioConfig;
-    workbuddyPayload?: WorkbuddySavePayload;
-    /** WorkBuddy：和默认模型一并写入的其余模型 */
-    workbuddyExtraModels?: string[];
-    workbuddyPrune?: boolean;
-    workbuddyTestProtocol?: "responses" | "messages" | "chat-completions";
-    dshPayload?: DshTestPayload;
-  } | null>(null);
   // 电脑上是否装了 Claude 桌面版：装了就在命令行版后面多显示一张说明卡
   const [claudeDesktopInstalled, setClaudeDesktopInstalled] = useState(
     cachedClaudeDesktopInstalled,
   );
 
-  // 批量配置终端模态框状态
-  const [batchModalOpen, setBatchModalOpen] = useState(false);
-  const [batchTargets, setBatchTargets] = useState<BatchApplyTarget[]>([]);
-  // 批量终端打开时的会话；之后切换账号或会话，未完成的批量写入即视为过期
-  const [batchSession, setBatchSession] = useState<number | null>(null);
-
-  const { authState, authSessionGeneration, setLoginModalOpen } = useAuth();
+  const [installedTargets, setInstalledTargets] = useState<ApplyTarget[]>([]);
+  const [setupTargets, setSetupTargets] = useState<ApplyTarget[]>([]);
+  const { authState, authSessionGeneration } = useAuth();
   // 防止重复点击并发写入；会话切换或卸载后不再写入本地绑定记录
   const actionInFlight = useRef(false);
   const mountedRef = useRef(true);
   const refreshIdRef = useRef(0);
-  const sessionRef = useRef(authSessionGeneration);
-  const workbuddySyncRef = useRef<WorkbuddySyncResult | null>(null);
   const observedSessionRef = useRef(authSessionGeneration);
-  sessionRef.current = authSessionGeneration;
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -330,14 +222,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   useEffect(() => {
     if (observedSessionRef.current === authSessionGeneration) return;
     observedSessionRef.current = authSessionGeneration;
-    setActiveTerminalTarget((current) =>
-      current && current.session !== authSessionGeneration ? null : current,
-    );
-    // 账号或会话已切换：旧会话的配置进度不再有效
     setCardPhase({});
-    setDetailsVisible(false);
-    workbuddySyncRef.current = null;
-    setBatchModalOpen(false);
   }, [authSessionGeneration]);
 
   // 首页软件卡片：WorkBuddy 与 Accio Work 是首屏主卡，其余收在「更多软件」
@@ -443,8 +328,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   }, [trayKey]);
 
   // 初始化探测各个真实本地 AI 工具的安装与配置状态
-  // 返回仍「差一步」的卡片 id，供配置完成后判断能否报告成功
-  const refreshAgentStatuses = async (): Promise<string[]> => {
+  // 手动修复连接后检查桥接状态。配置写入后的两轮复核由 applyGroup 负责。
+  const refreshAgentStatuses = async (savedTarget?: "cursor" | "acciowork"): Promise<string[]> => {
     const refreshId = ++refreshIdRef.current;
     try {
       const [
@@ -478,15 +363,29 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       const workbuddyCfg = workbuddyCfgRes.status === "fulfilled" ? workbuddyCfgRes.value : null;
       const accioCfg = accioCfgRes.status === "fulfilled" ? accioCfgRes.value : null;
       const dshCfg = dshCfgRes.status === "fulfilled" ? dshCfgRes.value : null;
+      if (savedTarget) {
+        const config = savedTarget === "cursor" ? cursorCfgRes : accioCfgRes;
+        if (config.status === "rejected") throw config.reason;
+        requireSavedConfig(config.value);
+      }
 
       // 配置已保存、但本地连接没有就绪时，卡片如实提示并给出重试入口，
       // 不能只显示「已配置」。读不到状态时不下结论。
       let cursorAttention: AgentCardItem["attention"] = null;
       if (cursorCfg?.api_key?.trim()) {
         const [bridge, patch] = await Promise.all([
-          getCursorBridgeStatus().catch(() => null),
-          getCursorPatchStatus(cursorCfg.cursor_path || undefined).catch(() => null),
+          getCursorBridgeStatus().catch((error) => {
+            if (savedTarget === "cursor") throw error;
+            return null;
+          }),
+          getCursorPatchStatus(cursorCfg.cursor_path || undefined).catch((error) => {
+            if (savedTarget === "cursor") throw error;
+            return null;
+          }),
         ]);
+        if (savedTarget === "cursor" && (!bridge || !patch?.is_installed || !patch.core_files_readable)) {
+          throw new Error(patch?.message || "无法确认 Cursor 的连接状态");
+        }
         if (bridge && patch?.is_installed && (
           !bridge.is_running || !patch.is_patched ||
           (bridge.port && patch.current_bridge_target !== `http://127.0.0.1:${bridge.port}`)
@@ -498,8 +397,11 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         }
       }
       let accioAttention: AgentCardItem["attention"] = null;
-      if (accioCfg?.api_key?.trim() && pathMap["acciowork"]?.exists) {
-        const bridge = await getAccioBridgeStatus().catch(() => null);
+      if (accioCfg?.api_key?.trim() && (savedTarget === "acciowork" || pathMap["acciowork"]?.exists)) {
+        const bridge = savedTarget === "acciowork"
+          ? await getAccioBridgeStatus()
+          : await getAccioBridgeStatus().catch(() => null);
+        if (savedTarget === "acciowork" && !bridge) throw new Error("无法确认 Accio Work 的连接状态");
         if (bridge && !bridge.is_running) {
           accioAttention = {
             text: "连接服务没有开着，Accio Work 暂时用不了国产模型",
@@ -513,6 +415,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         ...(accioAttention ? ["accio-work"] : []),
       ];
       if (!mountedRef.current || refreshId !== refreshIdRef.current) return attention;
+      setInstalledTargets(allPathsRes.status === "fulfilled" ? detectedTargets(allPathsRes.value) : []);
       if (allPathsRes.status === "fulfilled") {
         cachedClaudeDesktopInstalled = Boolean(pathMap["claude_desktop"]?.exists);
         setClaudeDesktopInstalled(cachedClaudeDesktopInstalled);
@@ -649,6 +552,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       });
       return attention;
     } catch (e) {
+      if (savedTarget) throw e;
       console.warn("探测软件状态异常:", e);
       return [];
     }
@@ -682,347 +586,38 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     };
   }, []);
 
-  // 记忆用户未登录时触发的一键配置意图，登录成功后自动无缝断点续传
-  type PendingConfig =
-    | { type: "single"; agent: AgentCardItem }
-    | { type: "all" };
-
-  const pendingConfigRef = useRef<PendingConfig | null>(null);
-
-  // 监听登录状态：一旦用户在弹窗中完成登录，自动恢复之前挂起的配置动作
-  useEffect(() => {
-    if (authState.is_logged_in && pendingConfigRef.current) {
-      const pending = pendingConfigRef.current;
-      pendingConfigRef.current = null;
-      toast.success("登录成功，正在接着配置…");
-      if (pending.type === "single") {
-        void handleCardAction(pending.agent);
-      } else if (pending.type === "all") {
-        void handleConfigureAll();
-      }
-    }
-  }, [authState.is_logged_in, authSessionGeneration]);
-
-  // 点卡片上的「一键配置模型」：选定这款软件，其余全部自动完成
-  const handleCardAction = async (agent: AgentCardItem) => {
+  const handleCardAction = (agent: AgentCardItem) => {
+    if (actionInFlight.current || setupTargets.length) return;
     const target = APPLY_TARGET_BY_CARD[agent.id];
-    if (!target) {
-      if (agent.toolKey) onSelectTool(agent.toolKey);
-      return;
-    }
-
-    // 需要 Bob API 账号：未登录时记下意图，登录完成后自动接着配置这款软件
-    if (!authState.is_logged_in) {
-      pendingConfigRef.current = { type: "single", agent };
-      toast.info("先登录 Bob API 账号", {
-        description: `登录后会自动接着配置 ${agent.name}`,
-      });
-      setLoginModalOpen(true);
-      return;
-    }
-
-    if (actionInFlight.current || isWorkingRef.current || batchModalOpen) return;
-    const requestSession = sessionRef.current;
-    const runId = ++runIdRef.current;
-    const isCurrent = () => mountedRef.current && requestSession === sessionRef.current;
-    actionInFlight.current = true;
-    // 上一次任务的技术日志随之丢弃，其他卡片残留的失败提示也一并清掉
-    setDetailsVisible(false);
-    setActiveTerminalTarget(null);
-    setCardPhase({ [agent.id]: { kind: "working", text: "正在准备…" } });
-
-    try {
-      const resolved = await resolveApiKeyForTarget(target);
-      if (!mountedRef.current || requestSession !== sessionRef.current) {
-        return;
-      }
-      if (!resolved) {
-        setCardPhase((prev) => ({
-          ...prev,
-          [agent.id]: { kind: "failed", text: "没能从你的账号准备好密钥，请稍后重试" },
-        }));
-        return;
-      }
-
-      const restriction = getGroupClientRestriction(resolved.token?.group, {
-        toolId: target,
-        toolName: agent.name,
-        usableGroup: resolved.usableGroup,
-      });
-      if (restriction && !restriction.isTargetCompatible) {
-        setCardPhase((prev) => ({
-          ...prev,
-          [agent.id]: { kind: "failed", text: restriction.message },
-        }));
-        toast.warning(restriction.shortTitle, { description: restriction.suggestion });
-        return;
-      }
-
-      // 映射到 TerminalTestModal 对应的 target type
-      const modalType: "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh" =
-        target === "chatgpt" ? "codex" : target;
-      let defaultModel = TARGET_DEFAULT_MODEL[target];
-      // WorkBuddy：和默认模型一并写入的其余模型（分组下的全部对话模型）
-      let workbuddyExtraModels: string[] = [];
-      let workbuddyPrune = true;
-
-      const targetUrl = accountGateway(target);
-
-      let cursorPayload: CursorConfig | undefined;
-      let accioPayload: AccioConfig | undefined;
-      let workbuddyPayload: WorkbuddySavePayload | undefined;
-      let dshPayload: DshSavePayload | undefined;
-
-      if (modalType === "dsh") {
-        const built = await buildDshQuickPayload(resolved.key, defaultModel, isCurrent);
-        if (!isCurrent()) return;
-        dshPayload = built.payload;
-        defaultModel = built.defaultModel ?? built.payload.models[0] ?? defaultModel;
-        if (built.fetchError) {
-          toast.warning("没能获取可用的模型列表，将沿用已有模型", {
-            description: built.fetchError,
-          });
-        }
-        if (built.keptDefault) {
-          toast.info("已保留 DeepSeek Harness 当前的默认模型", {
-            description: `${built.keptDefault}；新写入的模型可在模型选择器中随时切换使用`,
-          });
-        }
-      } else if (modalType === "cursor") {
-        const curCfg = await getCursorConfig().catch(() => null);
-        cursorPayload = {
-          base_url: targetUrl,
-          api_key: resolved.key.trim(),
-          model: defaultModel,
-          bridge_port: curCfg?.bridge_port || 8969,
-          auto_start_bridge: true,
-          cursor_path: curCfg?.cursor_path || null,
-        };
-      } else if (modalType === "acciowork") {
-        const accCfg = await getAccioConfig().catch(() => null);
-        accioPayload = {
-          base_url: targetUrl,
-          api_key: resolved.key.trim(),
-          model: defaultModel,
-          bridge_port: accCfg?.bridge_port || 8787,
-          official_gateway:
-            accCfg?.official_gateway || "https://phoenix-gw.alibaba.com",
-          fallback_official: accCfg?.fallback_official ?? false,
-          prevent_official_leak: accCfg?.prevent_official_leak ?? true,
-        };
-      } else if (modalType === "workbuddy") {
-        // 默认配置这把密钥所在分组的全部对话模型；列表拿不到时只配首选模型
-        const quick = await resolveWorkbuddyQuickModels(targetUrl, resolved.key, defaultModel);
-        defaultModel = quick.defaultModel;
-        workbuddyExtraModels = quick.extraModels;
-        workbuddyPrune = !quick.fetchError;
-        if (quick.fetchError) {
-          console.warn("WorkBuddy 模型列表获取失败，只配置首选模型:", quick.fetchError);
-        }
-        workbuddyPayload = workbuddyQuickPayload(targetUrl, resolved.key, defaultModel);
-      }
-
-      if (!mountedRef.current || requestSession !== sessionRef.current) {
-        return;
-      }
-
-      // 写入在后台安静执行，卡片显示一句进度。这里只写配置、不发测试请求：
-      // 有些模型只接受软件本身发来的请求，测试通不过也照样能用；
-      // 想确认能不能用，配好后点卡片上的「测试接口」
-      setDetailsVisible(false);
-      setCardPhase((prev) => ({
-        ...prev,
-        [agent.id]: { kind: "working", text: "正在写入配置…" },
-      }));
-      setActiveTerminalTarget({
-        mode: "apply",
-        type: modalType,
-        target,
-        cardId: agent.id,
-        cardName: agent.name,
-        runId,
-        url: targetUrl,
-        apiKey: resolved.key,
-        model: defaultModel,
-        token: resolved.token,
-        usableGroup: resolved.usableGroup,
-        session: requestSession,
-        cursorPayload,
-        accioPayload,
-        workbuddyPayload,
-        workbuddyExtraModels,
-        workbuddyPrune,
-        dshPayload,
-      });
-    } catch (err) {
-      // 原始错误含技术细节，只进日志；卡片上用白话
-      console.warn(`${agent.name} 配置准备失败`, err);
-      if (mountedRef.current && requestSession === sessionRef.current) {
-        setCardPhase((prev) => ({
-          ...prev,
-          [agent.id]: { kind: "failed", text: "没能从你的账号准备好密钥，请稍后重试" },
-        }));
-      }
-    } finally {
-      actionInFlight.current = false;
-    }
+    if (target) setSetupTargets([target]);
   };
 
-  /**
-   * 点卡片上的「测试接口」：用这款软件已经保存的地址、密钥和模型发一次真实请求，
-   * 只看结果，不改任何配置。用的是已保存的密钥，所以不要求当前登录着 Bob API 账号。
-   */
-  const handleTestCard = async (agent: AgentCardItem) => {
-    const target = APPLY_TARGET_BY_CARD[agent.id];
-    if (!target) return;
-    if (actionInFlight.current || isWorkingRef.current || batchModalOpen) return;
-    const requestSession = sessionRef.current;
-    const runId = ++runIdRef.current;
-    actionInFlight.current = true;
-    // 上一次任务的技术日志随之丢弃，其他卡片残留的提示也一并清掉
-    setDetailsVisible(false);
-    setActiveTerminalTarget(null);
-    setCardPhase({
-      [agent.id]: { kind: "working", task: "test", text: "正在读取已保存的配置…" },
-    });
-    const isCurrent = () =>
-      mountedRef.current && requestSession === sessionRef.current && runId === runIdRef.current;
-    const fail = (text: string) => {
-      if (isCurrent()) {
-        setCardPhase((prev) => ({ ...prev, [agent.id]: { kind: "failed", task: "test", text } }));
+  const handleFinished = (results: ProductResult[], group: string) => {
+    if (!mountedRef.current) return;
+    const updates: Record<string, CardPhase> = {};
+    for (const result of results) {
+      const card = agents.find(agent => APPLY_TARGET_BY_CARD[agent.id] === result.target);
+      if (!card) continue;
+      updates[card.id] = result.ok
+        ? { kind: "done", text: `${group} · ${result.message}` }
+        : { kind: "failed", text: result.message };
+      if (result.ok && results.length === 1) {
+        try { localStorage.setItem(LAST_CONFIGURED_KEY, card.id); } catch { /* optional */ }
       }
-    };
-
-    try {
-      const modalType: "codex" | "claude" | "workbuddy" | "acciowork" | "cursor" | "dsh" =
-        target === "chatgpt" ? "codex" : target;
-      let url = "";
-      let apiKey = "";
-      let model = "";
-      let dshPayload: DshTestPayload | undefined;
-      let workbuddyTestProtocol: "responses" | "messages" | "chat-completions" | undefined;
-
-      if (target === "dsh") {
-        const cfg = await getDshConfig();
-        const current = dshSavedTestModel(cfg);
-        if (current) {
-          url = current.route.base_url.trim();
-          apiKey = current.route.api_key.trim();
-          model = current.model;
-          dshPayload = {
-            profile: cfg.selected_profile ?? null,
-            api_key: apiKey,
-            base_url: url,
-            models: [model],
-            default_model: model,
-            savedRouteKind: current.route.kind,
-          };
+    }
+    setCardPhase(prev => ({ ...prev, ...updates }));
+    // 成功项会触发凭据同步事件，全失败时也刷新可能已写入的本地文件。
+    if (!results.some(item => item.ok)) void refreshAgentStatuses();
+    window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      setCardPhase(prev => {
+        const next = { ...prev };
+        for (const [id, phase] of Object.entries(updates)) {
+          if (phase.kind === "done" && next[id] === phase) delete next[id];
         }
-      } else if (target === "workbuddy") {
-        const entry = await getWorkbuddyTestModel();
-        if (entry) {
-          url = entry.url.trim();
-          apiKey = entry.apiKey?.trim() ?? "";
-          model = entry.id.trim();
-          const protocol = entry.api?.trim().toLowerCase();
-          if (
-            entry.useCustomProtocol ||
-            (protocol && !["openai-responses", "anthropic-messages", "openai-completions", "openai-chat-completions"].includes(protocol))
-          ) {
-            fail("这个模型使用自定义协议，请直接在 WorkBuddy 里测试");
-            return;
-          }
-          workbuddyTestProtocol = protocol === "openai-responses"
-            ? "responses"
-            : protocol === "anthropic-messages" ? "messages" : "chat-completions";
-        }
-      } else {
-        const cfg =
-          target === "claude"
-            ? await getClaudeConfig()
-            : target === "chatgpt"
-              ? await getCodexConfig()
-              : target === "cursor"
-                ? await getCursorConfig()
-                : await getAccioConfig();
-        url = cfg.base_url?.trim() || "";
-        apiKey = cfg.api_key?.trim() || "";
-        model = cfg.model?.trim() || "";
-      }
-      // Claude Code 用模型名末尾的 [1m] 表示开启 100 万上下文，这个记号只给它自己看，
-      // 不是服务器上的模型名，发请求前去掉
-      if (target === "claude") model = model.replace(/\[1m\]$/i, "").trim();
-
-      if (!isCurrent()) return;
-      if (!url || !apiKey || !model) {
-        fail("没有读到完整的已保存配置，请先点「重新配置」");
-        return;
-      }
-
-      // 测试在后台安静执行，卡片显示一句进度
-      setCardPhase((prev) => ({
-        ...prev,
-        [agent.id]: { kind: "working", task: "test", text: `正在用「${model}」发一次测试请求…` },
-      }));
-      setActiveTerminalTarget({
-        mode: "test",
-        type: modalType,
-        target,
-        cardId: agent.id,
-        cardName: agent.name,
-        runId,
-        url,
-        apiKey,
-        model,
-        token: null,
-        session: requestSession,
-        dshPayload,
-        workbuddyTestProtocol,
+        return next;
       });
-    } catch (err) {
-      // 原始错误含技术细节，只进日志；卡片上用白话
-      console.warn(`${agent.name} 读取已保存配置失败`, err);
-      fail("没能读取已保存的配置，请稍后再试");
-    } finally {
-      actionInFlight.current = false;
-    }
-  };
-
-  /**
-   * 解析指定目标 Agent 一键配置所用的 API Key。
-   * 按照专属分组规则进行匹配：
-   * - Claude Code / Cursor: Claude code Max (模型: claude-sonnet-5-5)
-   * - Codex / ChatGPT: Codex-不降质 (模型: gpt-5.6-sol)
-   * - WorkBuddy / Accio: 国产Token计划 (模型: glm-5.3)
-   * - DeepSeek Harness: 国产Token计划 (默认模型: deepseek-v4.1-flash，写入该分组全部可对话模型)
-   *
-   * 若用户账号下暂无对应分组的有效 Token，将自动在 Bob API 创建对应分组的专属令牌。
-   */
-  const resolveApiKeyForTarget = async (target: ApplyTarget): Promise<ResolvedKey | null> => {
-    if (!authState.is_logged_in) {
-      return null;
-    }
-
-    const requestSession = sessionRef.current;
-    const targetGroup = TARGET_DEFAULT_GROUP[target];
-    const tokenName = GROUP_DEFAULT_TOKEN_NAMES[targetGroup] || `${targetGroup} 专属令牌`;
-    try {
-      // Backend refreshes the list before deciding whether to create. A lookup
-      // or key-read failure is surfaced instead of turning into a duplicate POST.
-      const [token, pricing] = await Promise.all([
-        ensureUserToken(tokenName, targetGroup, readBoundTokenId(dshBindingToolId(target))),
-        getPricingData().catch(() => null),
-      ]);
-      if (!mountedRef.current || requestSession !== sessionRef.current) {
-        throw new Error("会话已切换，已丢弃旧令牌结果");
-      }
-      const key = token.key?.trim() || "";
-      if (!key) throw new Error("服务器返回的令牌没有明文 Key");
-      return { key, token, usableGroup: pricing?.success ? pricing.usable_group : {} };
-    } catch (err) {
-      console.error(`解析 ${targetGroup} 分组令牌失败:`, err);
-      throw new Error(`获取「${targetGroup}」分组令牌失败: ${String(err)}`);
-    }
+    }, DONE_PHASE_MS);
   };
 
   /** 这张卡片实际会打开的程序：合并卡装了桌面端就开桌面端，否则开命令行。 */
@@ -1152,34 +747,38 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         const cfg = await getAccioConfig();
         await startAccioBridge(cfg.bridge_port);
       }
+      const attention = await refreshAgentStatuses(agent.id === "cursor-ide" ? "cursor" : "acciowork");
+      if (attention.includes(agent.id)) throw new Error("重新检查后，客户端仍未连接到本地服务");
       toast.success(`${agent.name} 的连接已就绪`);
     } catch (error) {
       toast.error(`${agent.name} 还是没连上`, { description: String(error) });
+      if (mountedRef.current) void refreshAgentStatuses();
     } finally {
       actionInFlight.current = false;
-      if (mountedRef.current) {
-        setOpeningAgentId(null);
-        void refreshAgentStatuses();
-      }
+      if (mountedRef.current) setOpeningAgentId(null);
     }
   };
 
   /** 只把这一款软件恢复为官方。先预览，再让用户确认一次。 */
   const restoreToOfficial = async (agent: AgentCardItem, client: ResetClient) => {
     // 恢复与配置不能并发：两者都会改同一款软件的设置
-    if (restoringId || actionInFlight.current || isWorkingRef.current) return;
+    if (restoringId || actionInFlight.current || setupTargets.length) return;
     actionInFlight.current = true;
     setRestoringId(agent.id);
     try {
       const result = await restoreClientToOfficial(client);
       const outcome = result.clients.find((item) => item.client === client);
-      if (!outcome || outcome.status === "failed") {
+      if (outcome?.status === "skipped") {
+        toast.info(`${agent.name} 未执行恢复`, { description: outcome.message });
+      } else if (!outcome || !isResetApplied(outcome.status)) {
         toast.error(`${agent.name} 没能恢复为官方`, {
-          description: outcome?.message ?? "没有收到恢复结果，原来的设置没有变",
+          description: outcome?.message || "没有收到有效的恢复结果，请重新检查配置。",
         });
       } else {
-        toast.success(`${agent.name} 已恢复为官方`, { description: outcome.message });
-        // 设置确已清理后才解除本地记录的密钥绑定；失败时配置原样保留
+        if (!result.warnings.length) {
+          toast.success(`${agent.name} 配置已恢复并核对`, { description: outcome.message });
+        }
+        // 失败或跳过时，保留本地记录的密钥绑定，方便检查和重试。
         try {
           localStorage.removeItem(
             `bound_token_${dshBindingToolId(APPLY_TARGET_BY_CARD[agent.id])}`,
@@ -1203,14 +802,14 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
 
   const handleRestore = async (agent: AgentCardItem) => {
     const client = RESET_CLIENT_BY_CARD[agent.id];
-    if (!client || restoringId || actionInFlight.current || isWorkingRef.current) return;
+    if (!client || restoringId || actionInFlight.current || setupTargets.length) return;
     let note: string | undefined;
-    // 预览期间占住操作标记，避免此时又点了「一键配置」
+    // 预览期间占住操作标记，避免此时又点了「选择分组」
     actionInFlight.current = true;
     try {
       const preview = await previewClientRestore(client);
       const plan = preview.clients.find((item) => item.client === client);
-      if (plan?.action === "skip") note = plan.reason;
+      note = plan?.reason;
     } catch (error) {
       toast.error("没能检查要恢复的内容", { description: String(error) });
       return;
@@ -1228,42 +827,18 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   };
 
 
-  // 一键配置所有：唤起批量配置终端（逐个写入配置，不发测试请求）
-  const handleConfigureAll = async () => {
-    if (actionInFlight.current || isWorkingRef.current || batchModalOpen) return;
-    const targets = Array.from(
-      new Set(
-        agents
-          .filter((a) => a.status !== "uninstalled")
-          .map((a) => APPLY_TARGET_BY_CARD[a.id])
-          .filter((t): t is BatchApplyTarget => Boolean(t)),
-      ),
-    );
-    if (targets.length === 0) {
+  const handleConfigureAll = () => {
+    if (actionInFlight.current || setupTargets.length) return;
+    if (!installedTargets.length) {
       toast.warning("没有检测到已安装的软件，已打开电脑环境检查");
       onOpenEnvironmentCheck();
       return;
     }
-
-    // 必须使用 Bob API：未登录时记录意图并引导登录
-    if (!authState.is_logged_in) {
-      pendingConfigRef.current = { type: "all" };
-      toast.info("先登录 Bob API 账号", {
-        description: "登录后会自动接着配置已安装的全部软件",
-      });
-      setLoginModalOpen(true);
-      return;
-    }
-
-    // 打开批量配置终端
-    setBatchSession(sessionRef.current);
-    setBatchTargets(targets);
-    setBatchModalOpen(true);
+    setSetupTargets(installedTargets);
   };
 
   const configuredCount = agents.filter((a) => a.status === "installed").length;
-  const isWorking = Object.values(cardPhase).some((phase) => phase?.kind === "working");
-  const isBusy = isWorking || batchModalOpen || openingAgentId !== null || restoringId !== null;
+  const isBusy = setupTargets.length > 0 || openingAgentId !== null || restoringId !== null;
 
   // 主卡排序：本机已安装的在前；都已安装时，最近配置过的在前
   const lastConfigured = readLastConfiguredCard();
@@ -1285,26 +860,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     if (target.toolKey) onSelectTool(target.toolKey);
   };
 
-  const currentTerminalRun = () => Boolean(
-    activeTerminalTarget &&
-      activeTerminalTarget.session === sessionRef.current &&
-      activeTerminalTarget.runId === runIdRef.current,
-  );
-
-  // 配置或测试失败后卡片主按钮给出的那一步；换模型要进这款软件的设置页
-  const handleFixFailure = (agent: AgentCardItem, fix: FailureFix) => {
-    if (fix === "topup") {
-      void openUrl("https://bob-api.com/console/topup");
-    } else if (fix === "reconfigure") {
-      // 重新配置会从账号里换上可用的密钥；没登录时它会先引导登录
-      void handleCardAction(agent);
-    } else if (agent.toolKey && !isWorking) {
-      openAdvanced(agent);
-    } else {
-      void handleCardAction(agent);
-    }
-  };
-
   const renderCard = (agent: AgentCardItem, idx: number, size: "primary" | "compact") => (
     <AgentCard
       key={agent.id}
@@ -1320,13 +875,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       onInstall={(target) => void handleInstall(target)}
       onRestore={(target) => void handleRestore(target)}
       onResolveAttention={(target) => void handleResolveAttention(target)}
-      onTest={(target) => void handleTestCard(target)}
-      onFixFailure={handleFixFailure}
-      onShowDetails={
-        activeTerminalTarget?.cardId === agent.id ? () => setDetailsVisible(true) : undefined
-      }
-      // 配置或测试进行中不进入高级设置：离开首页会让正在执行的任务失去界面
-      onOpenAdvanced={isWorking ? undefined : openAdvanced}
+      onOpenAdvanced={agent.status === "installed" && !isBusy ? openAdvanced : undefined}
     />
   );
 
@@ -1344,7 +893,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
                 你想在哪个软件里用模型？
               </h1>
               <p className="text-xs xl:text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                在右边选一款软件，点一次就配好。配好后回到你常用的软件里直接用。
+                选好分组，AI Helper 会自动匹配模型、写入设置，并复核本地配置。
               </p>
             </div>
 
@@ -1356,10 +905,10 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-xs xl:text-[13px] font-semibold text-slate-800 dark:text-slate-200">
-                    不用填任何东西
+                    只需选择分组
                   </div>
                   <div className="text-[11px] xl:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    用你的 Bob API 账号自动完成，配好后可以随时测试
+                    登录后自动读取你的 Bob API 可用分组
                   </div>
                 </div>
               </div>
@@ -1409,9 +958,12 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
                 type="button"
                 onClick={handleConfigureAll}
                 disabled={isBusy}
+                title={installedTargets.includes("workbuddy")
+                  ? "获取完整列表后会先备份，再替换 WorkBuddy 的全部自定义模型"
+                  : undefined}
                 className="hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                全部配置
+                批量选择分组
               </button>
               <button
                 type="button"
@@ -1460,183 +1012,12 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         </div>
       </div>
 
-      {/* ── 单款软件的写入配置或测试接口：默认在后台安静执行，卡片显示一句进度；
-          「查看详情」时才展开完整技术日志 ── */}
-      {activeTerminalTarget && (
-        <TerminalTestModal
-          key={activeTerminalTarget.runId}
+      {setupTargets.length > 0 && (
+        <InitializationModal
           open
-          mode={activeTerminalTarget.mode}
-          quiet={!detailsVisible}
-          onClose={() => {
-            if (!currentTerminalRun()) return;
-            ++runIdRef.current;
-            setDetailsVisible(false);
-            setActiveTerminalTarget(null);
-            const { cardId } = activeTerminalTarget;
-            setCardPhase((prev) => prev[cardId]?.kind === "working"
-              ? { ...prev, [cardId]: undefined } : prev);
-          }}
-          type={activeTerminalTarget.type}
-          url={activeTerminalTarget.url}
-          apiKey={activeTerminalTarget.apiKey}
-          apiKeyGroup={activeTerminalTarget.token?.group}
-          usableGroup={activeTerminalTarget.usableGroup}
-          model={activeTerminalTarget.model}
-          cursorPayload={activeTerminalTarget.cursorPayload}
-          accioPayload={activeTerminalTarget.accioPayload}
-          workbuddyPayload={activeTerminalTarget.workbuddyPayload}
-          workbuddyExtraModels={activeTerminalTarget.workbuddyExtraModels}
-          workbuddyPrune={activeTerminalTarget.workbuddyPrune}
-          workbuddyTestProtocol={activeTerminalTarget.workbuddyTestProtocol}
-          onWorkbuddySynced={(result) => {
-            if (currentTerminalRun()) workbuddySyncRef.current = result;
-          }}
-          dshPayload={activeTerminalTarget.dshPayload}
-          // 只判断账号会话是否仍是发起时的那个。用户中途切到别的页面时任务照常
-          // 完成写入与连接服务启动，回到首页即可看到结果；不能因为页面卸载就静默中止
-          isSessionCurrent={currentTerminalRun}
-          onFailure={(message, fix) => {
-            if (!currentTerminalRun() || !mountedRef.current) return;
-            const { cardId, mode } = activeTerminalTarget;
-            setCardPhase((prev) => ({
-              ...prev,
-              [cardId]:
-                mode === "test"
-                  ? { kind: "failed", task: "test", text: message, fix }
-                  : { kind: "failed", text: message, fix },
-            }));
-          }}
-          onSuccess={async () => {
-            if (!currentTerminalRun()) return;
-            const { cardId, cardName, token } = activeTerminalTarget;
-            const clock = () => {
-              const now = new Date();
-              return `${String(now.getHours()).padStart(2, "0")}:${String(
-                now.getMinutes(),
-              ).padStart(2, "0")}`;
-            };
-            // 结果在卡片上保留一段时间，之后回到平常的状态
-            const showDone = (phase: CardPhase & { kind: "done" }) => {
-              setCardPhase((prev) => ({ ...prev, [cardId]: phase }));
-              window.setTimeout(() => {
-                if (!mountedRef.current) return;
-                setCardPhase((prev) =>
-                  prev[cardId] === phase
-                    ? { ...prev, [cardId]: undefined }
-                    : prev,
-                );
-              }, DONE_PHASE_MS);
-            };
-            if (activeTerminalTarget.mode === "test") {
-              // 测试接口：没有写入任何东西，只把结果显示在卡片上
-              if (!mountedRef.current) return;
-              const tested = `「${activeTerminalTarget.model}」可以正常使用`;
-              showDone({ kind: "done", task: "test", text: `${clock()} 测试通过，${tested}` });
-              toast.success(`${cardName} 测试通过`);
-              if (!detailsVisibleRef.current) setActiveTerminalTarget(null);
-              return;
-            }
-            if (token) {
-              const target = dshBindingToolId(activeTerminalTarget.target);
-              const bound = JSON.stringify({
-                id: token.id,
-                name: token.name,
-                group: token.group ?? undefined,
-              });
-              try {
-                localStorage.setItem(`bound_token_${target}`, bound);
-              } catch {}
-              window.dispatchEvent(
-                new CustomEvent("ai_helper_sync_all_tokens", {
-                  detail: {
-                    id: token.id,
-                    name: token.name,
-                    group: token.group ?? undefined,
-                    toolIds: [target],
-                  },
-                }),
-              );
-            }
-            try {
-              localStorage.setItem(LAST_CONFIGURED_KEY, cardId);
-            } catch {}
-
-            // WorkBuddy：默认模型和分组里其余模型已一次写入
-            let modelSummary = "";
-            const synced = workbuddySyncRef.current;
-            workbuddySyncRef.current = null;
-            if (activeTerminalTarget.workbuddyExtraModels && synced) {
-              modelSummary = describeWorkbuddySync(synced);
-            }
-
-            let connected = true;
-            if (activeTerminalTarget.target === "cursor") {
-              try {
-                const cfg = await getCursorConfig().catch(() => null);
-                if (!currentTerminalRun()) return;
-                await patchCursorClient(cfg?.cursor_path || undefined, cfg?.bridge_port || 8969);
-              } catch (e) {
-                // 接入失败不能当作成功：模型已保存，但 Cursor 还用不上
-                connected = false;
-                console.warn("Cursor 接入失败:", e);
-                toast.error("模型已保存，但 Cursor 的连接还没有就绪", {
-                  description: `点卡片上的「重试连接」再试一次。${String(e)}`,
-                });
-              }
-            }
-            // 首次配置成功即视为完成初始化（原先由启动向导写入，售后群提示依赖它）
-            try {
-              localStorage.setItem("ai_helper_init_completed", "true");
-            } catch {}
-            const needsAttention = await refreshAgentStatuses();
-            if (!currentTerminalRun() || !mountedRef.current) return;
-            // 本地连接服务没起来时不能报告成功：卡片会显示「差一步」
-            if (needsAttention.includes(cardId)) {
-              if (connected) {
-                toast.warning(`${cardName} 的模型已保存，但连接还没有就绪`, {
-                  description: "点卡片上的「重试连接」再试一次。",
-                });
-              }
-            } else if (connected) {
-              toast.success(
-                `${cardName} 已配置好`,
-                modelSummary ? { description: modelSummary } : undefined,
-              );
-            }
-            if (activeTerminalTarget.type === "claude" || activeTerminalTarget.type === "codex") {
-              void warnEnvConflicts(activeTerminalTarget.type);
-            }
-            if (!mountedRef.current) return;
-            // 卡片上保留一段时间「几点几分配置成功、加了几个模型」，之后回到平常的状态
-            const succeeded = connected && !needsAttention.includes(cardId);
-            if (succeeded) {
-              showDone({
-                kind: "done",
-                text: `${clock()} 配置成功${modelSummary ? `，${modelSummary}` : ""}`,
-              });
-            } else {
-              setCardPhase((prev) => ({ ...prev, [cardId]: undefined }));
-            }
-            // 用户正在看技术日志时保留窗口，否则任务结束即收起
-            if (!detailsVisibleRef.current) setActiveTerminalTarget(null);
-          }}
-        />
-      )}
-
-      {/* ── 批量配置（高级入口）── */}
-      {batchModalOpen && (
-        <BatchTerminalModal
-          open={batchModalOpen}
-          onClose={() => setBatchModalOpen(false)}
-          targets={batchTargets}
-          onResolveKey={resolveApiKeyForTarget}
-          isSessionCurrent={() =>
-            mountedRef.current && batchSession !== null && batchSession === sessionRef.current
-          }
-          onSuccess={async () => {
-            await refreshAgentStatuses();
-          }}
+          targets={setupTargets}
+          onClose={() => setSetupTargets([])}
+          onFinish={handleFinished}
         />
       )}
 

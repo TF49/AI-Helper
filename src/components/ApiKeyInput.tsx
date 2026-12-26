@@ -20,7 +20,8 @@ import { ChannelGroupMonitor } from "./ChannelGroupMonitor";
 import { getUserTokens, getTokenKey, getCredentialStatus, confirmCredentialDestination } from "../lib/api";
 import type { CredentialStatus } from "../lib/api";
 import { accountGateway, type TokenItem } from "../types";
-import { isKeyMatch, type BoundTokenInfo } from "../lib/useBoundTokenGroup";
+import { isKeyMatch, matchTokenByKey, type BoundTokenInfo } from "../lib/useBoundTokenGroup";
+import { requirePlainTokenKey, requireUsableToken, tokenUnavailableReason } from "../lib/tokenStatus";
 import { getGroupClientRestriction } from "../lib/groupRestrictions";
 import { scheduleClipboardClear } from "../lib/secureClipboard";
 
@@ -83,6 +84,7 @@ export function ApiKeyInput({
   const [credentialStatus, setCredentialStatus] = useState<CredentialStatus | null>(null);
   const [confirmingDestination, setConfirmingDestination] = useState(false);
   const [credentialError, setCredentialError] = useState<string | null>(null);
+  const [tokenWarning, setTokenWarning] = useState<string | null>(null);
   const credentialRequest = useRef(0);
   const syncRequest = useRef(0);
   const inputRevision = useRef(0);
@@ -110,6 +112,7 @@ export function ApiKeyInput({
       credentialRequest.current += 1;
       syncRequest.current += 1;
       setShow(false);
+      setTokenWarning(null);
       setLocalTokenModalOpen(false);
       credentialStatusInput.current = null;
       setCredentialStatus(null);
@@ -214,6 +217,7 @@ export function ApiKeyInput({
 
   // 当处于已登录状态且 boundToken 存在时，通过 API 校验并同步最新 group；或未绑定时尝试自动匹配
   useEffect(() => {
+    setTokenWarning(null);
     if (!authState.is_logged_in || !value.trim()) return;
 
     let isMounted = true;
@@ -232,6 +236,11 @@ export function ApiKeyInput({
             : false;
 
           if (match && isStillMatch) {
+            const reason = tokenUnavailableReason(match);
+            if (reason) {
+              setTokenWarning(`当前账号的这把 API Key ${reason}，请更换密钥`);
+              return;
+            }
             const resolvedGroup = match.group?.trim() || "default";
             if (resolvedGroup !== boundToken.group) {
               const updated = {
@@ -254,8 +263,13 @@ export function ApiKeyInput({
         }
 
         // 2. 如果 boundToken 为 null 或已解绑，通过当前输入框中的 Key 明文比对匹配
-        const matched = tokens.find((t) => isKeyMatch(t.key, val));
+        const matched = matchTokenByKey(tokens, val);
         if (matched) {
+          const reason = tokenUnavailableReason(matched);
+          if (reason) {
+            setTokenWarning(`当前账号的这把 API Key ${reason}，请更换密钥`);
+            return;
+          }
           const info = {
             id: matched.id,
             name: matched.name,
@@ -299,23 +313,32 @@ export function ApiKeyInput({
         if (customEvent.detail.toolIds && !customEvent.detail.toolIds.includes(effectiveToolId)) return;
         const snapshot = currentInput.current;
         const request = ++syncRequest.current;
-        if (customEvent.detail.id) {
-          void getTokenKey(customEvent.detail.id)
-            .then((key) => {
-              if (request !== syncRequest.current || !isCurrentInput(snapshot)) return;
-              if (key) applyAccountKey(key, "sync");
-            })
-            .catch(() => {});
-        }
-        const info = {
-          id: customEvent.detail.id,
-          name: customEvent.detail.name,
-          group: customEvent.detail.group,
-        };
-        setBoundToken(info);
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(info));
-        } catch {}
+        const { id } = customEvent.detail;
+        if (!id) return;
+        const isCurrent = () => request === syncRequest.current && isCurrentInput(snapshot);
+        // 发起同步时已刷新账号列表。这里根据同一账号的列表核对 ID，明文读取失败时保留原输入。
+        void getUserTokens().then(async (tokens) => {
+          if (!isCurrent()) return;
+          const token = tokens.find((item) => item.id === id);
+          requireUsableToken(token);
+          if (token.user_id != null && token.user_id !== authState.user?.id) {
+            throw new Error("API Key 所属账号已变化");
+          }
+          const key = await getTokenKey(id);
+          if (!isCurrent()) return;
+          requirePlainTokenKey(key);
+          requireUsableToken(token);
+          applyAccountKey(key, "sync");
+          const info = { id, name: token.name, group: token.group };
+          setBoundToken(info);
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(info));
+          } catch {}
+        }).catch((error) => {
+          if (!isCurrent()) return;
+          const message = error instanceof Error ? error.message : "未能读取同步后的密钥";
+          setTokenWarning(`${message}，请重新读取本地配置`);
+        });
       }
     };
 
@@ -358,7 +381,7 @@ export function ApiKeyInput({
       window.removeEventListener("ai_helper_sync_all_tokens", handleSyncEvent);
       window.removeEventListener("ai_helper_group_updated", handleGroupUpdated);
     };
-  }, [storageKey, effectiveToolId, onChange, destinationUrl, onDestinationChange, authSessionGeneration]);
+  }, [storageKey, effectiveToolId, onChange, destinationUrl, onDestinationChange, authSessionGeneration, authState.user?.id]);
 
   const handlePaste = async () => {
     const snapshot = currentInput.current;
@@ -393,6 +416,14 @@ export function ApiKeyInput({
   };
 
   const handleKeySelected = (plainKey: string, token: TokenItem) => {
+    try {
+      requireUsableToken(token);
+      requirePlainTokenKey(plainKey);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "无法使用这把 API Key");
+      return;
+    }
+    setTokenWarning(null);
     applyAccountKey(plainKey, "selection");
     const info = {
       id: token.id,
@@ -637,6 +668,9 @@ export function ApiKeyInput({
           </div>
         </div>
 
+        {tokenWarning && (
+          <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{tokenWarning}</p>
+        )}
         {value.trim() && groupRestriction && (
           <div
             role="alert"

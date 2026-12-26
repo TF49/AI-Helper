@@ -1,4 +1,4 @@
-import { ShieldCheck, Wrench } from "lucide-react";
+import { Layers, Wrench } from "lucide-react";
 import { AppPathsPanel } from "../AppPathsPanel";
 
 interface ToolsEnvironmentViewProps {
@@ -30,8 +30,8 @@ export function ToolsEnvironmentView({
             onClick={onOpenInitModal}
             className="h-8 px-3 rounded-xl bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 text-xs font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <ShieldCheck size={13} />
-            <span>环境初始化向导</span>
+            <Layers size={13} />
+            <span>批量选择分组</span>
           </button>
 
           <button

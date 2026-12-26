@@ -62,6 +62,9 @@ winapi = { version = "0.3", features = ["winbase"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+plist = "1.8"
+reqwest = { version = "0.12", default-features = false, features = ["blocking"] }
+zip = { version = "4.6", default-features = false, features = ["deflate-flate2"] }
 # Cursor Bridge 调用方认证：通过 proc_pidfdinfo / proc_pidinfo 找到对端套接字所属进程与用户
 libproc = "0.15"
 

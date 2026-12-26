@@ -34,27 +34,40 @@ pub fn get_app_paths_file() -> Result<PathBuf, AppError> {
     Ok(home.join(".ai-helper").join("app_paths.json"))
 }
 
-pub fn load_app_paths() -> AppPathsConfig {
-    let Ok(path) = get_app_paths_file() else {
-        return AppPathsConfig::default();
+fn read_app_paths_at(path: &Path) -> Result<AppPathsConfig, AppError> {
+    let Some(bytes) = crate::safe_fs::read_optional_no_recovery_locked(path)? else {
+        return Ok(AppPathsConfig::default());
     };
-    if !path.exists() {
-        return AppPathsConfig::default();
-    }
-    match std::fs::read_to_string(&path) {
-        Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
-        Err(_) => AppPathsConfig::default(),
-    }
+    serde_json::from_slice(&bytes).map_err(|_| {
+        AppError::Other(format!(
+            "应用路径配置格式错误，已保留原文件：{}",
+            path.display()
+        ))
+    })
+}
+
+pub fn try_load_app_paths() -> Result<AppPathsConfig, AppError> {
+    read_app_paths_at(&get_app_paths_file()?)
+}
+
+pub fn load_app_paths() -> AppPathsConfig {
+    try_load_app_paths().unwrap_or_default()
+}
+
+fn update_app_paths_at(
+    path: &Path,
+    change: impl FnOnce(AppPathsConfig) -> Result<Option<AppPathsConfig>, AppError>,
+) -> Result<(), AppError> {
+    crate::safe_fs::with_file_lock(path, || {
+        if let Some(config) = change(read_app_paths_at(path)?)? {
+            crate::safe_fs::atomic_write_locked(path, serde_json::to_vec_pretty(&config)?)?;
+        }
+        Ok(())
+    })
 }
 
 pub fn save_app_paths(config: &AppPathsConfig) -> Result<(), AppError> {
-    let path = get_app_paths_file()?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let content = serde_json::to_string_pretty(config)?;
-    std::fs::write(&path, content)?;
-    Ok(())
+    update_app_paths_at(&get_app_paths_file()?, |_| Ok(Some(config.clone())))
 }
 
 /// 查找环境变量 PATH 中的可执行文件 (支持 .cmd, .exe, .bat)
@@ -1792,25 +1805,26 @@ pub fn detect_all_app_paths() -> Vec<DetectedPathInfo> {
         detect_claude_desktop_with_system(&system),
     ];
 
-    // 静默自愈：若保存的配置路径物理失效或尚未持久化，自动写回已探测到的最新有效路径
-    let mut config = load_app_paths();
-    let mut modified = false;
-
-    for info in &results {
-        if info.exists && !info.path.is_empty() && info.app_type == "chatgpt" {
-            let should_heal = config
-                .chatgpt_client_path
-                .as_deref()
-                .is_some_and(|old| !Path::new(old).exists());
-            if should_heal || config.chatgpt_client_path.is_none() {
+    // Automatic discovery is optional. Recheck the saved path under the same
+    // lock as manual saves so a background scan cannot overwrite newer edits.
+    if let Some(info) = results
+        .iter()
+        .find(|i| i.exists && !i.path.is_empty() && i.app_type == "chatgpt")
+    {
+        let refresh = || {
+            update_app_paths_at(&get_app_paths_file()?, |mut config| {
+                if let Some(old) = config.chatgpt_client_path.as_deref() {
+                    if Path::new(old).try_exists()? {
+                        return Ok(None);
+                    }
+                }
                 config.chatgpt_client_path = Some(info.path.clone());
-                modified = true;
-            }
+                Ok(Some(config))
+            })
+        };
+        if let Err(error) = refresh() {
+            log::warn!("已探测到 ChatGPT，但无法自动更新应用路径：{error}");
         }
-    }
-
-    if modified {
-        let _ = save_app_paths(&config);
     }
 
     results
@@ -2172,6 +2186,32 @@ mod tests {
             "",
             None
         ));
+    }
+
+    #[test]
+    fn verified_path_update_keeps_invalid_or_read_only_config_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app_paths.json");
+        let save = || {
+            update_app_paths_at(&path, |mut cfg| {
+                cfg.codex_cli_path = Some("example-cli".into());
+                Ok(Some(cfg))
+            })
+        };
+        save().unwrap();
+        assert_eq!(
+            read_app_paths_at(&path).unwrap().codex_cli_path.as_deref(),
+            Some("example-cli")
+        );
+        let permissions = std::fs::metadata(&path).unwrap().permissions();
+        let mut readonly = permissions.clone();
+        readonly.set_readonly(true);
+        std::fs::set_permissions(&path, readonly).unwrap();
+        assert!(save().unwrap_err().to_string().contains("只读"));
+        std::fs::set_permissions(&path, permissions).unwrap();
+        std::fs::write(&path, b"broken").unwrap();
+        assert!(save().unwrap_err().to_string().contains("格式错误"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"broken");
     }
 
     #[test]

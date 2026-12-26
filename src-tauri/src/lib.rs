@@ -68,8 +68,8 @@ fn exit_app(app_handle: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn get_app_paths() -> app_paths::AppPathsConfig {
-    app_paths::load_app_paths()
+fn get_app_paths() -> Result<app_paths::AppPathsConfig, error::AppError> {
+    app_paths::try_load_app_paths()
 }
 
 #[tauri::command]
@@ -289,30 +289,11 @@ async fn restore_client_to_official(client: String) -> Result<reset::ResetResult
         let _reset_guard = reset_guard;
         let mut result = reset::with_reset(|| reset::restore_client(client, bridge_error))?;
         result.warnings.extend(bridge_warning);
-        result.warnings.extend(remaining_override_warning(client));
         Ok::<_, error::AppError>(result)
     })
     .await
     .map_err(|error| format!("恢复任务执行异常: {error}"))?
     .map_err(|error| error.to_string())
-}
-
-/// After a reset, an endpoint override that AI Helper does not own may still
-/// be in effect (it was there before the first takeover). It is reported, not
-/// removed: only the user can decide about settings AI Helper never wrote.
-fn remaining_override_warning(client: &str) -> Option<String> {
-    let base_url = match client {
-        "Claude Code" => claude::get_claude_config().ok()?.base_url,
-        "Codex / ChatGPT" => codex::get_codex_config().ok()?.base_url,
-        _ => return None,
-    };
-    let base_url = base_url.trim();
-    if base_url.is_empty() || reset::managed_url(base_url) {
-        return None;
-    }
-    Some(format!(
-        "{client} 仍在使用其他服务地址 {base_url}。它不是 AI Helper 写入的，已保留。"
-    ))
 }
 
 #[tauri::command]
@@ -394,7 +375,7 @@ async fn sync_workbuddy_models(
     prune: Option<bool>,
 ) -> Result<workbuddy::WorkbuddySyncResult, error::AppError> {
     run_blocking(move || {
-        workbuddy::sync_workbuddy_models(payload, extra_models, prune.unwrap_or(true))
+        workbuddy::sync_workbuddy_models(payload, extra_models, prune.unwrap_or(false))
     })
     .await
     .map_err(error::AppError::Other)?
@@ -548,14 +529,14 @@ async fn get_accio_config() -> Result<accio::AccioUIConfig, String> {
     run_blocking(|| {
         let running = accio::is_bridge_running();
         let port = accio::get_bridge_port();
-        accio::get_accio_ui_config(running, port)
+        accio::get_accio_ui_config(running, port).map_err(|error| error.to_string())
     })
-    .await
+    .await?
 }
 
 #[tauri::command]
 fn set_accio_config(config: serde_json::Value) -> Result<(), error::AppError> {
-    let existing = accio::load_accio_config();
+    let existing = accio::config::try_load_accio_config()?;
     let mut config = accio::config::merge_config_update(config, &existing)?;
     let old_fp = accio::model_source_fingerprint(&existing.base_url, &existing.api_key);
     let new_fp = accio::model_source_fingerprint(&config.base_url, &config.api_key);
@@ -633,14 +614,14 @@ async fn get_cursor_config() -> Result<cursor::CursorUIConfig, String> {
     run_blocking(|| {
         let running = cursor::is_bridge_running();
         let port = cursor::get_bridge_port();
-        cursor::get_cursor_ui_config(running, port)
+        cursor::get_cursor_ui_config(running, port).map_err(|error| error.to_string())
     })
-    .await
+    .await?
 }
 
 #[tauri::command]
 fn set_cursor_config(config: serde_json::Value) -> Result<(), error::AppError> {
-    let existing = cursor::load_cursor_config();
+    let existing = cursor::config::try_load_cursor_config()?;
     let config = cursor::config::merge_config_update(config, &existing)?;
     let old_fp = cursor::model_source_fingerprint(&existing.base_url, &existing.api_key);
     let new_fp = cursor::model_source_fingerprint(&config.base_url, &config.api_key);
@@ -694,9 +675,10 @@ async fn patch_cursor_client(
 ) -> Result<String, String> {
     run_blocking(move || {
         reset::with_config_write(|| {
-            let port = bridge_port
-                .or_else(cursor::get_bridge_port)
-                .unwrap_or_else(|| cursor::load_cursor_config().bridge_port);
+            let port = match bridge_port.or_else(cursor::get_bridge_port) {
+                Some(port) => port,
+                None => cursor::config::try_load_cursor_config()?.bridge_port,
+            };
             cursor::apply_patch(custom_path.as_deref(), port).map_err(error::AppError::Other)
         })
         .map_err(|error| error.to_string())
@@ -914,7 +896,7 @@ async fn set_selected_token(
 async fn apply_api_key_to_agents(
     api_key: String,
     targets: Vec<String>,
-) -> Result<std::collections::HashMap<String, bool>, String> {
+) -> Result<auth::AgentApplyResult, String> {
     auth::apply_api_key_to_agents(api_key, targets).await
 }
 

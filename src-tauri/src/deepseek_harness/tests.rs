@@ -83,8 +83,64 @@ fn parse(bytes: &[u8]) -> Yaml {
     serde_norway::from_slice(bytes).unwrap()
 }
 
+#[test]
+fn configured_routes_report_saved_protocol_reference_and_address() {
+    let patch = parse(
+        br#"- id: llm-pi-ai
+  config:
+    providers:
+      aihelper-claude:
+        api: openai-responses
+        apiKeyEnv: LEGACY_REF
+        baseURL: https://previous.invalid/custom
+      aihelper-cn:
+        models: [{id: example}]
+"#,
+    );
+    let credentials = parse(
+        b"refs:\n  LEGACY_REF: fake-legacy\n  AIHELPER_CN_API_KEY: fake-orphan\n  AIHELPER_CODEX_API_KEY: fake-unused\n",
+    );
+    let routes = build_routes(&patch, &credentials);
+    let find = |kind| routes.iter().find(|route| route.kind == kind).unwrap();
+    let changed = find(DshRouteKind::Claude);
+    assert!(changed.configured);
+    assert_eq!(changed.api, "openai-responses");
+    assert_eq!(changed.key_ref, "LEGACY_REF");
+    assert_eq!(changed.api_key, "fake-legacy");
+    assert_eq!(changed.base_url, "https://previous.invalid/custom");
+
+    let incomplete = find(DshRouteKind::Domestic);
+    assert!(incomplete.configured);
+    assert!(incomplete.api.is_empty() && incomplete.base_url.is_empty());
+    assert!(incomplete.key_ref.is_empty() && incomplete.api_key.is_empty());
+
+    let template = find(DshRouteKind::Codex);
+    assert!(!template.configured);
+    assert!(template.api_key.is_empty());
+    assert_eq!(template.api, DshRouteKind::Codex.api());
+    assert_eq!(template.key_ref, DshRouteKind::Codex.key_ref());
+    assert_eq!(
+        template.base_url,
+        DshRouteKind::Codex.normalize_base_url(None).unwrap()
+    );
+}
+
 fn text(bytes: Vec<u8>) -> String {
     String::from_utf8(bytes).unwrap()
+}
+
+fn snapshot_text(state_path: &Path) -> String {
+    // Reset snapshots serialize each file as an array of bytes.
+    let state: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(state_path).unwrap()).unwrap();
+    let files: std::collections::BTreeMap<String, Option<Vec<u8>>> =
+        serde_json::from_value(state["clients"][CLIENT]["files"].clone()).unwrap();
+    files
+        .into_values()
+        .flatten()
+        .map(text)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]
@@ -128,7 +184,7 @@ fn adding_and_removing_routes_round_trips_byte_for_byte() {
     assert_eq!(providers.get("tufu"), original_providers.get("tufu"));
     let claude = providers.get("aihelper-claude").unwrap();
     assert_eq!(claude.get("api").unwrap(), "anthropic-messages");
-    assert_eq!(claude.get("baseURL").unwrap(), "https://bob-api.com/");
+    assert_eq!(claude.get("baseURL").unwrap(), "https://api.bob-api.com/");
     assert_eq!(claude.get("apiKeyEnv").unwrap(), "AIHELPER_CLAUDE_API_KEY");
     assert_eq!(
         model_ids(providers.get("aihelper-cn").unwrap()),
@@ -140,7 +196,7 @@ fn adding_and_removing_routes_round_trips_byte_for_byte() {
             .unwrap()
             .get("baseURL")
             .unwrap(),
-        "https://bob-api.com/v1"
+        "https://api.bob-api.com/v1"
     );
     assert_eq!(
         build_default_model(&value),
@@ -395,20 +451,26 @@ fn credentials_with_crlf_and_non_mapping_root() {
 
 #[test]
 fn base_urls_are_normalized_per_protocol() {
-    for input in [
-        None,
-        Some(""),
-        Some("https://bob-api.com"),
-        Some("https://bob-api.com/v1/"),
+    for (input, root) in [
+        (None, "https://api.bob-api.com"),
+        (Some(""), "https://api.bob-api.com"),
+        (
+            Some("https://api.bob-api.com/v1/"),
+            "https://api.bob-api.com",
+        ),
+        (Some("https://bob-api.com"), "https://bob-api.com"),
+        (Some("https://bob-api.com/v1/"), "https://bob-api.com"),
     ] {
         assert_eq!(
             DshRouteKind::Claude.normalize_base_url(input).unwrap(),
-            "https://bob-api.com/"
+            format!("{root}/")
         );
-        assert_eq!(
-            DshRouteKind::Domestic.normalize_base_url(input).unwrap(),
-            "https://bob-api.com/v1"
-        );
+        for kind in [DshRouteKind::Codex, DshRouteKind::Domestic] {
+            assert_eq!(
+                kind.normalize_base_url(input).unwrap(),
+                format!("{root}/v1")
+            );
+        }
     }
     assert!(DshRouteKind::Codex
         .normalize_base_url(Some("https://bob-api.com/ v1"))
@@ -565,7 +627,7 @@ fn route_validation_rejects_bad_input() {
     .unwrap();
     let spec = specs[0].1.as_ref().unwrap();
     assert_eq!(spec.models, vec!["gpt-6-sol", "gpt-6-luna"]);
-    assert_eq!(spec.base_url, "https://bob-api.com/v1");
+    assert_eq!(spec.base_url, "https://api.bob-api.com/v1");
 }
 
 #[test]
@@ -686,6 +748,11 @@ fn only_the_desktop_profile_is_used() {
     });
     std::fs::remove_dir_all(home.path().join("profiles/desktop")).unwrap();
     assert!(resolve_profile(home.path(), None).is_err());
+    std::fs::write(home.path().join("profiles/desktop"), b"not a profile").unwrap();
+    assert!(resolve_profile(home.path(), None)
+        .unwrap_err()
+        .to_string()
+        .contains("不是目录"));
 }
 
 #[test]
@@ -767,6 +834,60 @@ fn failed_patch_write_rolls_back_the_credentials() {
         CREDENTIALS
     );
     assert_eq!(std::fs::read_to_string(&patch_file).unwrap(), DESKTOP_PATCH);
+}
+
+#[test]
+fn repeated_save_refuses_read_only_targets_and_rolls_back_partial_writes() {
+    let home = make_home();
+    let patch = patch_path(home.path(), DEFAULT_PROFILE);
+    let backup = crate::safe_fs::backup_path(&patch);
+    let credentials = credentials_path(home.path());
+    let state = home.path().join("reset.json");
+    crate::reset::with_test_state_path(&state, || {
+        with_test_home(home.path(), || {
+            crate::credential_policy::register_managed_key(OTHER_KEY);
+            let save = |key: &str, model: &str| {
+                let mut route = update(DshRouteKind::Claude, &[model]);
+                route.api_key = key.into();
+                set_dsh_routes(DshRoutesPayload {
+                    profile: None,
+                    routes: vec![route],
+                    default_model: None,
+                })
+            };
+            save(MANAGED_KEY, "claude-sonnet-5-5").unwrap();
+            let snapshot =
+                || [&patch, &backup, &credentials, &state].map(|path| std::fs::read(path).unwrap());
+            let before = snapshot();
+
+            for file in [&patch, &backup, &credentials] {
+                let writable = std::fs::metadata(file).unwrap().permissions();
+                let mut readonly = writable.clone();
+                readonly.set_readonly(true);
+                std::fs::set_permissions(file, readonly).unwrap();
+                let result = save(OTHER_KEY, "claude-opus-5-5");
+                std::fs::set_permissions(file, writable).unwrap();
+                assert!(result.unwrap_err().to_string().contains("只读"));
+                assert_eq!(snapshot(), before);
+            }
+
+            // Fail after the patch backup and credentials have both changed.
+            TEST_FAIL_WRITE.with(|target| *target.borrow_mut() = Some(patch.clone()));
+            let result = save(OTHER_KEY, "claude-opus-5-5");
+            TEST_FAIL_WRITE.with(|target| *target.borrow_mut() = None);
+            assert!(result.unwrap_err().to_string().contains("测试注入"));
+            assert_eq!(snapshot(), before);
+            assert!(!crate::safe_fs::backup_path(&credentials).exists());
+
+            save(OTHER_KEY, "claude-opus-5-5").unwrap();
+            let config = get_dsh_config(None).unwrap();
+            assert_eq!(config.routes[0].api_key, OTHER_KEY);
+            assert_eq!(config.routes[0].models, vec!["claude-opus-5-5"]);
+            crate::reset::restore_client_for_test(CLIENT).unwrap();
+            assert_eq!(std::fs::read_to_string(&patch).unwrap(), DESKTOP_PATCH);
+            assert_eq!(std::fs::read_to_string(&credentials).unwrap(), CREDENTIALS);
+        })
+    });
 }
 
 #[test]
@@ -856,7 +977,7 @@ fn official_deepseek_routes_and_login_are_left_alone() {
     assert!(!lock::lock_path(&patch_path).exists());
 
     // AI Helper's reset state never holds the official login or keys.
-    let saved = std::fs::read_to_string(&state_file).unwrap();
+    let saved = snapshot_text(&state_file);
     for secret in [
         "fake-account-token",
         "sk-fake-official",
@@ -948,6 +1069,137 @@ fn reset_of_unchanged_credentials_keeps_the_records() {
         std::fs::read_to_string(&credentials_path).unwrap(),
         CREDENTIALS
     );
+}
+
+#[test]
+fn reconfiguring_only_the_model_after_snapshot_loss_still_resets_the_key() {
+    let home = make_home();
+    let state = home.path().join("reset.json");
+    crate::reset::with_test_state_path(&state, || {
+        with_test_home(home.path(), || {
+            let save = |model: &str| {
+                set_dsh_routes(DshRoutesPayload {
+                    profile: None,
+                    routes: vec![update(DshRouteKind::Claude, &[model])],
+                    default_model: None,
+                })
+                .unwrap();
+            };
+            save("claude-sonnet-5-5");
+            std::fs::remove_file(&state).unwrap();
+            save("claude-opus-5-5");
+            assert!(!snapshot_text(&state).contains(MANAGED_KEY));
+            crate::reset::restore_client_for_test(CLIENT).unwrap();
+        });
+    });
+    assert_eq!(
+        std::fs::read_to_string(credentials_path(home.path())).unwrap(),
+        CREDENTIALS
+    );
+    assert_eq!(
+        std::fs::read_to_string(patch_path(home.path(), DEFAULT_PROFILE)).unwrap(),
+        DESKTOP_PATCH
+    );
+}
+
+#[test]
+fn reset_without_snapshot_clears_owned_routes_defaults_keys_and_backups() {
+    let home = make_home();
+    let patch = patch_path(home.path(), DEFAULT_PROFILE);
+    let credentials = credentials_path(home.path());
+    let state = home.path().join("reset.json");
+    let original = DESKTOP_PATCH.replace(
+        "    provider: bobapi\n    model: claude-sonnet-5\n",
+        "    provider: aihelper-claude\n    model: claude-sonnet-5\n    reasoningEffort: high\n",
+    );
+    let routes = edit_patch(
+        Some(original.as_bytes()),
+        &PatchEdit {
+            routes: ALL_KINDS
+                .into_iter()
+                .map(|kind| route_set(kind, &["model"]))
+                .collect(),
+            default_model: DefaultEdit::Keep,
+        },
+    )
+    .unwrap();
+    let refs = ALL_KINDS.map(|kind| (kind.key_ref().into(), Some(ystr("fake-key"))));
+    let keys = edit_credentials(Some(CREDENTIALS.as_bytes()), &refs).unwrap();
+    for (path, raw) in [(&patch, routes), (&credentials, keys)] {
+        std::fs::write(path, &raw).unwrap();
+        std::fs::write(crate::safe_fs::backup_path(path), raw).unwrap();
+    }
+
+    crate::reset::with_test_state_path(&state, || {
+        with_test_home(home.path(), || {
+            let result = crate::reset::restore_client(CLIENT, None).unwrap();
+            assert_eq!(result.clients[0].status, "cleaned");
+            assert!(!reset_without_baseline().unwrap());
+        })
+    });
+
+    for path in [&patch, &crate::safe_fs::backup_path(&patch)] {
+        let doc = parse(&std::fs::read(path).unwrap());
+        let providers = providers_of(&doc).unwrap();
+        assert_eq!(
+            providers,
+            providers_of(&parse(DESKTOP_PATCH.as_bytes())).unwrap()
+        );
+        assert!(default_config_of(&doc).is_none());
+    }
+    for path in [&credentials, &crate::safe_fs::backup_path(&credentials)] {
+        assert_eq!(std::fs::read_to_string(path).unwrap(), CREDENTIALS);
+    }
+    assert_eq!(
+        std::fs::read_to_string(patch_path(home.path(), "core-020")).unwrap(),
+        EMPTY_PATCH
+    );
+}
+
+#[test]
+fn reset_without_snapshot_keeps_unrelated_defaults_and_never_recovers_a_login() {
+    let home = make_home();
+    let patch = patch_path(home.path(), DEFAULT_PROFILE);
+    let credentials = credentials_path(home.path());
+    let backup = crate::safe_fs::backup_path(&credentials);
+    let original = DESKTOP_PATCH.replace("provider: bobapi", "provider: aihelper-personal");
+    std::fs::write(&patch, &original).unwrap();
+    std::fs::remove_file(&credentials).unwrap();
+    std::fs::write(
+        &backup,
+        CREDENTIALS.replace("refs:\n", "refs:\n  AIHELPER_CN_API_KEY: fake\n"),
+    )
+    .unwrap();
+
+    assert!(with_test_home(home.path(), reset_without_baseline).unwrap());
+    assert_eq!(std::fs::read_to_string(&patch).unwrap(), original);
+    assert_eq!(std::fs::read_to_string(backup).unwrap(), CREDENTIALS);
+    assert!(!credentials.exists());
+    assert!(!crate::safe_fs::backup_path(&patch).exists());
+
+    let missing = home.path().join("missing");
+    assert!(!with_test_home(&missing, reset_without_baseline).unwrap());
+    assert!(!missing.exists());
+}
+
+#[test]
+fn reset_without_snapshot_preflights_credentials_before_modifying_the_patch() {
+    let home = make_home();
+    let patch = patch_path(home.path(), DEFAULT_PROFILE);
+    let credentials = credentials_path(home.path());
+    let original = DESKTOP_PATCH.replace("provider: bobapi", "provider: aihelper-cn");
+    std::fs::write(&patch, &original).unwrap();
+    let keys = CREDENTIALS.replace("refs:\n", "refs:\n  AIHELPER_CN_API_KEY: fake\n");
+    std::fs::write(&credentials, &keys).unwrap();
+    let writable = std::fs::metadata(&credentials).unwrap().permissions();
+    let mut readonly = writable.clone();
+    readonly.set_readonly(true);
+    std::fs::set_permissions(&credentials, readonly).unwrap();
+    let error = with_test_home(home.path(), reset_without_baseline).unwrap_err();
+    std::fs::set_permissions(&credentials, writable).unwrap();
+    assert!(error.to_string().contains("只读"));
+    assert_eq!(std::fs::read_to_string(patch).unwrap(), original);
+    assert_eq!(std::fs::read_to_string(credentials).unwrap(), keys);
 }
 
 #[test]
@@ -1090,6 +1342,42 @@ fn single_key_save_rewrites_every_managed_route_with_the_same_key() {
 }
 
 const OTHER_KEY: &str = "sk-fake-dsh-other-group";
+
+#[test]
+fn configured_routes_switch_key_and_default_on_protocol_overlap() {
+    let home = make_home();
+    let state = tempfile::tempdir().unwrap();
+    crate::reset::with_test_state_path(&state.path().join("reset.json"), || {
+        with_test_home(home.path(), || {
+            set_dsh_config(single_key(
+                &["claude-sonnet-5-5"],
+                Some("claude-sonnet-5-5"),
+            ))
+            .unwrap();
+            crate::credential_policy::register_managed_key(OTHER_KEY);
+            let mut next = single_key(&["glm-5.3", "claude-opus-5-5"], Some("glm-5.3"));
+            next.api_key = OTHER_KEY.into();
+            set_dsh_config(next).unwrap();
+
+            let config = get_dsh_config(None).unwrap();
+            assert_eq!(
+                config.default_model,
+                Some(DshDefaultModel {
+                    provider: "aihelper-cn".into(),
+                    model: "glm-5.3".into()
+                })
+            );
+            for kind in [DshRouteKind::Claude, DshRouteKind::Domestic] {
+                let route = config.routes.iter().find(|r| r.kind == kind).unwrap();
+                assert!(route.configured);
+                assert_eq!(route.api_key, OTHER_KEY);
+                assert_eq!(route.api, kind.api());
+                assert_eq!(route.key_ref, kind.key_ref());
+                assert_eq!(route.base_url, kind.normalize_base_url(None).unwrap());
+            }
+        })
+    });
+}
 
 #[test]
 fn saving_another_key_keeps_routes_of_the_first_key() {

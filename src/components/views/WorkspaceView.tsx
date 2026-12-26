@@ -26,6 +26,8 @@ const DshPanel = lazy(() => import("../DshPanel").then((m) => ({ default: m.DshP
 interface WorkspaceViewProps {
   activeTool: AgentTool;
   onSelectTool: (tool: AgentTool) => void;
+  onSelectGroup: (tool: AgentTool) => void;
+  configRevision: number;
   onOpenEnvironmentCheck?: () => void;
   /** 打开「加入社群」弹窗 */
   onOpenCommunity?: () => void;
@@ -78,6 +80,8 @@ const TOOLS: {
 export function WorkspaceView({
   activeTool,
   onSelectTool,
+  onSelectGroup,
+  configRevision,
   onOpenEnvironmentCheck,
   onOpenCommunity,
 }: WorkspaceViewProps) {
@@ -92,6 +96,7 @@ export function WorkspaceView({
     onSelectTool(tool);
     setViewMode("detail");
   };
+  const selectCurrentGroup = () => onSelectGroup(activeTool);
 
   return (
     <div className="w-full flex-1 flex flex-col min-h-0 h-full">
@@ -219,20 +224,21 @@ export function WorkspaceView({
               transition={{ duration: 0.2 }}
               className="w-full flex-1 min-h-0 overflow-y-auto"
             >
-              <Suspense fallback={<PanelFallback />}>
-              {activeTool === "chatgpt" ? (
-                <ChatGPTPanel />
-              ) : activeTool === "claude" ? (
-                <ClaudePanel />
-              ) : activeTool === "workbuddy" ? (
-                <WorkbuddyPanel />
-              ) : activeTool === "acciowork" ? (
-                <AccioWorkPanel />
-              ) : activeTool === "dsh" ? (
-                <DshPanel />
-              ) : (
-                <CursorPanel />
-              )}
+              {/* 核验成功后仅重新加载配置面板，分组窗口继续显示本次结果。 */}
+              <Suspense key={configRevision} fallback={<PanelFallback />}>
+                {activeTool === "chatgpt" ? (
+                  <ChatGPTPanel onSelectGroup={selectCurrentGroup} />
+                ) : activeTool === "claude" ? (
+                  <ClaudePanel onSelectGroup={selectCurrentGroup} />
+                ) : activeTool === "workbuddy" ? (
+                  <WorkbuddyPanel onSelectGroup={selectCurrentGroup} />
+                ) : activeTool === "acciowork" ? (
+                  <AccioWorkPanel onSelectGroup={selectCurrentGroup} />
+                ) : activeTool === "dsh" ? (
+                  <DshPanel onSelectGroup={selectCurrentGroup} />
+                ) : (
+                  <CursorPanel onSelectGroup={selectCurrentGroup} />
+                )}
               </Suspense>
             </motion.div>
           )}

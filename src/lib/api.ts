@@ -134,7 +134,7 @@ function previewScenarioResponse(
             value: {
               config_exists: true,
               config_path: "~/.claude/settings.json",
-              base_url: "https://bob-api.com",
+              base_url: "https://api.bob-api.com",
               api_key: "preview-key",
               model: "claude-sonnet-5-5",
               is_installed: true,
@@ -150,7 +150,7 @@ function previewScenarioResponse(
             value: {
               config_exists: true,
               config_path: "~/.workbuddy/models.json",
-              base_url: "https://bob-api.com/v1",
+              base_url: "https://api.bob-api.com/v1",
               api_key: "preview-key",
               model: "glm-5.3",
               configured_models: [PREVIEW_WORKBUDDY_MODEL],
@@ -163,7 +163,7 @@ function previewScenarioResponse(
             value: {
               config_exists: true,
               config_path: "~/.ai-helper/accio_config.json",
-              base_url: "https://bob-api.com/",
+              base_url: "https://api.bob-api.com/",
               api_key: "preview-key",
               model: "glm-5.3",
               bridge_port: 8787,
@@ -297,7 +297,7 @@ function mockSkillAction(args: Record<string, unknown> | undefined, install: boo
 }
 
 const PREVIEW_WORKBUDDY_MODEL: WorkbuddyModelItem = {
-  id: "glm-5.3", name: "glm-5.3", vendor: "Custom", url: "https://bob-api.com/v1",
+  id: "glm-5.3", name: "glm-5.3", vendor: "Custom", url: "https://api.bob-api.com/v1",
   api: "openai-responses", apiKey: "preview-key",
 };
 
@@ -312,6 +312,14 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
   if (scenario) {
     const override = previewScenarioResponse(scenario, cmd, _args);
     if (override) return override.value as T;
+  } else if ([
+    "set_claude_config", "set_codex_config", "set_workbuddy_config", "sync_workbuddy_models",
+    "delete_workbuddy_model", "set_accio_config", "set_cursor_config", "set_dsh_config",
+    "patch_cursor_client", "restore_cursor_client", "apply_api_key_to_agents",
+    "save_app_paths", "start_cursor_bridge", "stop_cursor_bridge", "start_accio_bridge", "stop_accio_bridge",
+  ].includes(cmd)) {
+    // 只有显式启用的开发场景允许模拟保存。浏览器没有桌面端的磁盘写入与校验能力。
+    throw new Error("浏览器预览无法写入本机配置，请在桌面端操作。");
   }
   switch (cmd) {
     case "list_skill_catalog":
@@ -329,7 +337,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         config_exists: true,
         config_path: "~/.codex/config.toml",
-        url: "https://bob-api.com",
+        url: "https://api.bob-api.com",
         api_key: "",
         model: "gpt-5.6-sol",
       } as unknown as T;
@@ -337,7 +345,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         config_exists: true,
         config_path: "~/.claude/settings.json",
-        url: "https://bob-api.com",
+        url: "https://api.bob-api.com",
         api_key: "",
         model: "claude-sonnet-5-5",
       } as unknown as T;
@@ -372,7 +380,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
           key_ref: kind === "domestic" ? "AIHELPER_CN_API_KEY" : `AIHELPER_${kind.toUpperCase()}_API_KEY`,
           configured: false,
           api_key: "",
-          base_url: kind === "claude" ? "https://bob-api.com/" : "https://bob-api.com/v1",
+          base_url: kind === "claude" ? "https://api.bob-api.com/" : "https://api.bob-api.com/v1",
           models: [],
         })),
         default_model: null,
@@ -410,7 +418,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         config_exists: true,
         config_path: "~/.ai-helper/accio_config.json",
-        base_url: "https://bob-api.com/",
+        base_url: "https://api.bob-api.com/",
         api_key: "",
         model: "claude-3-7-sonnet",
         bridge_port: 8787,
@@ -422,7 +430,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       } as unknown as T;
     case "get_cursor_config":
       return {
-        base_url: "https://bob-api.com",
+        base_url: "https://api.bob-api.com",
         api_key: "",
         model: "claude-3-7-sonnet",
         config_exists: true,
@@ -435,7 +443,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
       return {
         id: 1,
         name: String(_args?.name ?? "预览令牌"),
-        key: "preview-token",
+        key: "sk-preview-token",
         status: 1,
         expired_time: -1,
         unlimited_quota: true,
@@ -450,13 +458,14 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
           "WorkBuddy",
           "Accio Work",
           "Cursor",
+          "DeepSeek Harness",
         ].map((client) => ({
           client,
           status: "skipped",
           message: "预览模式：未修改本机配置",
         })),
         warnings: ["当前是浏览器预览，未修改本机客户端文件。"],
-        requires_restart: true,
+        requires_restart: false,
       } as unknown as T;
     case "restore_client_to_official":
       return {
@@ -503,6 +512,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
             ],
           },
           { client: "WorkBuddy", action: "skip", reason: "预览模式：未读取本机配置" },
+          { client: "DeepSeek Harness", action: "skip", reason: "预览模式：未读取本机配置" },
           {
             client: "Accio Work",
             action: "remove_owned",
@@ -765,8 +775,9 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     case "delete_user_token":
     case "update_user_token_status":
       return undefined as unknown as T;
-    case "get_token_auto_groups":
     case "get_user_available_groups":
+      return ["auto", "default", "svip"] as unknown as T;
+    case "get_token_auto_groups":
       return ["default", "svip", "SVIP-codex", "ClaudeCode Kiro-1", "Azure Gpt"] as unknown as T;
     case "get_user_usage_logs":
       return {
@@ -1050,17 +1061,17 @@ export async function classifyDshModels(models: string[]): Promise<DshModelRoute
 export interface WorkbuddySyncResult {
   /** 写入（或更新）了的模型 */
   written: string[];
-  /** 用户自己配过同名模型，没有覆盖 */
+  /** 兼容旧版后端返回的未写入模型 */
   skipped: string[];
-  /** 以前写入、这次分组里已经没有的模型，已清掉 */
+  /** 完整替换时从自定义列表移除的模型 */
   removed: string[];
 }
 
-/** 一键配置：一次写入默认模型和分组里的其余模型，并清掉过期的旧模型 */
+/** 只有确认拿到完整列表后，才允许替换全部自定义模型。 */
 export async function syncWorkbuddyModels(
   payload: WorkbuddySavePayload,
   extraModels: string[],
-  prune = true,
+  prune = false,
 ): Promise<WorkbuddySyncResult> {
   return invoke<WorkbuddySyncResult>("sync_workbuddy_models", { payload, extraModels, prune });
 }
@@ -1274,12 +1285,24 @@ export async function setAccioConfig(config: AccioConfig): Promise<void> {
   return invoke("set_accio_config", { config });
 }
 
+async function checkBridgeStatus(client: "Accio Work" | "Cursor", expectedPort: number | null) {
+  const status = await (client === "Cursor" ? getCursorBridgeStatus() : getAccioBridgeStatus());
+  if (expectedPort === null) {
+    if (status?.is_running !== false) throw new Error(`未能确认 ${client} 连接服务已停止`);
+  } else if (!expectedPort || !status?.is_running || status.port !== expectedPort) {
+    throw new Error(`${client} 连接服务未在预期地址运行`);
+  }
+}
+
 export async function startAccioBridge(port?: number): Promise<number> {
-  return invoke<number>("start_accio_bridge", { port });
+  const boundPort = await invoke<number>("start_accio_bridge", { port });
+  await checkBridgeStatus("Accio Work", boundPort);
+  return boundPort;
 }
 
 export async function stopAccioBridge(): Promise<void> {
-  return invoke<void>("stop_accio_bridge");
+  await invoke<void>("stop_accio_bridge");
+  await checkBridgeStatus("Accio Work", null);
 }
 
 export async function getAccioBridgeStatus(): Promise<AccioBridgeStatus> {
@@ -1331,11 +1354,14 @@ export async function setCursorConfig(config: CursorConfig): Promise<void> {
 }
 
 export async function startCursorBridge(port?: number): Promise<number> {
-  return invoke<number>("start_cursor_bridge", { port });
+  const boundPort = await invoke<number>("start_cursor_bridge", { port });
+  await checkBridgeStatus("Cursor", boundPort);
+  return boundPort;
 }
 
 export async function stopCursorBridge(): Promise<void> {
-  return invoke<void>("stop_cursor_bridge");
+  await invoke<void>("stop_cursor_bridge");
+  await checkBridgeStatus("Cursor", null);
 }
 
 export async function getCursorBridgeStatus(): Promise<CursorBridgeStatus> {
@@ -1644,11 +1670,16 @@ export async function setSelectedToken(
   });
 }
 
+export interface AgentSyncResult {
+  results: Record<string, boolean>;
+  errors: Record<string, string>;
+}
+
 export async function applyApiKeyToAgents(
   apiKey: string,
   targets: string[] = ["chatgpt", "claude", "workbuddy", "acciowork", "cursor"],
-): Promise<Record<string, boolean>> {
-  return invoke<Record<string, boolean>>("apply_api_key_to_agents", {
+): Promise<AgentSyncResult> {
+  return invoke<AgentSyncResult>("apply_api_key_to_agents", {
     apiKey,
     targets,
   });

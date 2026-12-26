@@ -60,6 +60,7 @@ dependencies = [
  "minisign-verify",
  "once_cell",
  "opener",
+ "plist",
  "prost",
  "regex-lite",
  "reqwest 0.12.28",
@@ -85,6 +86,7 @@ dependencies = [
  "trash",
  "winapi",
  "winreg 0.52.0",
+ "zip",
 ]
 
 [[package]]
@@ -1608,6 +1610,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "07bbe89c50d7a535e539b8c17bc0b49bdb77747034daa8087407d655f3f7cc1d"
 dependencies = [
  "futures-core",
+ "futures-sink",
 ]
 
 [[package]]
@@ -4242,6 +4245,7 @@ dependencies = [
  "bytes",
  "cookie",
  "cookie_store",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",
@@ -7675,6 +7679,7 @@ checksum = "caa8cd6af31c3b31c6631b8f483848b91589021b28fffe50adada48d4f4d2ed1"
 dependencies = [
  "arbitrary",
  "crc32fast",
+ "flate2",
  "indexmap 2.13.0",
  "memchr",
 ]

@@ -4,7 +4,7 @@
   <img src="./public/brand-logo.png" alt="Bob AI Helper logo" width="220" />
 </p>
 
-<h1 align="center">Bob AI Helper — 一键配置 Cursor、Claude Code、ChatGPT 的 API 地址、Key 与模型</h1>
+<h1 align="center">Bob AI Helper — 按 Bob API 分组配置 Cursor、Claude Code、ChatGPT 等客户端</h1>
 
 <p align="center">
   开源免费的 AI 编程客户端配置管理工具 · Windows / macOS
@@ -29,7 +29,7 @@
   <a href="https://github.com/TF49/AI-Helper/issues">🐞 问题反馈</a>
 </p>
 
-**Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源、免费使用的桌面工具，用于在 Windows 和 macOS 上统一配置 Cursor、Claude Code、OpenAI Codex CLI、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。** 它会自动探测已安装的客户端，写入各自的本地配置文件，发起真实的流式连通性测试，并在需要时重启客户端；对于不直接支持第三方 OpenAI 兼容接口的 Cursor 和 Accio Work，AI Helper 通过内置的本地 Bridge 接入自定义模型；对于 DeepSeek Harness，AI Helper 把一个 API Key 下的模型按协议自动分流到 Claude、GPT 和国产模型三条路由。
+**Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的免费桌面工具。** 登录 Bob API 后，为已安装的客户端选一个分组，AI Helper 会读取可用模型、写入设置并复核本地配置。Cursor 和 Accio Work 使用内置的本地 Bridge。DeepSeek Harness 按协议自动分配 Claude、GPT 和国产模型。
 
 - **当前版本**：<!--ver-->v1.0.94<!--/ver-->（<!--date-->2026-12-22<!--/date-->）
 - **支持平台**：Windows 10 / 11 x64（需要 Microsoft Edge WebView2 Runtime）；macOS 11+，Apple Silicon 与 Intel 分别构建
@@ -40,10 +40,10 @@
 > 名称说明：本项目与 Discourse 的 “AI Helper” 插件以及同名浏览器扩展无关。这里的 Bob AI Helper（简称 AI Helper）指发布在 helper.bob-api.com 与 github.com/TF49/AI-Helper 的桌面配置工具。维护者、与 Bob API 的关系以及分组名称说明见 [关于页](https://helper.bob-api.com/about.html)。
 
 <p align="center">
-  <img src="./README.png" alt="AI Helper 主界面：Agent 矩阵与一键配置，支持 Cursor、Claude Code、ChatGPT、WorkBuddy、Accio Work 和 DeepSeek Harness" width="1040" />
+  <img src="./README.png" alt="AI Helper 主界面：Agent 矩阵与分组配置，支持 Cursor、Claude Code、ChatGPT、WorkBuddy、Accio Work 和 DeepSeek Harness" width="1040" />
 </p>
 
-<p align="center"><sub>AI Helper 工作台：Agent 矩阵与一键配置</sub></p>
+<p align="center"><sub>AI Helper 工作台：Agent 矩阵与分组配置</sub></p>
 
 ## 目录
 
@@ -64,22 +64,22 @@
 - 🖱️ 想让 **Cursor 使用 glm-5.3 等第三方模型**，但 Cursor 只改 OpenAI Base URL 接不上。
 - 🟠 需要给 **Claude Code 切换 API 地址和模型**（`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`），不想手动编辑 `~/.claude/settings.json`。
 - 🐳 想让 **DeepSeek Harness 桌面版接入 Claude、GPT 和国产模型**，不想手动编辑 `~/.dsh` 下的 YAML 配置。
-- 🔄 同时使用多个 AI 编程客户端，经常更换 API Key 或模型，希望一次改完并确认能连通。
-- 🧪 配置后客户端报错，需要用真实流式请求确认是地址、Key 还是模型的问题。
+- 🔄 同时使用多个 AI 编程客户端，希望选择一次分组就能逐款配置和核对。
+- 🧪 担心软件覆盖已写入的设置，希望自动检查本地文件里的地址、密钥和模型。
 
 ## 支持的客户端与配置文件
 
 | 客户端              | AI Helper 提供的能力                                                                                      | 配置位置                                |
 | ------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| 🟠 Claude Code      | 探测 CLI，写入 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`，流式测试，启动与重启      | `~/.claude/settings.json`（`env` 字段） |
+| 🟠 Claude Code      | 探测 CLI，写入 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`，自动复核，启动与重启      | `~/.claude/settings.json`（`env` 字段） |
 | 🖱️ Cursor           | 通过本地 Connect-RPC / HTTP2 Bridge（默认 `127.0.0.1:8969`）接入自定义模型，客户端修补可还原              | `~/.ai-helper/cursor_config.json`       |
-| 🧩 WorkBuddy        | 维护多个模型，推荐模型置顶，保留用户手动添加的模型                                                        | `~/.workbuddy/models.json`              |
+| 🧩 WorkBuddy        | 选定分组后先备份再替换自定义模型列表，也可在面板中逐个编辑模型                                            | `~/.workbuddy/models.json`              |
 | ⚡ Accio Work       | 通过本地 Bridge（默认 `127.0.0.1:8787`）接入自定义模型，注入模型列表                                      | `~/.ai-helper/accio_config.json`        |
 | 🐳 DeepSeek Harness | 拉取 Key 下全部可对话模型，按协议写入 `aihelper-claude`（Anthropic Messages）、`aihelper-codex`（OpenAI Responses）、`aihelper-cn`（Chat Completions）三条路由；多个 Key 可并存；启动与重启 | `~/.dsh/profiles/desktop/cordis.patch.yml` 与 `.credentials.yaml`（设置了 `DSH_HOME` 时以其为准） |
-| ⌨️ OpenAI Codex CLI | 探测、配置、流式测试和启动，与 ChatGPT 桌面端共用配置 | `~/.codex/config.toml` |
-| 💬 ChatGPT Desktop  | 探测安装，写入自定义 `model_provider` 的 `base_url`、API Key 与模型，流式测试，启动与重启                 | `~/.codex/config.toml`                  |
+| ⌨️ OpenAI Codex CLI | 探测、配置、自动复核和启动，与 ChatGPT 桌面端共用配置 | `~/.codex/config.toml` |
+| 💬 ChatGPT Desktop  | 探测安装，写入自定义 `model_provider` 的 `base_url`、API Key 与模型，自动复核，启动与重启                 | `~/.codex/config.toml`                  |
 
-> WorkBuddy 同时兼容部分历史版本使用的 `~/.workbuddy-ai/models.json`，AI Helper 会识别实际配置位置。
+> AI Helper 默认读取 `~/.workbuddy/models.json`。如果本机只有旧版目录，就使用 `~/.workbuddy-ai/models.json`。即使清空整个模型列表，刷新或重启时也不会自动合并两个目录，或从 `.bak` 备份补回已删除的模型。
 
 ## 下载与安装
 
@@ -116,9 +116,9 @@ curl -fsSL https://raw.githubusercontent.com/d100000/AI-Helper/main/scripts/inst
 
 1. 选择适合当前系统的下载包或命令行安装方式。
 2. 打开 AI Helper，等待它检测已安装的客户端。安装在用户目录时，可以运行 `open "$HOME/Applications/AI Helper.app"`。
-3. 🔑 进入具体 Agent 面板，填写 API 地址、API Key 并选择模型；登录 Bob API 账号后也可以使用一键配置。
-4. 🧪 使用本分支构建的版本时，先保存配置，再按需点击软件卡片的「测试接口」检查已保存的地址、密钥和模型。旧版会在保存过程中进行测试。
-5. 🚀 Cursor 和 Accio Work 按面板提示启动本地 Bridge，然后启动或重启目标客户端。
+3. 登录 Bob API，在软件卡片上点「选择分组」。已配置的软件可点「切换分组」。要一次配置多款软件，点「批量选择分组」。
+4. 点击可用分组即开始配置。等待结果显示「配置成功」或「配置失败」。批量配置会逐款显示结果。
+5. 如果目标软件已在运行，重新打开它以载入新设置。
 
 ## 使用教程
 
@@ -133,24 +133,28 @@ curl -fsSL https://raw.githubusercontent.com/d100000/AI-Helper/main/scripts/inst
 
 ## 核心功能
 
-### Agent 矩阵与一键配置 🎛️
+### Agent 矩阵与分组配置 🎛️
 
-首页按客户端展示安装状态、当前密钥分组和模型。登录 Bob API 账号后，一键配置会为每个 Agent 选择（或自动创建）对应分组的 API Key，并同时写入推荐模型，避免只换 Key、保留旧模型导致 `model_not_found`：
+AI Helper 从当前账号读取可用分组，过滤不支持目标软件的分组。批量配置只显示所有目标软件都能使用的分组。只有账号开通了 `auto`，它才会出现在列表中。
 
-| Agent                    | 密钥分组          | 一键配置使用的推荐模型 |
-| ------------------------ | ----------------- | ---------------------- |
-| Claude Code / Cursor     | `Claude code Max` | `claude-sonnet-5-5`    |
-| ChatGPT / Codex CLI      | `Codex-不降质`    | `gpt-5.6-sol`          |
-| WorkBuddy / Accio Work   | `国产Token计划`   | `glm-5.3`              |
-| DeepSeek Harness         | `国产Token计划`   | 写入该 Key 下全部可对话模型，默认 `deepseek-v4.1-flash` |
+点击分组后，AI Helper 重新检查权限，优先复用这款软件在该组绑定的可用密钥，其次复用组内其他可用密钥。确认该组没有密钥时才尝试创建。组内密钥全部失效、账号权限不明、目录不完整或没有兼容模型时，停止写入并保留原配置。
 
-「分组」是 Bob API 账号下给 API Key 归类的名称，不是模型名；账号下缺少对应分组的 Key 时会自动创建。详见 [分组说明](https://helper.bob-api.com/about.html#groups)。
+新配置固定使用 `https://api.bob-api.com`，根据客户端协议补齐路径。AI Helper 自动获取密钥可用的对话模型，优先匹配下表的推荐项。推荐项不在目录中时，从该组可用的兼容模型中选择。
 
-批量部署时会逐个 Agent 输出日志、进度和结果；WorkBuddy 只把推荐模型移到首位，不删除其他手动添加的模型。
+| Agent | 推荐模型 |
+| --- | --- |
+| Claude Code / Cursor | `claude-sonnet-5-5` |
+| ChatGPT / Codex CLI | `gpt-5.6-sol` |
+| WorkBuddy / Accio Work | `glm-5.3` |
+| DeepSeek Harness | 写入该密钥下的可对话模型，优先选择 `deepseek-v4.1-flash` |
 
-### 节点选择、模型发现与流式测试 🔌
+**WorkBuddy 会先备份再替换全部自定义模型**，其中包含其他服务商的自定义条目。要只改一个已有模型，可在「本地管理」中编辑。DeepSeek Harness 会按协议同步分组目录，保留官方账号和用户自建路由。
 
-每个配置面板都可以选择 BobAPI 官方节点（`https://bob-api.com`）或 TaijiAI 加速节点（备用线路），填写 API Key 和模型，并可从节点读取模型列表。连通性测试会按模型选择 Messages、Responses 或 Chat Completions 协议发起真实流式请求，返回 HTTP 状态、首包时间和常见错误的排查提示。API 地址或 Key 变化时，模型缓存按来源隔离。
+### 自动核对本地设置
+
+写入后最多回读三轮。只有连续两轮读到的地址、密钥、模型和对应的路由或桥接设置都符合预期，软件才会显示「配置成功」。失败时显示原因。批量操作中重新选择分组只重试失败的软件。
+
+自动核对不发送计费的对话请求。配置成功表示本地设置已生效，实际调用还取决于上游服务、账号额度和客户端是否已重新载入配置。
 
 ### Cursor 本地 Bridge 🌉
 
@@ -200,18 +204,17 @@ macOS 会从本仓库的 GitHub Releases 检查适合当前芯片的新构建，
 
 ```mermaid
 flowchart LR
-    A[选择 Agent] --> B{配置方式}
-    B -->|一键配置| C[选择分组 API Key]
-    B -->|手动配置| D[填写地址、Key 与模型]
-    C --> E[匹配推荐模型]
-    D --> F[确认凭据目标]
-    E --> G[安全写入本地配置]
-    F --> G
-    G --> H[流式连通性测试]
-    H --> I{需要 Bridge?}
-    I -->|Cursor / Accio| J[启动本地 Bridge]
-    I -->|否| K[启动或重启客户端]
-    J --> K
+    A[选择软件或批量配置] --> B[获取账号可用分组]
+    B --> C[选择分组]
+    C --> D[检查权限并准备分组密钥]
+    D --> E{完整目录中有兼容模型}
+    E -->|否| F[停止写入并显示原因]
+    E -->|是| G[匹配模型并写入本机]
+    G --> H[按需连接本地 Bridge]
+    H --> I{连续两次核对一致}
+    I -->|是| J[配置成功]
+    I -->|否| K[配置失败]
+
 ```
 
 </details>
@@ -222,9 +225,10 @@ AI Helper 会修改本地 Agent 配置，因此写入和凭据流向是项目的
 
 - 🔐 **系统级凭据保护**：Windows 使用 DPAPI，macOS 和 Linux 使用 Keychain / Secret Service 保护会话信息与缓存的明文 Key，不在应用目录维护自有明文密钥文件。
 - 🛡️ **凭据出口策略**：所有请求仅走 HTTPS；从 Bob API 账号获取的 Key 只能发往 Bob API 官方域名，携带凭据的请求不跟随重定向，本地回环地址按 Bridge 场景单独处理。
-- 💾 **原子写入与恢复**：配置写入使用文件锁、临时文件替换和备份恢复，降低中断造成配置损坏的风险。
-- 🧩 **保留用户配置**：ChatGPT、Claude Code 和 WorkBuddy 采用合并写入，只更新 API 地址、Key 和模型相关字段。DeepSeek Harness 只管理 `aihelper-*` 路由和 `AIHELPER_*` 密钥引用，你的自建路由、`records`、注释、`!!js` 标签以及 DeepSeek 官方账号和官方 API Key 路由都原样保留，且只改动 `desktop` 配置档。
-- ♻️ **一键恢复客户端原生配置**：设置页可停止 Cursor / Accio Bridge、还原 Cursor 补丁，并把 ChatGPT、Claude Code、WorkBuddy 与 DeepSeek Harness（托管路由和密钥引用）恢复到 AI Helper 首次修改前的快照（保存在 `~/.ai-helper/reset_state.json`）。没有快照的旧版本只清理可识别的受管配置。
+- 💾 **写入后校验**。每次修改配置后，AI Helper 都会重新打开本地文件核对内容，删除时会确认文件已不存在。权限不足、写入失败或回读不一致时，界面会提示受影响的客户端和原因。
+- 🧩 **保留用户配置**。ChatGPT 和 Claude Code 采用合并写入，只更新 API 地址、Key 和模型相关字段。WorkBuddy 替换自定义模型列表时会保留内置模型、会话和其他设置。DeepSeek Harness 只管理 `aihelper-*` 路由和 `AIHELPER_*` 密钥引用，你的自建路由、`records`、注释、`!!js` 标签以及 DeepSeek 官方账号和官方 API Key 路由都原样保留，且只改动 `desktop` 配置档。
+- ♻️ **恢复为官方**。Codex / ChatGPT、Claude Code、WorkBuddy 和 DeepSeek Harness 优先使用首次修改前的快照（`~/.ai-helper/reset_state.json`）。没有快照时，移除能识别的 AI Helper 接入配置，让客户端使用内置默认值。原先就有的自定义服务地址可能随快照恢复，其他个人设置会保留。
+- **Cursor 恢复**。先尝试本机备份。macOS 上若无法在本地还原，AI Helper 会从 `downloads.cursor.com` 读取同版本安装包中缺少的文件，并与本机应用签名清单中的 SHA-256 校验值比对。无法确认版本或内容时会停止并提示原因。
 - 🌉 **本地 Bridge 防护**：Accio Work Bridge 使用实例令牌、Host / Origin 校验、速率限制与载荷上限。Cursor Bridge 在每条连接的第一个请求上根据对端端口找到发起进程，只接受与 AI Helper 属于同一系统用户的进程（Windows 比较进程令牌 SID，Linux 读取 `/proc/net/tcp`，macOS 使用 libproc），无法确认时一律拒绝，并叠加 Host / Origin 与 Content-Type 校验。
 - 📂 **Cursor Agent 工作区授权**：Agent 只以 Cursor 提供的工作区目录为根，拒绝磁盘根目录、用户主目录本身和 `~/.ai-helper`。读取无需授权；写入、替换、新建目录和删除必须先在 Cursor 面板的「Agent 工作区授权」中允许对应工作区（保存在 `~/.ai-helper/agent_workspaces.json`，可随时撤销）。删除只会移入系统回收站，任何 `.git` 目录都禁止修改。
 - 📡 **遥测加密传输**：客户端诊断与故障上报经 `https://monitor.bob-api.com` 以 HTTPS 发送。
@@ -266,7 +270,7 @@ AI Helper 会修改本地 Agent 配置，因此写入和凭据流向是项目的
 
 ### Bob AI Helper 是什么？
 
-Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，在 Windows 和 macOS 上统一配置 Cursor、Claude Code、OpenAI Codex CLI、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型，并负责连通性测试、本地 Bridge 和客户端启动。
+Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，在 Windows 和 macOS 上统一配置 Cursor、Claude Code、OpenAI Codex CLI、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型，并负责本地配置复核、本地 Bridge 和客户端启动。
 
 ### AI Helper 免费吗？
 
@@ -274,15 +278,15 @@ Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工�
 
 ### 可以连接哪些 API 节点？
 
-AI Helper 配合 Bob API 服务使用。各面板可选择 BobAPI 官方节点或 TaijiAI 加速节点（备用线路），手动填写 API Key 和模型即可，不需要登录（手动填写的 Key 首次用于某个节点时需点一次「确认用于此节点」）；从账号获取的 Key 和一键配置只能用于 BobAPI 官方节点。登录 Bob API 账号后还可以一键配置。
+分组配置固定使用 `https://api.bob-api.com`，登录和账号管理仍使用 Bob API 账号服务。
 
 ### API Key 会被上传吗？
 
-不会上传到 AI Helper。密钥保存在本机。账号密钥只发送到 BobAPI，使用 TaijiAI 需要手动输入另一个密钥并确认节点。会话凭据由 Windows DPAPI 或 macOS Keychain 保护。
+密钥保存在本机。账号密钥只发送到 Bob API，系统使用 Windows DPAPI 或 macOS 钥匙串保护会话凭据。
 
 ### 如何让 Cursor 使用 glm-5.3 等第三方模型？
 
-在 AI Helper 的 Cursor 面板填写 API 地址、Key 和模型并保存，AI Helper 会启动本地 Bridge（默认 `127.0.0.1:8969`）；再点击「接入 AI Helper」修补 Cursor 并注入自定义模型，重启 Cursor 后即可在模型列表中选择。详见 [Cursor 配置教程](https://helper.bob-api.com/guides/cursor-custom-model.html)。
+在 Cursor 卡片点「选择分组」，选取包含目标模型的分组。AI Helper 会自动匹配模型、启动本地 Bridge（默认 `127.0.0.1:8969`）并接入 Cursor。配置成功后重新打开 Cursor。
 
 <details>
 <summary>更多问题：Cursor Bridge、Claude Code、ChatGPT 桌面端、DeepSeek Harness、配置覆盖、托盘运行、macOS 提示“已损坏”</summary>
@@ -291,23 +295,23 @@ AI Helper 配合 Bob API 服务使用。各面板可选择 BobAPI 官方节点�
 
 Cursor 的部分通信使用 Connect-RPC / HTTP2 和内部消息格式，只修改 OpenAI Base URL 不能完整接入所有第三方模型。Bridge 负责请求、模型列表和流式响应之间的协议转换。
 
-### Claude Code 怎么切换 API 地址和模型？
+### Claude Code 的配置写在哪里？
 
 Claude Code 从 `~/.claude/settings.json` 的 `env` 字段读取 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN` 和 `ANTHROPIC_MODEL`。AI Helper 会合并写入这三个字段并保留其他设置。详见 [Claude Code 配置教程](https://helper.bob-api.com/guides/claude-code-custom-api.html)。
 
-### ChatGPT 桌面端和 Codex CLI 怎么配置自定义 API 地址？
+### ChatGPT 桌面端和 Codex CLI 共用哪些设置？
 
 ChatGPT 桌面端和 Codex CLI 共用 `~/.codex/config.toml`，读取其中的 `[model_providers.custom]`，并由顶层 `model_provider` 指向它。AI Helper 会自动写入服务地址和模型。Windows 上 Key 放进 `CUSTOM_OPENAI_API_KEY` 用户环境变量（`env_key`）。macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。
 
-每次覆盖已有配置时，`config.toml.bak` 只保留本次写入前的版本，可能含旧密钥，请勿分享。一键恢复使用首次修改前单独保存的快照。
+每次覆盖已有配置时，`config.toml.bak` 只保留本次写入前的版本，可能含旧密钥，请勿分享。一键恢复优先使用首次修改前单独保存的快照，避免把上一次的中转地址当作官方配置。
 
 ### 配置 DeepSeek Harness 会影响我的 DeepSeek 官方账号吗？
 
 不会。AI Helper 只配置 DeepSeek Harness 桌面版（`~/.dsh/profiles/desktop/cordis.patch.yml`，设置了 `DSH_HOME` 时以其为准），只写入 `aihelper-*` 路由和 `AIHELPER_*` 密钥引用。DeepSeek 官方账号登录、官方 API Key 路由（`api.deepseek.com`）和你自建的路由都原样保留。首次使用前请先启动一次 DeepSeek Harness 完成初始化，保存后重启即可看到新路由。详见 [DeepSeek Harness 配置教程](https://helper.bob-api.com/guides/deepseek-harness-custom-api.html)。
 
-### 一键配置会覆盖原有配置吗？
+### 选择分组会覆盖原有配置吗？
 
-只修改 API 地址、Key 和模型相关字段，其他配置保留。首次修改前会保存快照，可以在设置页一键恢复。WorkBuddy 中其他自定义模型不会被删除。
+AI Helper 会修改 API 地址、Key 和模型相关设置。WorkBuddy 获取到完整列表后会替换全部自定义模型。若要保留其他模型，请在 WorkBuddy 面板中单独编辑。需要还原时，可在设置页点击「恢复为官方」，使用 AI Helper 首次修改前保存的快照。
 
 ### 关闭 AI Helper 后 Bridge 会中断吗？
 

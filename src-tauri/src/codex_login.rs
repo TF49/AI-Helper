@@ -18,7 +18,7 @@ const LABEL: &str = "com.aihelper.app.chatgpt-environment";
 const FALLBACK_LABEL: &str = "com.aihelper.app.chatgpt-environment.managed";
 const OWNER: &str = "<!-- AI Helper ChatGPT login v1 -->";
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 struct Credential {
     url: String,
     key: String,
@@ -241,26 +241,29 @@ impl Change {
                 .as_ref()
                 .ok_or_else(|| AppError::Other("登录任务名称均被占用，已保留原文件".into()))?;
             let xml = agent_xml(exe, agent.label)?;
-            let json = serde_json::to_string(&Credential {
+            let credential = Credential {
                 url: url.into(),
                 key: key.into(),
                 original: previous
                     .map(|value| value.original)
                     .unwrap_or_else(|| change.old_session.clone()),
-            })?;
+            };
+            let json = serde_json::to_string(&credential)?;
             let reference = secret_storage::protect_secret_for(CodexLogin, &json)?;
             change.new_ref = Some(reference.clone());
-            let check = read_secret(&reference)?;
-            if check.url != url || check.key != key {
+            if read_secret(&reference)? != credential {
                 return Err(invalid());
             }
             safe_fs::atomic_write_locked(&change.paths.reference, reference.as_bytes())?;
             safe_fs::atomic_write_locked(&agent.path, xml.as_bytes())?;
-            if safe_fs::read_optional_no_recovery_locked(&agent.path)?.as_deref()
-                != Some(xml.as_bytes())
-                || change.paths.load()?.is_none_or(|(r, _)| r != reference)
+            if change
+                .paths
+                .load()?
+                .is_none_or(|(r, saved)| r != reference || saved != credential)
             {
-                return Err(invalid());
+                return Err(AppError::Other(
+                    "ChatGPT 登录凭据回读校验失败，请检查钥匙串权限后重试".into(),
+                ));
             }
             publish(key)
         })();
@@ -384,7 +387,9 @@ pub fn reset_locked<T>(
     restore: impl FnOnce() -> Result<T, AppError>,
 ) -> Result<T, AppError> {
     let paths = Paths::new(home);
-    if !paths.reference.try_exists()? && paths.agent()?.and_then(|agent| agent.previous).is_none() {
+    if safe_fs::read_optional_no_recovery_locked(&paths.reference)?.is_none()
+        && paths.agent()?.and_then(|agent| agent.previous).is_none()
+    {
         return restore();
     }
     let change = Change::install(home, &std::env::current_exe()?, "", "")?;
@@ -405,9 +410,8 @@ pub fn reset_locked<T>(
 }
 
 #[cfg(test)]
-pub fn simulate_login(home: &Path, config: &Path, key: &str) {
+pub fn simulate_login(home: &Path, config: &Path, url: &str, key: &str) {
     let exe = Path::new("/Applications/AI Helper.app/Contents/MacOS/ai-helper");
-    let url = "https://bob-api.com/v1";
     publish("old-session").unwrap();
     Change::install(home, exe, url, key).unwrap().commit();
     let paths = Paths::new(home);
@@ -423,6 +427,17 @@ pub fn simulate_login(home: &Path, config: &Path, key: &str) {
 mod tests {
     use super::*;
     #[test]
+    #[cfg(unix)]
+    fn missing_login_target_behind_a_symlink_is_not_an_absent_reference() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::create_dir_all(paths.reference.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("missing"), &paths.reference).unwrap();
+        assert!(reset_locked::<()>(dir.path(), || panic!("must not reset")).is_err());
+        assert!(paths.reference.is_symlink());
+    }
+
+    #[test]
     fn login_rotation_rollback_and_cleanup() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path();
@@ -433,7 +448,7 @@ mod tests {
         let url = "https://bob-api.com/v1";
         let raw = format!("model_provider='custom'\n[model_providers.custom]\nbase_url='{url}'\nenv_key='CUSTOM_OPENAI_API_KEY'\n");
         std::fs::write(&config, &raw).unwrap();
-        simulate_login(home, &config, "first-key");
+        simulate_login(home, &config, url, "first-key");
         let paths = Paths::new(home);
         let first = paths.load().unwrap().unwrap().0;
         assert!(Change::install(home, exe, url, "simulate-failure").is_err());

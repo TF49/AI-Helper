@@ -1,5 +1,5 @@
 import React from "react";
-import { Wrench, ShieldCheck, MessageSquare } from "lucide-react";
+import { Wrench, Layers, MessageSquare } from "lucide-react";
 import { AppPathsPanel } from "../AppPathsPanel";
 import { cn } from "../../lib/utils";
 
@@ -36,8 +36,8 @@ export const ToolsEnvironmentPanel: React.FC<ToolsEnvironmentPanelProps> = ({
             onClick={onOpenInitModal}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors cursor-pointer border border-blue-200/60 dark:border-blue-500/20 shadow-2xs"
           >
-            <ShieldCheck size={13} />
-            <span>环境初始化向导</span>
+            <Layers size={13} />
+            <span>批量选择分组</span>
           </button>
 
           <button

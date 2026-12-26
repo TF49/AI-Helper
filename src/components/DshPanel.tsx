@@ -8,10 +8,8 @@ import {
   ChevronRight,
   Cpu,
   Info,
-  KeyRound,
   Layers,
   Loader2,
-  Monitor,
   Plus,
   RefreshCw,
   Route,
@@ -24,13 +22,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { DeepSeekHarnessIcon } from "./BrandIcons";
 import { classifyDshModels, fetchDshModels, getDshConfig } from "../lib/api";
 import { ConfigPathBar } from "./ConfigPathBar";
-import { NodeCardSelector } from "./NodeCardSelector";
-import { ApiKeyInput } from "./ApiKeyInput";
+import { GroupConfigEntry, type GroupPanelProps } from "./GroupConfigEntry";
 import { ChannelGroupMonitor } from "./ChannelGroupMonitor";
 import { Label } from "./ui/label";
 import { cn } from "../lib/utils";
 import {
-  PRESET_URLS,
   type DshModelRoute,
   type DshRouteKind,
   type DshSavePayload,
@@ -44,7 +40,6 @@ import { StepIndicator, type StepDef } from "./StepIndicator";
 import { ConfigConfirmStep } from "./ConfigConfirmStep";
 import {
   DSH_BINDING_TOOL_ID,
-  DSH_QUICK_MODEL,
   dshCurrentSelection,
   dshNodeUrl,
 } from "../lib/dshQuickPayload";
@@ -109,7 +104,7 @@ const stepVariants = {
   }),
 };
 
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 2;
 
 function maskKey(key: string): string | undefined {
   if (!key) return undefined;
@@ -142,10 +137,15 @@ function defaultLabelOf(cfg: DshUIConfig | null | undefined): string {
   return `${current.model}（路由已失效）`;
 }
 
-export function DshPanel() {
+// 手动维护限于已保存的路由，缺少原地址时不得替换成账号网关。
+function savedRouteUrl(baseUrl: string) {
+  return baseUrl?.trim() ? dshNodeUrl(baseUrl) : "";
+}
+
+export function DshPanel({ onSelectGroup }: GroupPanelProps) {
   const [config, setConfig] = useState<DshUIConfig | null>(null);
   const [loading, setLoading] = useState(true);
-  const [url, setUrl] = useState<string>(PRESET_URLS[0]);
+  const [url, setUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   /** 已勾选写入 DeepSeek Harness 的模型 */
   const [models, setModels] = useState<string[]>([]);
@@ -154,8 +154,6 @@ export function DshPanel() {
   const [fetching, setFetching] = useState(false);
   /** 已用当前 Key / 节点拉取过模型列表 */
   const [fetchedFor, setFetchedFor] = useState<string | null>(null);
-  /** 当前勾选列表对应的 Key：换成另一个 Key 时按该 Key 重新挑选模型 */
-  const [modelsKey, setModelsKey] = useState("");
   const [customModel, setCustomModel] = useState("");
   /** 上次拉取时已不在该 Key 当前分组中的模型（分组在 bob-api 网页被切换后常见） */
   const [unavailable, setUnavailable] = useState<string[]>([]);
@@ -164,59 +162,48 @@ export function DshPanel() {
   /** 概览中各 Key 分组 / 可用模型的重新查询计数 */
   const [statusRefresh, setStatusRefresh] = useState(0);
   const [defaultChoice, setDefaultChoice] = useState<string>(KEEP_DEFAULT);
-  /**
-   * 默认模型是 AI Helper 自动预选的（非用户手动选择）：预选模型不在该 Key 的模型中时，
-   * 改用该 Key 可用的模型，而不是退回 DeepSeek Harness 内置默认（通常需要官方账号）
-   */
-  const [autoDefault, setAutoDefault] = useState(false);
-  /**
-   * replace：更换当前 Key，新 Key 接管被替换 Key 的路由；
-   * add：添加其它分组的 Key，与已接入的 Key 并存
-   */
-  const [keyMode, setKeyMode] = useState<"replace" | "add">("replace");
-  /** 本次向导中被替换的 Key（进入向导时的 Key）；添加模式或首次接入时为空 */
-  const [replaceKey, setReplaceKey] = useState("");
   const [routing, setRouting] = useState<DshModelRoute[]>([]);
   const [testModalOpen, setTestModalOpen] = useState(false);
 
   const [currentStep, setCurrentStep] = useState(0);
-  const [showSummary, setShowSummary] = useState(false);
+  const [showSummary, setShowSummary] = useState(true);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [maxStepReached, setMaxStepReached] = useState(0);
   const [configConfirmed, setConfigConfirmed] = useState(false);
 
-  const { group: apiKeyGroup, onBoundTokenChange } = useBoundTokenGroup(
+  const { group: apiKeyGroup } = useBoundTokenGroup(
     DSH_BINDING_TOOL_ID,
     apiKey,
   );
 
   const profile = config?.selected_profile || "";
   const configuredRoutes = (config?.routes ?? []).filter((r) => r.configured);
-  const anyConfigured = configuredRoutes.length > 0;
+  const anyConfigured = configuredRoutes.some((route) => route.models.length > 0);
   const fetchKey = `${url}::${apiKey.trim()}`;
   // 每个已接入的 Key 各自所属的分组与当前可用模型（只读，不改写绑定）
   const keyStatus = useDshKeyStatus(
-    configuredRoutes.map((r) => ({ url: dshNodeUrl(r.base_url), apiKey: r.api_key })),
+    configuredRoutes.filter((r) => r.base_url?.trim()).map((r) => ({ url: savedRouteUrl(r.base_url), apiKey: r.api_key })),
     statusRefresh,
   );
 
   // AI Helper 只配置 DeepSeek Harness 桌面版，固定读写 desktop 档案
-  const load = async (silent = false) => {
-    if (!silent) setLoading(true);
+  const load = async (afterSave = false) => {
+    if (!afterSave) setLoading(true);
     try {
       const cfg = await getDshConfig(null);
+      const current = dshCurrentSelection(cfg);
+      if (afterSave) {
+        if (cfg.read_error) throw new Error(cfg.read_error);
+        if (!current) throw new Error("重新读取时未找到已保存的模型路由");
+      }
       setConfig(cfg);
       if (cfg.read_error) {
         toast.warning(`DeepSeek Harness 配置读取不完整: ${cfg.read_error}`);
       }
-      const current = dshCurrentSelection(cfg);
-      setUrl(current?.url ?? PRESET_URLS[0]);
+      setUrl(current?.url ?? "");
       setApiKey(current?.apiKey ?? "");
       setModels(current?.models ?? []);
       setAvailable(current?.models ?? []);
-      setModelsKey(current?.apiKey.trim() ?? "");
-      setKeyMode("replace");
-      setReplaceKey(current?.apiKey.trim() ?? "");
       setFetchedFor(null);
       setCustomModel("");
       setUnavailable([]);
@@ -232,18 +219,15 @@ export function DshPanel() {
         cfg.default_model && defaultRouteOf(cfg) === "missing" && current?.models.includes(cfg.default_model.model)
           ? cfg.default_model.model
           : null;
-      // 用户明确选择的 DeepSeek 官方默认模型不被覆盖；首次接入时优先 deepseek-v4.1-flash
-      const autoPick = !managedDefault && !orphanDefault && !current && !cfg.official?.default_is_official;
-      setDefaultChoice(managedDefault ?? orphanDefault ?? (autoPick ? DSH_QUICK_MODEL : KEEP_DEFAULT));
-      setAutoDefault(autoPick);
-
-      setShowSummary(Boolean(current));
-      setMaxStepReached(current ? TOTAL_STEPS - 1 : 0);
-      if (!current) setCurrentStep(0);
+      setDefaultChoice(managedDefault ?? orphanDefault ?? KEEP_DEFAULT);
+      setShowSummary(true);
+      setMaxStepReached(0);
+      setCurrentStep(0);
     } catch (e) {
+      if (afterSave) throw e;
       toast.error(`读取 DeepSeek Harness 配置失败: ${e}`);
     } finally {
-      if (!silent) setLoading(false);
+      if (!afterSave) setLoading(false);
     }
   };
 
@@ -273,52 +257,21 @@ export function DshPanel() {
 
   const handleFetchModels = async (silent = false) => {
     const key = apiKey.trim();
-    if (!key) {
-      if (!silent) toast.warning("请先填写 API Key");
-      return;
-    }
-    // 首次接入时默认勾选该 Key 可用的全部模型；同一 Key 再次拉取时保留用户原有勾选
-    const selectAll = !anyConfigured;
-    const keyChanged = anyConfigured && key !== modelsKey;
+    if (!key || !url) return;
     setFetching(true);
     try {
       const ids = await fetchDshModels(url, key);
-      let base: string[];
-      if (keyChanged) {
-        // 已用此 Key 接入的路由沿用原勾选
-        base = configuredRoutes.filter((r) => r.api_key === key).flatMap((r) => r.models);
-        if (base.length === 0 && ids.length > 0) {
-          // 更换 Key：新 Key 接管被替换 Key 的路由，只避开其它 Key 仍在使用的协议（只有一个 Key 时即全选）；
-          // 添加其它分组的 Key：只预选尚未被已接入 Key 占用的协议的模型，避免顶掉已配好的分组（如 Claude）
-          const replaced = keyMode === "replace" && replaceKey ? replaceKey : null;
-          const taken = new Set(configuredRoutes.filter((r) => r.api_key !== replaced).map((r) => r.kind));
-          const classified = await classifyDshModels(ids).catch(() => []);
-          base = classified.filter((c) => !taken.has(c.kind)).map((c) => c.model);
-          // 默认模型在被替换 Key 的路由上时，新 Key 若没有同名模型就改用它可用的模型，避免默认模型失效
-          const currentDefault = config?.default_model;
-          if (
-            replaced &&
-            currentDefault &&
-            configuredRoutes.some((r) => r.api_key === replaced && r.route === currentDefault.provider)
-          ) {
-            setAutoDefault(true);
-          }
-        }
-      } else {
-        base = selectAll ? [...models, ...ids] : models;
-      }
       // 中转站按 Key 当前所属分组返回模型。分组在 bob-api 网页被切换后，原先勾选的模型可能已无可用渠道，
       // 保存后会在 DeepSeek Harness 中报 model_not_found，因此取消勾选并标记；手动添加的模型除外。
       // 列表为空时无法判断，保持原样
       const listed = new Set(ids);
       const isUnavailable = (m: string) => ids.length > 0 && !listed.has(m) && !manualModels.includes(m);
-      const unique = Array.from(new Set(base));
+      const unique = Array.from(new Set(models));
       const stale = unique.filter(isUnavailable);
       const kept = unique.filter((m) => !isUnavailable(m));
       setModels(kept);
       setUnavailable(stale);
       setAvailable(Array.from(new Set([...kept, ...ids, ...stale])));
-      if (keyChanged || selectAll) setModelsKey(key);
       setFetchedFor(`${url}::${key}`);
       if (stale.length > 0) {
         toast.warning(
@@ -326,17 +279,11 @@ export function DshPanel() {
           { duration: 8000 },
         );
       } else if (!silent || ids.length === 0) {
-        toast.success(
-          selectAll
-            ? `已拉取并勾选 ${ids.length} 个可用模型`
-            : keyChanged
-              ? `已拉取 ${ids.length} 个可用模型，已为此 Key 勾选 ${kept.length} 个`
-              : `已拉取 ${ids.length} 个可用模型，新模型可点击「全选」加入`,
-        );
+        toast.success(`已获取 ${ids.length} 个可用模型`);
       }
-    } catch (e) {
+    } catch {
       setFetchedFor(`${url}::${key}`);
-      toast.error(`拉取模型列表失败: ${e}`);
+      toast.error("无法获取完整模型列表，请检查分组权限和网络后重试");
     } finally {
       setFetching(false);
     }
@@ -357,13 +304,18 @@ export function DshPanel() {
 
   // 进入「选择模型」步骤时自动用当前 Key 拉取一次可用模型（含从概览「编辑此 Key」进入）
   useEffect(() => {
-    if (showSummary || currentStep !== 2 || fetching || !apiKey.trim() || fetchedFor === fetchKey) return;
+    if (showSummary || currentStep !== 0 || fetching || !apiKey.trim() || fetchedFor === fetchKey) return;
     void handleFetchModels(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSummary, currentStep, fetchKey]);
 
-  /** 从概览进入向导，编辑使用该 Key 的路由（其它 Key 的路由保持不变） */
+  /** 手动编辑使用原密钥的路由（其它 Key 的路由保持不变） */
   const editKey = (key: string, nodeUrl: string, preferredDefault?: string) => {
+    if (!key.trim() || !nodeUrl || config?.read_error ||
+      configuredRoutes.some((route) => route.api_key === key && savedRouteUrl(route.base_url) !== nodeUrl)) {
+      toast.warning("无法确认该密钥的原服务地址，请重新读取配置或选择分组");
+      return;
+    }
     const same = Array.from(
       new Set(configuredRoutes.filter((r) => r.api_key === key).flatMap((r) => r.models)),
     );
@@ -371,58 +323,27 @@ export function DshPanel() {
     setApiKey(key);
     setModels(same);
     setAvailable(same);
-    setModelsKey(key);
-    setKeyMode("replace");
-    setReplaceKey(key);
     setUnavailable([]);
     setManualModels([]);
     setFetchedFor(null);
     setCustomModel("");
     if (preferredDefault) {
       setDefaultChoice(preferredDefault);
-      setAutoDefault(false);
     }
     setDirection(1);
-    setCurrentStep(2);
+    setCurrentStep(0);
     setMaxStepReached(TOTAL_STEPS - 1);
     setShowSummary(false);
   };
 
-  /** 从概览添加其它分组的 Key：与已接入的 Key 并存，默认模型保持不变 */
-  const startAddKey = () => {
-    setApiKey("");
-    setModels([]);
-    setAvailable([]);
-    setModelsKey("");
-    setKeyMode("add");
-    setReplaceKey("");
-    setUnavailable([]);
-    setManualModels([]);
-    setFetchedFor(null);
-    setCustomModel("");
-    setDefaultChoice(KEEP_DEFAULT);
-    setAutoDefault(false);
-    setDirection(1);
-    setCurrentStep(1);
-    setMaxStepReached(1);
-    setShowSummary(false);
-  };
-
-  // 所选默认模型被取消勾选时视为保持现状（重新勾选后自动恢复）；
-  // 自动预选的模型不在勾选中时，改用勾选中的国产模型（没有则第一个），不退回内置默认
-  const fallbackDefault =
-    routing.find((r) => r.kind === "domestic" && models.includes(r.model))?.model ?? models[0];
-  const effectiveDefault = models.includes(defaultChoice)
-    ? defaultChoice
-    : autoDefault && fallbackDefault
-      ? fallbackDefault
-      : KEEP_DEFAULT;
+  // 未选中的本地默认模型维持原值，避免意外修改官方或其他路由。
+  const effectiveDefault = models.includes(defaultChoice) ? defaultChoice : KEEP_DEFAULT;
 
   const currentDefaultLabel = defaultLabelOf(config);
 
   // 概览逐条路由：所属分组、模型是否仍在该 Key 当前分组中
   const routeHealth = configuredRoutes.map((route) => {
-    const nodeUrl = dshNodeUrl(route.base_url);
+    const nodeUrl = savedRouteUrl(route.base_url);
     const status = keyStatus[dshKeyStatusId({ url: nodeUrl, apiKey: route.api_key })];
     const listed = status?.available ? new Set(status.available) : null;
     return {
@@ -442,7 +363,7 @@ export function DshPanel() {
       defaultModel &&
       (!defaultRoute.route.models.includes(defaultModel.model) || defaultRoute.missing.includes(defaultModel.model)),
   );
-  // 默认模型失效时，找一条仍提供同名模型的路由，可一键进入向导改到该路由上
+  // 默认模型失效时，找一条仍提供同名模型的路由，可手动改到该路由上
   const defaultFixRoute =
     defaultModel && (defaultKind === "missing" || defaultUnavailable)
       ? routeHealth.find(
@@ -481,33 +402,23 @@ export function DshPanel() {
   const routingReady = routing.length === models.length;
   const trimmedKey = apiKey.trim();
   const routeNames = (routes: typeof configuredRoutes) => routes.map((r) => ROUTE_LABELS[r.kind]).join("、");
-  // 更换 Key 时被替换的 Key（与本次 Key 相同则不算替换）
-  const replacedKey = keyMode === "replace" && replaceKey && replaceKey !== trimmedKey ? replaceKey : null;
   const routesToRemove = routingReady
     ? configuredRoutes.filter((r) => r.api_key === trimmedKey && routeCounts[r.kind] === 0)
     : [];
-  const rekeyed = routingReady
+  const routesToRekey = routingReady
     ? configuredRoutes.filter((r) => r.api_key !== trimmedKey && routeCounts[r.kind] > 0)
     : [];
-  // 被替换 Key 的路由由新 Key 接管属于预期，不作警告；其它 Key 的路由被改用此 Key 才提醒
-  const routesTakenOver = rekeyed.filter((r) => r.api_key === replacedKey);
-  const routesToRekey = rekeyed.filter((r) => r.api_key !== replacedKey);
-  const kept = configuredRoutes.filter(
+  const routesKept = configuredRoutes.filter(
     (r) => r.api_key !== trimmedKey && (!routingReady || routeCounts[r.kind] === 0),
   );
-  const routesKeptOld = kept.filter((r) => r.api_key === replacedKey);
-  const routesKept = kept.filter((r) => r.api_key !== replacedKey);
 
   const validate = (upTo: number): { step: number; message: string } | null => {
-    if (upTo >= 1 && !profile) {
-      return { step: 0, message: "未找到 DeepSeek Harness 桌面版配置，请先启动一次 DeepSeek Harness" };
+    if (upTo < 1) return null;
+    if (!profile || !url || !apiKey.trim()) {
+      return { step: 0, message: "当前路由配置不完整，请重新选择分组" };
     }
-    if (upTo >= 2 && !apiKey.trim()) {
-      return { step: 1, message: "请先在第 2 步输入 API Key" };
-    }
-    if (upTo >= 3 && models.length === 0) {
-      return { step: 2, message: "请至少勾选一个模型" };
-    }
+    if (!models.length) return { step: 0, message: "请至少勾选一个模型" };
+    if (fetching || !routingReady) return { step: 0, message: "请等待模型路由核对完成后重试" };
     return null;
   };
 
@@ -540,12 +451,9 @@ export function DshPanel() {
   const urlSummary = url
     ? url.replace(/https?:\/\//, "").replace(/\/$/, "").split("/")[0]
     : undefined;
-  const keySummary = maskKey(apiKey);
 
   const STEPS: StepDef[] = [
-    { label: "接入节点", summary: urlSummary },
-    { label: "API Key", summary: keySummary },
-    { label: "选择模型", summary: models.length ? `${models.length} 个模型` : undefined },
+    { label: "手动编辑模型", summary: models.length ? `${models.length} 个模型` : undefined },
     { label: "确认配置", summary: configConfirmed ? "已确认" : undefined },
   ];
 
@@ -660,12 +568,13 @@ export function DshPanel() {
               DeepSeek Harness 接入配置
             </h1>
             <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
-              为 DeepSeek Harness 桌面版配置接入节点、API Key 与可用模型，不影响官方账号与您自建的路由
+              选择分组配置模型，或手动维护已有路由。不会改动官方账号与自建路由。
             </p>
           </div>
         </div>
 
         <div className="self-start md:self-auto flex flex-wrap items-center gap-2">
+          {anyConfigured && showSummary && <GroupConfigEntry onSelectGroup={onSelectGroup} />}
           <button
             type="button"
             onClick={() => void load()}
@@ -690,7 +599,12 @@ export function DshPanel() {
       )}
 
       <div className="w-full flex-1 flex flex-col gap-4">
-        {showSummary ? (
+        {!anyConfigured ? (
+          <>
+            <GroupConfigEntry onSelectGroup={onSelectGroup} empty />
+            <DetailsFold attention={detailsAttention}>{detailsContent}</DetailsFold>
+          </>
+        ) : showSummary ? (
           <div className="w-full flex flex-col gap-4">
             <SpotlightCard className={cardClass} spotlightColor="rgba(255, 255, 255, 0.08)">
               <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/5">
@@ -793,7 +707,7 @@ export function DshPanel() {
                         ? editKey(defaultFixRoute.route.api_key, defaultFixRoute.nodeUrl, defaultModel.model)
                         : defaultRoute
                           ? editKey(defaultRoute.route.api_key, defaultRoute.nodeUrl)
-                          : goToStep(2)
+                          : onSelectGroup?.()
                     }
                     className="flex-shrink-0 px-2 py-1 rounded-lg border border-amber-300/80 dark:border-amber-500/30 bg-white/70 dark:bg-white/5 hover:bg-white text-[11px] font-medium cursor-pointer"
                   >
@@ -846,9 +760,9 @@ export function DshPanel() {
                                 type="button"
                                 onClick={() => editKey(r.api_key, nodeUrl)}
                                 className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-slate-50 dark:hover:bg-white/10 text-slate-600 dark:text-gray-300 cursor-pointer"
-                                title="用这条路由的 Key 进入配置向导；使用其它 Key 的路由不受影响"
+                                title="手动编辑这条路由的模型，保留原密钥和地址"
                               >
-                                编辑
+                                手动编辑
                               </button>
                             )}
                           </span>
@@ -858,7 +772,7 @@ export function DshPanel() {
                             <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
                             <span>
                               {missing.length} 个模型已不在该 Key 当前分组中（分组可能已在 bob-api 网页切换），使用时会报
-                              model_not_found：<code className="font-mono">{missing.join("、")}</code>。点击「编辑」将自动取消勾选这些模型。
+                              model_not_found：<code className="font-mono">{missing.join("、")}</code>。点击「手动编辑」将自动取消勾选这些模型。
                             </span>
                           </div>
                         ) : !checked && r.api_key ? (
@@ -912,77 +826,6 @@ export function DshPanel() {
               className="w-full flex flex-col gap-4"
             >
               {currentStep === 0 && (
-                <SpotlightCard className={cardClass} spotlightColor="rgba(255, 255, 255, 0.08)">
-                  <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100 dark:border-white/5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Monitor size={14} className="flex-shrink-0 text-slate-700 dark:text-gray-200" />
-                      <span className="text-xs font-semibold text-slate-800 dark:text-gray-200">
-                        DeepSeek Harness 桌面版
-                      </span>
-                      <span
-                        className="text-[11px] font-mono text-slate-500 dark:text-gray-400 truncate"
-                        title={config?.app_path || undefined}
-                      >
-                        {config?.app_path || "未检测到安装路径"}
-                      </span>
-                    </div>
-                    <span
-                      className={cn(
-                        "flex-shrink-0 px-2 py-0.5 rounded-md border text-[10px] leading-4",
-                        profile
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30"
-                          : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30",
-                      )}
-                    >
-                      {profile ? "已就绪" : "未初始化"}
-                    </span>
-                  </div>
-                  {!profile && (
-                    <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 dark:bg-amber-500/10 dark:border-amber-500/20 text-xs text-amber-700 dark:text-amber-300">
-                      <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
-                      <span>
-                        未在 {config?.dsh_home || "~/.dsh"} 下找到桌面版配置。请先启动一次 DeepSeek Harness 完成初始化。
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between mb-3">
-                    <Label className="text-xs font-semibold text-slate-800 dark:text-gray-200 flex items-center gap-2">
-                      <Server size={14} className="text-black dark:text-white" />
-                      API 服务网关节点
-                    </Label>
-                    <span className="text-[11px] text-slate-400 dark:text-gray-500">
-                      第 1 步 / 共 {TOTAL_STEPS} 步
-                    </span>
-                  </div>
-                  <NodeCardSelector value={url} onChange={setUrl} />
-                </SpotlightCard>
-              )}
-
-              {currentStep === 1 && (
-                <SpotlightCard className={cardClass} spotlightColor="rgba(255, 255, 255, 0.08)">
-                  <ApiKeyInput
-                    title="API Key"
-                    value={apiKey}
-                    destinationUrl={url}
-                    onDestinationChange={setUrl}
-                    onChange={setApiKey}
-                    placeholder="sk-... (填入 BobAPI 密钥)"
-                    hintText={
-                      keyMode === "add"
-                        ? "填入其它分组的 Key，与已接入的 Key 并存：默认只勾选尚未接入的模型类型，已配好的分组不会被覆盖"
-                        : anyConfigured
-                          ? "更换 Key 后，新 Key 将接管当前 Key 的模型；如需与其它分组的 Key 并存，请在概览中点击「添加其它分组的 Key」"
-                          : "填入 BobAPI 密钥，下一步将自动拉取该 Key 可用的模型"
-                    }
-                    toolName="DeepSeek Harness"
-                    toolId={DSH_BINDING_TOOL_ID}
-                    onBoundTokenChange={onBoundTokenChange}
-                    resolvedGroup={apiKeyGroup}
-                  />
-                </SpotlightCard>
-              )}
-
-              {currentStep === 2 && (
                 <>
                   <SpotlightCard className={cardClass} spotlightColor="rgba(255, 255, 255, 0.08)">
                     <div className="flex items-center justify-between mb-3">
@@ -1098,10 +941,7 @@ export function DshPanel() {
                     </Label>
                     <select
                       value={effectiveDefault}
-                      onChange={(e) => {
-                        setDefaultChoice(e.target.value);
-                        setAutoDefault(false);
-                      }}
+                      onChange={(e) => setDefaultChoice(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg text-xs font-mono border border-slate-200 dark:border-white/10 bg-white dark:bg-black text-slate-800 dark:text-gray-200 cursor-pointer"
                     >
                       <option value={KEEP_DEFAULT}>
@@ -1120,7 +960,7 @@ export function DshPanel() {
                 </>
               )}
 
-              {currentStep === 3 && (
+              {currentStep === 1 && (
                 <>
                   <ConfigConfirmStep
                     spotlightColor="rgba(255, 255, 255, 0.08)"
@@ -1132,55 +972,23 @@ export function DshPanel() {
                     onEditStep={goToStep}
                     items={[
                       {
-                        label: "接入节点",
-                        value: urlSummary || url,
-                        detail: url,
-                        icon: <Server size={14} />,
-                        stepIndex: 0,
-                      },
-                      {
-                        label: "API Key",
-                        value: keySummary || "未配置",
-                        badge: apiKeyGroup || undefined,
-                        icon: <KeyRound size={14} />,
-                        stepIndex: 1,
-                      },
-                      {
                         label: "选择模型",
+                        badge: apiKeyGroup || undefined,
                         value: `${models.length} 个模型`,
                         detail: routingSummary || undefined,
                         icon: <Layers size={14} />,
-                        stepIndex: 2,
+                        stepIndex: 0,
                       },
                       {
                         label: "默认模型",
                         value: payload.default_model || `保持 ${currentDefaultLabel}`,
                         icon: <Cpu size={14} />,
-                        stepIndex: 2,
+                        stepIndex: 0,
                       },
                     ]}
                   />
-                  {(routesTakenOver.length > 0 || routesKeptOld.length > 0 || routesKept.length > 0) && (
-                    <div className="flex flex-col gap-1.5 p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/80 dark:bg-white/[0.03] dark:border-white/5 text-[11px] text-slate-500 dark:text-gray-400 leading-relaxed">
-                      {routesTakenOver.length > 0 && (
-                        <div className="flex items-start gap-2">
-                          <CheckCircle2 size={13} className="mt-0.5 flex-shrink-0 text-emerald-500" />
-                          <span>
-                            更换 Key：<span className="text-black dark:text-white">{routeNames(routesTakenOver)}</span>{" "}
-                            将改用新 Key，并替换为本次勾选的模型。
-                          </span>
-                        </div>
-                      )}
-                      {routesKeptOld.length > 0 && (
-                        <div className="flex items-start gap-2">
-                          <Info size={13} className="mt-0.5 flex-shrink-0" />
-                          <span>
-                            新 Key 本次没有勾选{" "}
-                            <span className="text-black dark:text-white">{routeNames(routesKeptOld)}</span>，这部分继续使用原 Key。
-                          </span>
-                        </div>
-                      )}
-                      {routesKept.length > 0 && (
+                  {routesKept.length > 0 && (
+                    <div className="text-xs text-slate-500 dark:text-gray-400">
                         <div className="flex items-start gap-2">
                           <CheckCircle2 size={13} className="mt-0.5 flex-shrink-0 text-emerald-500" />
                           <span>
@@ -1189,7 +997,6 @@ export function DshPanel() {
                             保持不变，可与本次配置并存。
                           </span>
                         </div>
-                      )}
                     </div>
                   )}
                   {(routesToRemove.length > 0 || routesToRekey.length > 0 || selectedUnavailable.length > 0) && (
@@ -1232,36 +1039,8 @@ export function DshPanel() {
         )}
       </div>
 
-      {/* ── 底部操作栏 ── */}
-      <div className="sticky bottom-0 z-20 mt-auto py-2.5 px-4 rounded-2xl bg-white/70 dark:bg-black/80 backdrop-blur-xl backdrop-saturate-150 border border-white/60 dark:border-white/10 shadow-[0_4px_24px_-2px_rgba(0,0,0,0.06),inset_0_1px_1px_0_rgba(255,255,255,0.7)] dark:shadow-[0_4px_24px_-2px_rgba(0,0,0,0.3),inset_0_1px_1px_0_rgba(255,255,255,0.08)] flex-shrink-0">
-        {showSummary ? (
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => goToStep(0)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-white/80 dark:border-white/10 bg-white/60 hover:bg-white/90 text-slate-700 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300 transition-all shadow-2xs cursor-pointer"
-                title="修改节点、更换 Key 或调整模型"
-              >
-                <RefreshCw size={13} />
-                <span>重新配置向导</span>
-              </button>
-              <button
-                type="button"
-                onClick={startAddKey}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-white/80 dark:border-white/10 bg-white/60 hover:bg-white/90 text-slate-700 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300 transition-all shadow-2xs cursor-pointer"
-                title="再接入一个其它分组的 Key（如 Claude 分组），与当前 Key 并存"
-              >
-                <Plus size={13} />
-                <span>添加其它分组的 Key</span>
-              </button>
-            </div>
-            <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-gray-400 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>DeepSeek Harness 配置已写入</span>
-            </div>
-          </div>
-        ) : (
+      {!showSummary && (
+        <div className="sticky bottom-0 z-20 rounded-xl border border-slate-200 bg-white/95 p-3 dark:border-white/10 dark:bg-black/90">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               {currentStep > 0 && (
@@ -1282,7 +1061,7 @@ export function DshPanel() {
               {anyConfigured && (
                 <button
                   type="button"
-                  onClick={() => void load(true)}
+                  onClick={() => void load()}
                   className="text-xs text-slate-500 hover:text-slate-800 dark:text-gray-400 dark:hover:text-gray-200 px-3 py-2 rounded-lg transition-colors cursor-pointer"
                   title="放弃未保存的修改并返回概览"
                 >
@@ -1311,8 +1090,8 @@ export function DshPanel() {
               )}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <TerminalTestModal
         open={testModalOpen}
@@ -1323,9 +1102,9 @@ export function DshPanel() {
         apiKeyGroup={apiKeyGroup}
         model={payload.default_model || orderedModels[0] || ""}
         dshPayload={payload}
-        onSuccess={() => {
+        onSuccess={async () => {
+          await load(true);
           setConfigConfirmed(false);
-          void load(true);
         }}
       />
     </div>

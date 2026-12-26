@@ -2,10 +2,12 @@
 // See THIRD_PARTY_NOTICES.md for the upstream MIT license.
 use reqwest::{header, Client, StatusCode};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::time::Duration;
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const ERROR_BODY_MAX_CHARS: usize = 512;
+const PARTIAL_LIST_ERROR: &str = "网关仅返回了部分模型，无法确认完整的模型列表";
 const KNOWN_COMPAT_SUFFIXES: &[&str] = &[
     "/api/claudecode",
     "/api/anthropic",
@@ -27,7 +29,47 @@ pub struct FetchedModel {
 
 #[derive(Deserialize)]
 struct ModelsResponse {
-    data: Option<Vec<serde_json::Value>>,
+    data: Option<Vec<Value>>,
+    #[serde(flatten)]
+    metadata: Map<String, Value>,
+}
+
+// 一键配置可能依据完整列表移除旧模型。先检查网关明确给出的分页信息，
+// 不按条目数猜测是否还有下一页，也不向返回的下一页地址转发密钥。
+fn has_more_models(fields: &Map<String, Value>, returned: usize) -> bool {
+    let has_more = ["has_more", "hasMore"]
+        .iter()
+        .any(|key| fields.get(*key).and_then(Value::as_bool) == Some(true));
+    let has_next = ["next", "next_cursor", "nextCursor"]
+        .iter()
+        .filter_map(|key| fields.get(*key))
+        .any(|next| match next {
+            Value::String(cursor) => !cursor.trim().is_empty(),
+            Value::Number(page) => page.as_u64().is_some_and(|n| n > 0),
+            Value::Bool(flag) => *flag,
+            _ => false,
+        });
+    let total = fields.get("total").and_then(|value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_str()?.trim().parse().ok())
+    });
+    has_more || has_next || total.is_some_and(|n| n > returned as u64)
+}
+
+impl ModelsResponse {
+    fn complete_data(self) -> Result<Vec<Value>, String> {
+        let data = self.data.unwrap_or_default();
+        if has_more_models(&self.metadata, data.len())
+            || ["pagination", "meta"]
+                .iter()
+                .filter_map(|key| self.metadata.get(*key)?.as_object())
+                .any(|fields| has_more_models(fields, data.len()))
+        {
+            return Err(PARTIAL_LIST_ERROR.into());
+        }
+        Ok(data)
+    }
 }
 
 /// 列表里的每一项：取 id / owned_by，顺便记下网关给出的上下文和输出上限
@@ -99,14 +141,16 @@ async fn fetch_models_with_client(
             .await
             .map_err(|error| format!("Request failed: {error}"))?;
         let status = response.status();
+        if status == StatusCode::PARTIAL_CONTENT {
+            return Err(PARTIAL_LIST_ERROR.into());
+        }
         if status.is_success() {
             let payload: ModelsResponse = response
                 .json()
                 .await
                 .map_err(|error| format!("Failed to parse response: {error}"))?;
             let mut models: Vec<FetchedModel> = payload
-                .data
-                .unwrap_or_default()
+                .complete_data()?
                 .into_iter()
                 .map(listed_model)
                 .collect::<Result<_, _>>()?;
@@ -375,6 +419,44 @@ mod tests {
                 .unwrap()
                 .is_empty());
             server.join().unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn partial_content_never_replaces_the_model_list_or_falls_back() {
+        let (url, server) = mock_server(vec![(206, r#"{"data":[{"id":"one"}]}"#)]);
+        let error = fetch_models_with_client(&client(), &format!("{url}/anthropic"), "key")
+            .await
+            .unwrap_err();
+        assert_eq!(error, PARTIAL_LIST_ERROR);
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn explicit_continuation_or_larger_total_rejects_a_partial_page() {
+        for body in [
+            r#"{"data":[{"id":"one"}],"has_more":true}"#,
+            r#"{"data":[{"id":"one"}],"next":"https://example.invalid/page2"}"#,
+            r#"{"data":[{"id":"one"}],"next_cursor":"opaque"}"#,
+            r#"{"data":[{"id":"one"}],"total":2}"#,
+            r#"{"data":[],"pagination":{"total":"1"}}"#,
+            r#"{"data":[{"id":"one"}],"meta":{"nextCursor":"opaque"}}"#,
+        ] {
+            let response: ModelsResponse = serde_json::from_str(body).unwrap();
+            assert_eq!(response.complete_data().unwrap_err(), PARTIAL_LIST_ERROR);
+        }
+    }
+
+    #[test]
+    fn final_page_and_ordinary_model_metadata_are_accepted() {
+        for body in [
+            r#"{"data":[{"id":"one"}],"object":"list","last_id":"one"}"#,
+            r#"{"data":[{"id":"one"}],"total":1,"has_more":false,"next":null,"next_cursor":" "}"#,
+            r#"{"data":[{"id":"one"}],"pagination":{"next":false,"total":"1","limit":1}}"#,
+            r#"{"data":[{"id":"one","next":"some-model"}],"meta":"unknown"}"#,
+        ] {
+            let response: ModelsResponse = serde_json::from_str(body).unwrap();
+            assert_eq!(response.complete_data().unwrap().len(), 1);
         }
     }
 

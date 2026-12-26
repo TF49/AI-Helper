@@ -36,6 +36,7 @@ import {
   testCursorStream,
   startAccioBridge,
   startCursorBridge,
+  patchCursorClient,
   checkAppProcessStatus,
   restartTargetApp,
 } from "../lib/api";
@@ -73,8 +74,7 @@ export interface TerminalTestModalProps {
    */
   mode?: "apply" | "test";
   /**
-   * 一键配置：传入时，把默认模型和这些模型一次写入 WorkBuddy
-   * （不覆盖用户自己的同名模型，清掉过期的旧模型），结果交给 onWorkbuddySynced。
+   * 一键配置传入额外模型数组（可以为空）。只有完整列表才能替换全部自定义模型。
    */
   workbuddyExtraModels?: string[];
   workbuddyPrune?: boolean;
@@ -82,6 +82,8 @@ export interface TerminalTestModalProps {
   onWorkbuddySynced?: (result: WorkbuddySyncResult) => void;
   accioPayload?: AccioConfig;
   cursorPayload?: CursorConfig;
+  /** 首页一键配置需要自动接入，Cursor 高级面板里的接入按钮独立操作。 */
+  connectCursor?: boolean;
   /** DeepSeek Harness：写入时一次写入全部分组路由；测试时逐个测试已启用的路由 */
   dshPayload?: DshSavePayload;
   /** mode 对应的那件事做成了：配置已写入，或接口测试通过 */
@@ -112,7 +114,7 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
   const opening = useMemo(() => ({ props, closed: false, busy: false, runId: 0 }), [open]);
   const {
     type, url, apiKey, apiKeyGroup, usableGroup, model, mode = "apply", workbuddyPayload, workbuddyExtraModels,
-    workbuddyPrune = true, workbuddyTestProtocol = "responses", accioPayload, cursorPayload, dshPayload,
+    workbuddyPrune = false, workbuddyTestProtocol = "responses", accioPayload, cursorPayload, connectCursor, dshPayload,
   } = opening.props;
   // 写入和测试都是异步流程，期间父组件可能切换安静模式或更换回调，统一读取最新值
   const quietRef = useRef(quiet);
@@ -148,8 +150,6 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const countdownTimerRef = useRef<number | null>(null);
   const hasStartedRef = useRef(false);
-  // 父组件 onSuccess 的后续同步任务（如 Cursor 补丁挂接），重启前必须等待其完成
-  const successTaskRef = useRef<Promise<void> | null>(null);
   // 重试共用同一次打开的配置。关闭再打开会产生新的对象，旧请求不能更新新弹窗。
   const latestOpening = useRef(opening);
   latestOpening.current = opening;
@@ -261,10 +261,6 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
 
     addLog(`🚀 正在执行 ${targetName} 重启/拉起流程...`, "info");
     try {
-      if (successTaskRef.current) {
-        addLog(`⏳ 正在等待配置同步任务完成...`, "dim");
-        await successTaskRef.current;
-      }
       if (!isVisible()) return;
       const customPath =
         target === "cursor" ? cursorPayload?.cursor_path || undefined : undefined;
@@ -426,21 +422,20 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
     if (type === "codex") {
       addLog(`💾 正在备份并更新 ~/.codex/config.toml 与环境变量...`, "info");
       await setCodexConfig(url, apiKey.trim(), model.trim());
-      addLog(`✓ 配置文件 ~/.codex/config.toml 已更新 (旧配置已备份至 .bak)`, "success");
+      addLog("✓ 已回读并核对 ~/.codex/config.toml", "success");
       addLog(isMac()
         ? "✓ 密钥已存入钥匙串，登录任务会在下次登录时恢复 CUSTOM_OPENAI_API_KEY。请允许 AI Helper 后台运行，按 ⌘Q 退出 ChatGPT 后重新打开。"
         : "✓ CUSTOM_OPENAI_API_KEY 已更新，请完全退出客户端或终端后重新打开。", "success");
     } else if (type === "workbuddy") {
       addLog(
-        `💾 正在将配置保存至本地 models.json (多模型拼接保存)...`,
+        workbuddyExtraModels && workbuddyPrune
+          ? "正在备份并替换 WorkBuddy 的全部自定义模型…"
+          : "正在保存当前模型，保留其他自定义模型…",
         "info",
       );
       if (workbuddyPayload && workbuddyExtraModels) {
         const result = await syncWorkbuddyQuickModels(workbuddyPayload, workbuddyExtraModels, workbuddyPrune);
-        addLog(`✓ ${describeWorkbuddySync(result)}`, "success");
-        if (result.skipped.length > 0) {
-          addLog(`  没有改动你自己配置的：${result.skipped.join("、")}`, "dim");
-        }
+        addLog(describeWorkbuddySync(result, workbuddyPrune), workbuddyPrune ? "success" : "warn");
         if (canFinishApply()) onWorkbuddySynced?.(result);
       } else if (workbuddyPayload) {
         await setWorkbuddyConfig(workbuddyPayload);
@@ -462,10 +457,9 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
         });
       }
       addLog(
-        `✓ 配置文件 ~/.workbuddy/models.json 已成功写入 (支持多模型共存，自动双向兼容 ~/.workbuddy-ai)`,
+        "✓ 已回读并核对 WorkBuddy 模型配置",
         "success",
       );
-      addLog(`💡 WorkBuddy 已通过内部热重载机制自动感知新模型`, "info");
     } else if (type === "acciowork") {
       addLog(`💾 正在将配置写入本地 ~/.ai-helper/accio_config.json...`, "info");
       const payload: AccioConfig = accioPayload || {
@@ -486,7 +480,7 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
         const port = await startAccioBridge(payload.bridge_port);
         addLog(`✓ 本地中继网关已就绪，监听于 http://127.0.0.1:${port}`, "success");
       } catch (bridgeErr) {
-        addLog(`⚠️ Bridge 启动告警: ${bridgeErr}`, "warn");
+        throw new Error(`设置已保存，但 Accio Work 本地连接服务未能启动：${bridgeErr}`);
       }
     } else if (type === "dsh") {
       if (!dshPayload) throw new Error("缺少 DeepSeek Harness 配置载荷");
@@ -521,13 +515,17 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
       try {
         const port = await startCursorBridge(payload.bridge_port);
         addLog(`✓ 本地中继网关已就绪，监听于 http://127.0.0.1:${port}`, "success");
+        if (connectCursor && canFinishApply()) {
+          await patchCursorClient(payload.cursor_path || undefined, port);
+          addLog("✓ Cursor 已接入本地服务", "success");
+        }
       } catch (bridgeErr) {
-        addLog(`⚠️ Bridge 启动告警: ${bridgeErr}`, "warn");
+        throw new Error(`设置已保存，但 Cursor 未能接入本地服务：${bridgeErr}`);
       }
     } else {
-      addLog(`💾 正在备份旧配置并纯净写入 ~/.claude/settings.json...`, "info");
+      addLog("💾 正在更新 ~/.claude/settings.json 中的连接设置...", "info");
       await setClaudeConfig(url, apiKey.trim(), model.trim());
-      addLog(`✓ 配置文件 ~/.claude/settings.json 已清除旧内容并纯净写入 (旧配置已备份至 .bak)`, "success");
+      addLog("✓ 已回读并核对 ~/.claude/settings.json", "success");
       addLog(
         `✓ Claude 代理环境变量与 Token 已更新`,
         "success",
@@ -565,7 +563,7 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
       anyRunning = wbRun;
       if (wbRun)
         addLog(
-          `💡 检测到 WorkBuddy 正在运行中 (新模型已实时热重载)`,
+          "💡 检测到 WorkBuddy 正在运行中",
           "info",
         );
       else addLog(`💡 当前未检测到运行中的 WorkBuddy 进程`, "dim");
@@ -629,21 +627,10 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
     setLatency(null);
     setStatusCode(null);
     if (!followUp) {
-      successTaskRef.current = null;
       setApplied(false);
       setShowRestartCard(false);
       setLogs([]);
     }
-    const notifySuccess = () => {
-      // 在所有本地状态更新完成后再通知父组件（避免父组件立即重渲染导致倒计时 effect 冲突）
-      successTaskRef.current = Promise.resolve()
-        .then(async () => {
-          if (kind === "apply" ? canFinishApply() : isVisible()) await onSuccess?.();
-        })
-        .catch((e) => {
-          console.warn("完成后的同步任务异常:", e);
-        });
-    };
 
     try {
       const invalidModel = type === "codex" && isClaudeModel(model);
@@ -676,10 +663,9 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
         if (!(await writeConfig())) return;
         const anyRunning = isVisible() && await detectRunning();
         if (!canFinishApply()) return;
-        if (!isVisible()) {
-          notifySuccess();
-          return;
-        }
+        // 等父组件从本机重新读取配置后，再展示成功、重启和测试入口。
+        await onSuccess?.();
+        if (!isActive()) return;
 
         setApplied(true);
         if (!anyRunning) {
@@ -695,10 +681,9 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
         );
         setStatus("success");
         setShowRestartCard(true);
-        if (!quietRef.current) {
+        if (!quietRef.current && !isSessionCurrent) {
           toast.success(`${platformName} 配置已保存`);
         }
-        notifySuccess();
         return;
       }
 
@@ -714,7 +699,7 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
         addLog(`✓ 接口测试通过，模型可以正常使用`, "success");
         setStatus("success");
         if (!quietRef.current) toast.success(`${platformName} 接口测试通过`);
-        if (!followUp) notifySuccess();
+        if (!followUp) await onSuccess?.();
       } else {
         const failure = await describeTestFailure({ ...result, detail }, restriction?.message);
         if (!isActive()) return;
@@ -730,9 +715,8 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
       const msg = err instanceof Error ? err.message : String(err);
       if (kind === "apply") {
         setStatus("error");
-        addLog(`❌ 写入配置时发生异常: ${msg}`, "error");
-        addLog(`✗ 未确认本地配置已保存，请重新读取配置后再试。`, "error");
-        if (!quietRef.current) toast.error(`配置写入失败: ${msg}`);
+        addLog(`❌ 配置未完成：${msg}`, "error");
+        if (!quietRef.current) toast.error(`${platformName} 配置未完成`, { description: msg });
         onFailureRef.current?.(msg);
       } else {
         const failure = await describeTestFailure({ message: msg });
@@ -1158,7 +1142,7 @@ export function TerminalTestModal(props: TerminalTestModalProps) {
                     ? applied
                       ? "接口测试未通过，已写入的配置不受影响"
                       : "接口测试未通过，已保存的配置没有改动"
-                    : "配置写入失败，请查看错误提示"}
+                    : "配置未完成，请查看错误提示"}
                 </span>
               </>
             )}
