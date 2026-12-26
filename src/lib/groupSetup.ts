@@ -8,6 +8,8 @@ import { createQuickKeyResolver, QUICK_MODELS, QuickKeyError, resolveQuickModel,
 import { resolveWorkbuddyQuickModels, syncWorkbuddyQuickModels, workbuddyQuickPayload } from "./workbuddyQuick";
 import { ConfigVerificationError, verifyQuickConfig } from "./verifyQuickConfig";
 import { warnEnvConflicts } from "./envConflicts";
+import { isAppleSiliconMacBuild } from "./platform";
+import { rememberTokenKeyFingerprint } from "./tokenKeyFingerprint";
 
 export const PRODUCT_NAMES: Record<QuickTarget, string> = {
   workbuddy: "WorkBuddy", acciowork: "Accio Work", chatgpt: "ChatGPT / Codex",
@@ -138,6 +140,10 @@ export async function applyGroup(
         target, key, url, model, workbuddyExtraModels, cursorPayload, accioPayload, dshPayload, dshKeptDefault,
       }, active);
       if (!active()) break;
+      if (isAppleSiliconMacBuild) {
+        await rememberTokenKeyFingerprint(token.id, key, active);
+        if (!active()) break;
+      }
       const id = dshBindingToolId(target);
       try {
         localStorage.setItem(`bound_token_${id}`, JSON.stringify({ id: token.id, name: token.name, group }));

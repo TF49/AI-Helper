@@ -4,10 +4,11 @@ import * as Popover from "@radix-ui/react-popover";
 import { cn } from "@/lib/utils";
 
 import { TactileButton } from "@/components/ui/TactileButton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export type AgentStatusType = "installed" | "uninstalled" | "unconfigured";
 
-/** 卡片上显示的模型类别：界面只说类别，不展示模型 ID、分组等技术细节。 */
+/** 卡片上显示的模型类别。 */
 export type ModelFamily = "国产" | "Claude" | "GPT";
 
 export interface AgentCardItem {
@@ -64,6 +65,7 @@ const tactilePrimary =
 
 interface AgentCardProps {
   agent: AgentCardItem;
+  groupName?: string;
   index?: number;
   /** primary = 首屏主推的大卡；compact =「更多软件」里的小卡 */
   size?: "primary" | "compact" | "desk";
@@ -191,12 +193,41 @@ function describe(
   };
 }
 
+/** 只有被省略的名称才提供悬停和键盘焦点提示。 */
+function DeskGroupName({ children }: { children: string }) {
+  const label = React.useRef<HTMLElement>(null);
+  const [clipped, setClipped] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const el = label.current;
+    if (!el) return;
+    const measure = () => setClipped(el.scrollWidth > el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [children]);
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <dd ref={label} className="desk-group" dir="auto" tabIndex={clipped ? 0 : undefined}>{children}</dd>
+      </TooltipTrigger>
+      {clipped && (
+        <TooltipContent className="desk-popover desk-group-tip" sideOffset={6} collisionPadding={12}>
+          <bdi>{children}</bdi>
+        </TooltipContent>
+      )}
+    </Tooltip>
+  );
+}
+
 /**
  * 首页软件卡片：一句状态、一个主按钮、少量次要操作（恢复为官方、切换分组、本地管理）。
- * 服务地址、密钥、分组、端口等技术细节不在这里出现，统一收在「本地管理」里。
+ * 服务地址、密钥、端口等技术细节统一收在「本地管理」里。
  */
 export const AgentCard: React.FC<AgentCardProps> = ({
   agent,
+  groupName,
   index = 0,
   size = "compact",
   detection,
@@ -232,10 +263,11 @@ export const AgentCard: React.FC<AgentCardProps> = ({
       : missing ? "未安装" : failed ? view.badge : configured ? view.badge : "待配置";
     const StatusIcon = state === "ready" ? CheckCircle2
       : state === "attention" ? CircleAlert : state === "missing" ? Download : CircleDashed;
+    const group = state === "ready" ? groupName : undefined;
     const modelCount = agent.configuredModelCount ?? 0;
     const detail = uncertain ? detection === "checking" ? "正在检查安装路径与配置…" : "未能确认软件状态，请重新检测。"
       : missing ? agent.uninstalledNote || (configured ? "已保留配置，安装后可继续使用。" : agent.subtitle)
-      : failed || phase ? view.sentence
+      : failed || (phase && !group) ? view.sentence
       : configured ? agent.configuredModel
         ? `${agent.configuredModel}${modelCount > 1 ? ` 等 ${modelCount} 个模型` : ""}`
         : "已配置可用模型"
@@ -253,7 +285,14 @@ export const AgentCard: React.FC<AgentCardProps> = ({
           <h3>{agent.name}</h3>
           <span className="desk-badge" role="status"><StatusIcon size={13} />{badge}</span>
         </div>
-        <p className="desk-detail" title={detail}>{detail}</p>
+        {group ? (
+          <dl className="desk-config">
+            <dt>分组</dt>
+            <DeskGroupName>{group}</DeskGroupName>
+            <dt>模型</dt>
+            <dd title={detail} dir="auto">{detail}</dd>
+          </dl>
+        ) : <p className="desk-detail" title={detail}>{detail}</p>}
         <div className="desk-card-actions">
           <button className="desk-main" type="button" disabled={disabled || opening || restoring || detection === "checking"}
             onClick={uncertain ? onRecheck : missing ? () => onInstall(agent) : runMain}

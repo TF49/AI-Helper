@@ -867,6 +867,12 @@ async fn get_token_key(token_id: i64) -> Result<String, String> {
     auth::get_token_key(token_id).await
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[tauri::command]
+async fn match_cached_card_token(user_id: i64, token_id: i64, fingerprint: String) -> bool {
+    auth::match_cached_card_token(user_id, token_id, &fingerprint).await
+}
+
 #[tauri::command]
 async fn update_user_token_group(
     token_id: i64,
@@ -1134,6 +1140,8 @@ pub fn run() {
             logout_account,
             get_user_tokens,
             get_token_key,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            match_cached_card_token,
             update_user_token_group,
             create_user_token,
             ensure_user_token,

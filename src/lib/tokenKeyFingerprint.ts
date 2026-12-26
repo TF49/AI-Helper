@@ -56,10 +56,10 @@ export function knownFingerprint(tokenId: number): string | null {
 }
 
 /** 记录某个令牌明文 Key 的指纹；凡是已经读到明文的地方都应调用，避免之后再次读取 */
-export async function rememberTokenKeyFingerprint(tokenId: number, plainKey?: string | null) {
+export async function rememberTokenKeyFingerprint(tokenId: number, plainKey?: string | null, active?: () => boolean) {
   if (!tokenId) return;
   const fingerprint = await keyFingerprint(plainKey);
-  if (!fingerprint) return;
+  if (!fingerprint || (active && !active())) return;
   try {
     const map = readKeyFingerprints();
     if (map[String(tokenId)] === fingerprint) return;

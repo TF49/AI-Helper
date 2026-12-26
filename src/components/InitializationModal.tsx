@@ -273,7 +273,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
                     </>
                   ) : ratio !== null && (
                     <span className="flex items-center gap-2 text-xs tabular-nums text-slate-500 dark:text-neutral-400" title="分组倍率">
-                      {typeof base === "number" ? (
+                      {!isAppleSiliconMacBuild && typeof base === "number" ? (
                         <>
                           <s>{base}×</s>
                           <span className="font-semibold text-amber-700 dark:text-amber-300">SVIP {ratio}×</span>

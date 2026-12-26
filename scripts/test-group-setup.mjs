@@ -10,7 +10,7 @@ import ts from "typescript";
 const modules = new Map();
 for (const id of [
   "../types", "./utils", "./tokenStatus", "./groupRestrictions", "./dshQuickPayload",
-  "./workbuddyQuick", "./quickConfig", "./verifyQuickConfig", "./groupSetup",
+  "./workbuddyQuick", "./quickConfig", "./verifyQuickConfig", "./tokenKeyFingerprint", "./groupSetup",
 ]) {
   const file = new URL("../src/lib/" + id + ".ts", import.meta.url);
   const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {

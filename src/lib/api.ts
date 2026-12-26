@@ -1645,6 +1645,11 @@ export async function getUserTokens(all?: boolean, force?: boolean): Promise<Tok
   return invoke<TokenItem[]>("get_user_tokens", { all, force });
 }
 
+export async function matchCachedCardToken(userId: number, tokenId: number, fingerprint: string): Promise<boolean> {
+  if (!isAppleSiliconMacBuild || !isTauri) return false;
+  return invoke<boolean>("match_cached_card_token", { userId, tokenId, fingerprint });
+}
+
 export async function getTokenKey(tokenId: number): Promise<string> {
   const key = await invoke<string>("get_token_key", { tokenId });
   // 读到明文后记下指纹，之后分组识别可在本地比对，不必再次请求 POST /api/token/:id/key

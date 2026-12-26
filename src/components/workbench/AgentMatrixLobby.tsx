@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { MousePointerClick, ShieldCheck, ChevronDown, Loader2, Users, RefreshCw, Layers, ScanLine } from "lucide-react";
 import { toast } from "sonner";
 import { hasManagedCodexConfig } from "../../types";
-import type { QuickTarget as ApplyTarget } from "../../lib/quickConfig";
+import { isValidGroup, type QuickTarget as ApplyTarget } from "../../lib/quickConfig";
+import { readCardGroup } from "../../lib/useBoundTokenGroup";
 import { detectedTargets, type ProductResult } from "../../lib/groupSetup";
 import { CURSOR_RESTORE_NOTICE, isChatgptKeyRestoreWarning, isResetApplied, requireSavedConfig } from "../../lib/utils";
 import { BrandHero } from "./BrandHero";
@@ -37,6 +38,7 @@ import {
   getWorkbuddyConfig,
   getAccioConfig,
   getDshConfig,
+  getUserTokens,
   startAccioBridge,
   startCursorBridge,
   getAccioBridgeStatus,
@@ -317,6 +319,39 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       configuredModel: cachedAgentsConfigMap?.["dsh-app"]?.model ?? null,
     },
   ]);
+
+  const userId = authState.is_logged_in ? authState.user?.id : undefined;
+  const [cardGroups, setCardGroups] = useState<{
+    userId: number;
+    session: number;
+    names: Map<string, string>;
+  }>();
+  useEffect(() => {
+    if (!isAppleSiliconMacBuild) return;
+    const configured = agents.flatMap(agent => {
+      const target = APPLY_TARGET_BY_CARD[agent.id];
+      return agent.status === "installed" && agent.configuredKey && unchecked &&
+        installedTargets.includes(target) && !unchecked.includes(target)
+        ? [{ key: agent.configuredKey, toolId: dshBindingToolId(target) }] : [];
+    });
+    if (!userId || !configured.length) {
+      setCardGroups(undefined);
+      return;
+    }
+    let current = true;
+    // 使用账号缓存，分组跟随实际配置。同一个密钥可能被多款软件共用。
+    void getUserTokens(true).catch(() => null).then(async list => {
+      if (!current) return;
+      const tokens = list?.filter(token => token.user_id == null || token.user_id === userId) ?? null;
+      const names = new Map<string, string>();
+      await Promise.all(configured.map(async ({ key, toolId }) => {
+        const group = await readCardGroup(userId, toolId, key, tokens).catch(() => null);
+        if (isValidGroup(group)) names.set(key, group);
+      }));
+      if (current) setCardGroups({ userId, session: authSessionGeneration, names });
+    });
+    return () => { current = false; };
+  }, [agents, installedTargets, unchecked, userId, authSessionGeneration]);
 
   // 把已配置软件的状态同步到系统托盘菜单；登录状态变化时托盘也会重新读一次余额。
   // 用拼好的字符串做依赖，状态没变就不重复调用
@@ -605,10 +640,12 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     };
     window.addEventListener("focus", handleFocus);
     window.addEventListener("ai_helper_sync_all_tokens", handleSync);
+    if (isAppleSiliconMacBuild) window.addEventListener("ai_helper_group_updated", handleSync);
 
     return () => {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("ai_helper_sync_all_tokens", handleSync);
+      if (isAppleSiliconMacBuild) window.removeEventListener("ai_helper_group_updated", handleSync);
     };
   }, []);
 
@@ -625,7 +662,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       const card = agents.find(agent => APPLY_TARGET_BY_CARD[agent.id] === result.target);
       if (!card) continue;
       updates[card.id] = result.ok
-        ? { kind: "done", text: `${group} · ${result.message}` }
+        ? { kind: "done", text: isAppleSiliconMacBuild ? result.message : `${group} · ${result.message}` }
         : { kind: "failed", text: result.message };
       if (result.ok && results.length === 1) {
         try { localStorage.setItem(LAST_CONFIGURED_KEY, card.id); } catch { /* optional */ }
@@ -890,6 +927,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     <AgentCard
       key={agent.id}
       agent={agent}
+      groupName={cardGroups && cardGroups.userId === userId && cardGroups.session === authSessionGeneration
+        && agent.configuredKey ? cardGroups.names.get(agent.configuredKey) : undefined}
       index={idx}
       size={size}
       detection={size !== "desk" ? undefined : !unchecked ? "checking"
@@ -918,7 +957,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   return (
     <div className={showDashboard ? "agent-lobby desk-home" : "agent-lobby w-full h-full flex items-start [@media(min-width:900px)]:items-center justify-center min-h-0 select-none py-1 lg:py-2 px-1 sm:px-2 overflow-x-hidden overflow-y-auto"}>
       {showDashboard ? (
-        <div className="desk-content">
+        <div className="desk-content" data-mac={isAppleSiliconMacBuild || undefined}>
           <HomeBanner key={authSessionGeneration} onOpenAccount={onOpenAccount} />
           <div className="desk-tools">
             <h2>软件接入</h2>

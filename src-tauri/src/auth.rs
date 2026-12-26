@@ -2546,6 +2546,35 @@ fn register_listed_keys(items: &[TokenItem]) {
     }
 }
 
+// 旧版一键配置只保存绑定 ID，列表缓存又会清空明文。只在本机核对，不回源、不返回密钥。
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn cached_card_token_matches(
+    mgr: &mut AuthManager,
+    user_id: i64,
+    token_id: i64,
+    fingerprint: &str,
+) -> bool {
+    if token_id <= 0 || local_session_user(mgr).ok().flatten() != Some(user_id) {
+        return false;
+    }
+    let Some(key) = mgr.account_cache.token_key(user_id, token_id) else {
+        return false;
+    };
+    // 与 tokenKeyFingerprint.ts 中的 keyFingerprint 保持一致。
+    let key = key.trim();
+    let body = key.strip_prefix("sk-").unwrap_or(key);
+    let hash = Sha256::new()
+        .chain_update(b"ai-helper:token-key:v1:")
+        .chain_update(body)
+        .finalize();
+    !body.is_empty() && hex::encode(hash) == fingerprint
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub async fn match_cached_card_token(user_id: i64, token_id: i64, fingerprint: &str) -> bool {
+    cached_card_token_matches(&mut *AUTH_MGR.lock().await, user_id, token_id, fingerprint)
+}
+
 /// 获取某个 Token 的真实明文 API Key (调用 POST /api/token/:id/key)
 ///
 /// 同一令牌的明文不会变化：读到后加密保存在本地，登录期间不再重复请求（该接口会进入审计）。
@@ -5396,6 +5425,22 @@ mod tests {
             assert!(!store.path.exists());
             assert!(store.restore().unwrap().is_none());
         }
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn card_token_matches_only_the_signed_in_accounts_cached_key() {
+        let _scope = TestScope::new().enter();
+        let mut manager = AuthManager::new();
+        manager.complete_login(&login_data(42), None).unwrap();
+        manager
+            .account_cache
+            .store_token_key(42, 7, "sk-card-fixture");
+        let digest = "1b068278605c1e0234db4ee570c3930cd4f817d2ea5e7b87aa977b5ddc5ad21f";
+        assert!(!cached_card_token_matches(&mut manager, 43, 7, digest));
+        assert!(!cached_card_token_matches(&mut manager, 42, 1, digest));
+        assert!(!cached_card_token_matches(&mut manager, 42, 7, "changed"));
+        assert!(cached_card_token_matches(&mut manager, 42, 7, digest));
     }
 
     #[test]

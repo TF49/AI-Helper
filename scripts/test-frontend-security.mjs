@@ -179,6 +179,9 @@ class Harness {
       if (component === "ClientResetSection" && relative.endsWith("/SettingsView.tsx")) {
         source += "\nexport { ClientResetSection };";
       }
+      if (component === "MemberRates" && relative.endsWith("/HomeBanner.tsx")) {
+        source += "\nexport { MemberRates };";
+      }
       if (capture === "BoundTokenGroupHost") {
         // Mount the real hook with the same mocked React/IPC runtime as the
         // components. The resolver and its asynchronous helpers stay unmodified.
@@ -240,7 +243,7 @@ class Harness {
       };
       const FakeDate = class extends Date { static now() { return env.now; } };
       const sandbox = { exports, URL, require: requireMock, console: { warn() {}, log() {} }, Date: FakeDate,
-        __capture: (value) => { this.capture = value; }, window: env.window, document: { body: {} },
+        __capture: (value) => { this.capture = value; }, window: env.window, document: { body: {}, get hidden() { return !!env.hidden; } },
         CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
         navigator: { clipboard: { writeText: async (value) => { env.clipboard.push(value); } } },
         localStorage: { getItem: (key) => env.storage.get(key) ?? null, setItem: (key, value) => env.storage.set(key, value),
@@ -262,6 +265,7 @@ class Harness {
     // Mounted as they are, without the closure-capturing transformer.
     const plain = { ThemeProvider: "src/components/theme-provider.tsx",
       HomeBanner: "src/components/workbench/HomeBanner.tsx",
+      MemberRates: "src/components/workbench/HomeBanner.tsx",
       useAppUpdater: "src/components/ForceUpdateModal.tsx",
       ForceUpdateModal: "src/components/ForceUpdateModal.tsx",
       TerminalTestModal: "src/components/TerminalTestModal.tsx",
@@ -2437,6 +2441,21 @@ test("picker uses the latest wallet for late pricing and never grants a group fr
   h.unmount();
 });
 
+test("Apple silicon SVIP shows only its effective rate when the picker falls back to cached pricing", async () => {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.authContext.wallet = rawWallet({ group: " SVip " });
+  env.impl.getPricingData = () => ({ ...pricing(3), svip_group_ratio: { target: 0.7 } });
+  const h = await groupPicker(env, ["workbuddy"]);
+  assert.ok(findButton(h.tree, "target0.7×"), textOf(h.tree));
+  assert.doesNotMatch(textOf(h.tree), /SVIP|折|3×/);
+  assert.equal(panelNodes(h.tree, "s").length, 0);
+  env.authContext.wallet = rawWallet({ group: "default" });
+  h.render();
+  assert.match(textOf(h.tree), /SVIP 参考.*target3×0\.7×/);
+  h.unmount();
+});
+
 test("Apple silicon picker compares live account rates with SVIP without applying them or granting access", async () => {
   const env = environment();
   env.mac = env.appleSilicon = true;
@@ -2818,6 +2837,136 @@ test("a running Cursor connection on a different port still needs attention on t
   assert.equal(cards["cursor-ide"].attention.actionLabel, "重试连接");
 });
 
+test("Mac cards match groups per configuration, preserve long names and never reveal or fetch credentials", async () => {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.authContext.wallet = rawWallet({ group: "SVIP" });
+  const long = "ClaudeCode 跨区域团队专属分组 " + "ABC".repeat(35);
+  const configs = { workbuddy: { ...written, model: "demo-model" }, claude: { ...written, api_key: autoToken.key },
+    cursor: { ...written, api_key: "sk-ambiguous-match" }, acciowork: { ...written, api_key: "sk-different-user" } };
+  env.api.getCursorBridgeStatus = env.api.getCursorPatchStatus = env.api.getAccioBridgeStatus = async () => null;
+  env.impl.getUserTokens = () => [
+    { ...fakeToken, key: "fake-****only", group: long }, { ...autoToken, id: 12 },
+    { ...fakeToken, id: 13, key: "ambig****atch", group: "A" },
+    { ...fakeToken, id: 14, key: "ambig****atch", group: "B" },
+    { ...fakeToken, id: 15, key: "different-user", group: "private", user_id: 2 },
+  ];
+  const lobby = await mountLobby({ env, detected: ["workbuddy", "claude", "cursor", "acciowork"], configs });
+  assert.equal(env.count("getUserTokens"), 1);
+  assert.equal(lobby.card("workbuddy-app").groupName, long);
+  assert.equal(lobby.card("claude-cli").groupName, "auto");
+  assert.equal(lobby.card("cursor-ide").groupName, undefined);
+  assert.equal(lobby.card("accio-work").groupName, undefined);
+  const card = lobby.card("workbuddy-app");
+  const view = await cardView(card);
+  assert.ok(view.text.includes(long));
+  assert.match(view.text, /模型demo-model/);
+  assert.doesNotMatch(view.text, /sk-fake|SVIP/);
+  assert.equal(panelNodes(view.tree, "dt").map(label => textOf(label.children)).join(","), "分组,模型");
+  for (const detection of ["missing", "unknown", "checking"]) {
+    assert.ok(!(await cardView({ ...card, detection })).text.includes(long));
+  }
+  env.impl.getUserTokens = () => [{ ...fakeToken, key: written.api_key, group: "更换后" }];
+  env.window.dispatchEvent({ type: "ai_helper_group_updated", detail: { tokenId: 11, group: "更换后" } });
+  await settle(lobby.h);
+  assert.equal(lobby.card("workbuddy-app").groupName, "更换后");
+  configs.workbuddy.api_key = "";
+  env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens" });
+  await settle(lobby.h);
+  assert.equal(lobby.card("workbuddy-app").groupName, undefined);
+  assert.equal(env.count("getTokenKey"), 0);
+  lobby.h.unmount();
+});
+
+test("Mac cards keep verified group names offline after success expires and after reopening", async () => {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.impl.getUserTokens = () => { throw new Error("offline"); };
+  env.impl.fetchDshModels = () => ["claude-picked"];
+  env.api.ensureUserToken = async () => ({ ...autoToken, group: "target" });
+  const configs = {};
+  env.api.setClaudeConfig = async (base_url, api_key, model) => {
+    configs.claude = { ...leftover, base_url, api_key, model };
+  };
+  const options = { env, detected: ["claude"], configs };
+  const lobby = await mountLobby(options);
+  const card = lobby.card("claude-cli");
+  card.onConfigure(card.agent); await settle(lobby.h);
+  const props = lobby.nodes("InitializationModal")[0].props;
+  const picker = await groupPicker(env, props.targets, props);
+  await selectGroup(picker, "target1.2×");
+  await settle(lobby.h);
+  const current = () => lobby.card("claude-cli");
+  assert.equal(current().phase.kind, "done");
+  assert.equal(current().groupName, "target");
+  assert.equal((await cardView(current())).text.split("target").length, 2);
+  env.advance(61000); await settle(lobby.h);
+  assert.equal(current().phase, null);
+  assert.equal(current().groupName, "target");
+  assert.ok(![...env.storage.values()].some(value => value.includes(autoToken.key)));
+  picker.unmount(); lobby.h.unmount();
+  const next = await mountLobby(options);
+  assert.equal(next.card("claude-cli").groupName, "target");
+  configs.claude.api_key = "sk-unrelated";
+  env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens" }); await settle(next.h);
+  assert.equal(next.card("claude-cli").groupName, undefined);
+  assert.equal(env.count("getTokenKey"), 0);
+  next.h.unmount();
+});
+
+test("Mac cards check legacy bindings locally and prefer the latest group for the same token", async () => {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.storage.set("bound_token_claude", JSON.stringify({ id: 11, group: "old" }));
+  env.impl.getUserTokens = () => [{ ...fakeToken, key: "", group: "new" }];
+  const digest = createHash("sha256").update("ai-helper:token-key:v1:card-fixture").digest("hex");
+  env.api.matchCachedCardToken = async (user, id, value) => user === 1 && id === 11 && value === digest;
+  const configs = { claude: { ...written, api_key: "sk-card-fixture" } };
+  const lobby = await mountLobby({ env, detected: ["claude"], configs });
+  assert.equal(lobby.card("claude-cli").groupName, "new");
+  configs.claude.api_key = written.api_key;
+  env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens" }); await settle(lobby.h);
+  assert.equal(lobby.card("claude-cli").groupName, undefined);
+  assert.equal(env.count("getTokenKey"), 0);
+  lobby.h.unmount();
+});
+
+test("all six Mac software cards follow the shared token after batch configuration", async () => {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.api.getCursorBridgeStatus = env.api.getCursorPatchStatus = env.api.getAccioBridgeStatus = async () => null;
+  const configs = {};
+  const detected = ["workbuddy", "acciowork", "codex", "claude", "cursor", "dsh"];
+  const lobby = await mountLobby({ detected, configs, env });
+  assert.equal(env.count("getUserTokens"), 0);
+  Object.assign(configs, { workbuddy: written, acciowork: written, cursor: written, claude: written,
+    codex: { ...written, base_url: "https://bob-api.com/", model: "gpt-5.6-sol" },
+    dsh: { is_installed: true, routes: [{ kind: "domestic", configured: true,
+      api_key: written.api_key, base_url: "https://api.bob-api.com/v1", models: ["fake-model"] }] } });
+  env.impl.getUserTokens = () => [{ ...fakeToken, key: written.api_key, group: "团队 Pro" }];
+  env.window.dispatchEvent({ type: "ai_helper_sync_all_tokens" });
+  await settle(lobby.h);
+  assert.equal(lobby.nodes("AgentCard").length, 6);
+  for (const { props } of lobby.nodes("AgentCard")) assert.equal(props.groupName, "团队 Pro", props.agent.id);
+  assert.equal(env.count("getUserTokens"), 1);
+  assert.equal(env.count("getTokenKey"), 0);
+  lobby.h.unmount();
+});
+
+test("Mac cards ignore delayed group metadata after switching accounts", async () => {
+  const env = environment(), wait = deferred();
+  env.mac = env.appleSilicon = true;
+  env.impl.getUserTokens = () => wait.promise;
+  const lobby = await mountLobby({ detected: ["workbuddy"], configs: { workbuddy: written }, env });
+  env.impl.getUserTokens = () => [];
+  env.changeAuth(2);
+  lobby.h.render();
+  wait.resolve([{ ...fakeToken, key: written.api_key, group: "previous" }]);
+  await settle(lobby.h);
+  assert.equal(lobby.card("workbuddy-app").groupName, undefined);
+  lobby.h.unmount();
+});
+
 test("Apple silicon keeps the dashboard when the wallet is missing or is not SVIP", async () => {
   const env = environment();
   env.mac = env.appleSilicon = true;
@@ -2858,6 +3007,84 @@ test("Mac dashboard retains Bob AI and mounts member rates only for a signed-in 
   setGroup("SVIP-codex"); check(false);
   env.changeAuth(null); setGroup("svip"); check(false);
   banner.unmount(); h.unmount();
+});
+
+function memberRatesEnv() {
+  const env = environment();
+  env.mac = env.appleSilicon = true;
+  env.authContext.wallet = rawWallet({ group: " SVIP " });
+  return env;
+}
+
+test("Mac SVIP banner uses the same live prices as the picker even with an empty cached SVIP table", async () => {
+  const env = memberRatesEnv();
+  env.impl.getPricingData = () => ({ ...pricing(3.75), user_group: "default", svip_group_ratio: {} });
+  env.impl.getUserGroupOptions = () => [
+    { name: "auto", ratio: null }, { name: "target", ratio: 3, svip_ratio: 2 },
+    { name: "SVIP专属国产福利", ratio: 0.15 }, { name: "SVIP限时GPT", ratio: 0.05 },
+    { name: "zero", ratio: 0 }, { name: "invalid", ratio: Infinity },
+    { name: "bad\nname", ratio: 0.01 }, { name: "noRate", svip_ratio: 0.001 },
+  ];
+  const h = await ready("MemberRates", env);
+  assert.match(textOf(h.tree), /分组优惠 · SVIP限时GPT0\.05×/);
+  assert.match(textOf(h.tree), /会员分组倍率（3）/);
+  assert.match(textOf(h.tree), /SVIP限时GPT0\.05×SVIP专属国产福利0\.15×target3×/);
+  assert.doesNotMatch(textOf(h.tree), /折|暂无|invalid|zero|noRate|bad|3\.75×|2×/);
+  assert.equal(panelNodes(h.tree, "s").length, 0);
+  assert.equal(env.count("getPricingData"), 0);
+  assert.equal(env.count("getUserGroupOptions"), 1);
+  const picker = await groupPicker(env, ["claude"]);
+  for (const row of ["SVIP限时GPT0.05×", "SVIP专属国产福利0.15×", "target3×"]) assert.ok(findButton(picker.tree, row));
+  picker.unmount();
+  env.impl.getUserGroupOptions = () => [{ name: "new", ratio: 0.3 }];
+  panelNodes(h.tree, "button").find(b => b["aria-label"] === "刷新分组费率").onClick();
+  await settle(h);
+  assert.match(textOf(h.tree), /new0\.3×/);
+  assert.doesNotMatch(textOf(h.tree), /SVIP限时GPT/);
+  h.unmount();
+});
+
+test("Mac member rates distinguish failures, empty access and unconfirmed legacy rates", async () => {
+  const env = memberRatesEnv();
+  env.impl.getUserGroupOptions = () => { throw new Error("offline"); };
+  const h = await ready("MemberRates", env);
+  assert.match(textOf(h.tree), /分组读取失败/);
+  assert.equal(env.count("getPricingData"), 0);
+  env.impl.getUserGroupOptions = () => [];
+  h.tree.props.onOpenChange(true); await settle(h);
+  assert.match(textOf(h.tree), /暂无可用分组/);
+  const refresh = async () => {
+    panelNodes(h.tree, "button").find(b => b["aria-label"] === "刷新分组费率").onClick();
+    await settle(h);
+  };
+  env.impl.getUserGroupOptions = () => [{ name: "target" }];
+  env.impl.getPricingData = () => ({ ...pricing(3), user_group: "default", svip_group_ratio: {} });
+  await refresh();
+  assert.match(textOf(h.tree), /费率未确认/);
+  assert.doesNotMatch(textOf(h.tree), /3×|暂无可用分组/);
+  env.impl.getPricingData = () => ({ ...pricing(3), svip_group_ratio: { target: 0.75, forbidden: 0.01 } });
+  await refresh();
+  assert.match(textOf(h.tree), /target0\.75×/);
+  assert.doesNotMatch(textOf(h.tree), /forbidden|3×|普通倍率/);
+  h.unmount();
+});
+
+test("Mac member rates renew after five minutes and defer background refresh until focus", async () => {
+  const env = memberRatesEnv();
+  env.impl.getUserGroupOptions = () => [{ name: "target", ratio: env.count("getUserGroupOptions") }];
+  const h = await ready("MemberRates", env);
+  assert.match(textOf(h.tree), /target1×/);
+  env.advance(h.groupPricing.GROUP_PRICING_MAX_AGE_MS); await settle(h);
+  assert.match(textOf(h.tree), /target2×/);
+  env.hidden = true;
+  env.advance(h.groupPricing.GROUP_PRICING_MAX_AGE_MS); await settle(h);
+  assert.equal(env.count("getUserGroupOptions"), 2);
+  env.hidden = false;
+  env.window.dispatchEvent({ type: "focus" }); await settle(h);
+  assert.match(textOf(h.tree), /target3×/);
+  h.unmount();
+  env.advance(h.groupPricing.GROUP_PRICING_MAX_AGE_MS);
+  assert.equal(env.count("getUserGroupOptions"), 3);
 });
 
 test("SVIP home shows six clients even with more apps collapsed and batches only installed targets", async () => {
