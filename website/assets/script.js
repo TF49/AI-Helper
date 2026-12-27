@@ -10,7 +10,7 @@ const GITHUB_REPO = "TF49/AI-Helper";
 const GITHUB_RELEASES_URL = "https://github.com/" + GITHUB_REPO + "/releases";
 const GHFAST_PREFIX = "https://ghfast.top/";
 const MAC_SIGNED_REPO = "d100000/AI-Helper";
-const MAC_SIGNED_TAG = "v1.0.94-macos.8";
+const MAC_SIGNED_TAG = "v1.0.97-macos.1";
 const MAC_HAS_X64 = false;
 const MAC_RELEASES_URL = "https://github.com/" + MAC_SIGNED_REPO + "/releases";
 

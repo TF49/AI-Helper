@@ -75,7 +75,7 @@ Current release: **<!--ver-->v1.0.97<!--/ver-->**
 | --- | --- | --- | --- |
 | Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Setup.exe) |
 | Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Standalone.zip) |
-| macOS 11+ Apple Silicon | `aarch64.dmg` (signed & notarized, `v1.0.94-macos.8`) | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macos.8-macOS-aarch64.dmg) | [Download](https://github.com/d100000/AI-Helper/releases/download/v1.0.94-macos.8/AI-Helper-v1.0.94-macos.8-macOS-aarch64.dmg) |
+| macOS 11+ Apple Silicon | `aarch64.dmg` (signed & notarized, `v1.0.97-macos.1`) | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg) | [Download](https://github.com/d100000/AI-Helper/releases/download/v1.0.97-macos.1/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg) |
 | macOS 11+ Intel | Maintained separately (not yet published) | — | [Releases](https://github.com/d100000/AI-Helper/releases) |
 
 Windows builds (plus unnotarized compatibility macOS builds) are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases); for first-time Apple Silicon installs, use the signed and notarized macOS build published independently at [d100000/AI-Helper Releases](https://github.com/d100000/AI-Helper/releases) (its version may lag behind Windows releases). Only download from the official site or these release pages.

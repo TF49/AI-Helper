@@ -23,13 +23,13 @@
   "macosChannels": {
     "arm64": {
       "name": "macOS Apple Silicon (M1–M5) · Developer ID 签名 + Apple 公证",
-      "fileName": "AI-Helper-v1.0.94-macos.8-macOS-aarch64.dmg",
-      "direct": "https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macos.8-macOS-aarch64.dmg",
+      "fileName": "AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg",
+      "direct": "https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg",
       "oss": "",
-      "mirror": "https://ghfast.top/https://github.com/d100000/AI-Helper/releases/download/v1.0.94-macos.8/AI-Helper-v1.0.94-macos.8-macOS-aarch64.dmg",
-      "github": "https://github.com/d100000/AI-Helper/releases/download/v1.0.94-macos.8/AI-Helper-v1.0.94-macos.8-macOS-aarch64.dmg",
-      "version": "v1.0.94-macos.8",
-      "releasePage": "https://github.com/d100000/AI-Helper/releases/tag/v1.0.94-macos.8",
+      "mirror": "https://ghfast.top/https://github.com/d100000/AI-Helper/releases/download/v1.0.97-macos.1/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg",
+      "github": "https://github.com/d100000/AI-Helper/releases/download/v1.0.97-macos.1/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg",
+      "version": "v1.0.97-macos.1",
+      "releasePage": "https://github.com/d100000/AI-Helper/releases/tag/v1.0.97-macos.1",
       "repo": "d100000/AI-Helper"
     },
     "x64": {

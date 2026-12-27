@@ -1,0 +1,67 @@
+name: Sync macOS Release
+
+on:
+  schedule:
+    # 每 15 分钟检查一次独立 macOS 签名维护仓库的最新发布
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-macos-release
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Check and sync latest signed macOS release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+
+      - name: Check independent macOS release source
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/sync-macos-release.mjs
+
+      - name: Sync website and READMEs to latest macOS build
+        if: steps.check.outputs.updated == 'true'
+        run: node scripts/sync-website.js
+
+      - name: Commit and push updated macOS build metadata
+        if: steps.check.outputs.updated == 'true'
+        id: commit
+        env:
+          NEW_TAG: ${{ steps.check.outputs.new_tag }}
+        run: |
+          set -euo pipefail
+          git add scripts/macos-signed-build.json website README.md README_ZH.md
+          if git diff --cached --quiet; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            echo "No staged changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(website): sync macOS signed release to ${NEW_TAG}"
+          git pull --rebase origin main
+          git push origin main
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger website deployment
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GITHUB_TOKEN 推送默认不会触发其他 on: push 工作流，显式触发官网部署
+          # 服务器侧 sync-mirror.sh 定时任务会在下次 git pull 时自动拉取并校验新 macOS DMG
+          gh workflow run deploy-pages.yml --repo "$GITHUB_REPOSITORY" --ref main
