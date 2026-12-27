@@ -3,6 +3,7 @@ import { ensureUserToken, fetchDshModels, getPricingData, getUserAvailableGroups
 import { catalogFallbackReason, checkedChatModels, dshBindingToolId, DSH_QUICK_MODEL } from "./dshQuickPayload";
 import { requirePlainTokenKey, tokenStatus } from "./tokenStatus";
 import { getGroupClientRestriction } from "./groupRestrictions";
+import { pickDefaultModel } from "./modelSelection";
 import { isClaudeModel } from "./utils";
 
 export const QUICK_GROUP = "auto";
@@ -12,7 +13,7 @@ export function isValidGroup(value: unknown): value is string {
 
 export const QUICK_MODELS = {
   claude: "claude-sonnet-5-5",
-  chatgpt: "gpt-5.6-sol",
+  chatgpt: "gpt-6.3-astra",
   cursor: "claude-sonnet-5-5",
   workbuddy: "glm-5.3",
   acciowork: "glm-5.3",
@@ -163,11 +164,5 @@ export async function resolveQuickModel(
   if (!compatible.length) {
     throw new QuickKeyError("当前分组没有适用于此客户端的对话模型，未写入配置。请重新选择分组");
   }
-  if (compatible.includes(preferred.trim())) return preferred.trim();
-  if (compatible.includes(QUICK_MODELS[target])) return QUICK_MODELS[target];
-  if (target === "chatgpt") {
-    const responses = compatible.find((id) => /^(gpt-|o1|o3|o4)|codex/i.test(id));
-    if (responses) return responses;
-  }
-  return compatible[0];
+  return pickDefaultModel(target, compatible, preferred, QUICK_MODELS[target]);
 }

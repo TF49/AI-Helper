@@ -51,47 +51,138 @@ self_update() {
 }
 self_update "$@"
 
-# 清理旧版本安装包：只保留当前 TAG 的 Setup.exe 和 Standalone.zip
-cleanup_old_versions() {
-    find "${DOWNLOAD_DIR}" -maxdepth 1 -type f -name 'AI-Helper-v*-Windows-x64-*' ! -name "AI-Helper-${TAG}-*" -print -delete \
-        | while read -r removed; do log "已删除旧版本: ${removed}"; done
+# 读取 macOS 独立签名公证版配置（scripts/macos-signed-build.json）
+MAC_REPO=""
+MAC_TAG=""
+MAC_HAS_X64="false"
+MAC_OSS_ARM64_URL=""
+load_mac_signed_config() {
+    local cfg
+    cfg="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/macos-signed-build.json"
+    if [[ ! -f "${cfg}" ]]; then
+        log "跳过 macOS 签名版：找不到 ${cfg}"
+        return 0
+    fi
+    local repo="" tag="" has_x64="" oss_arm64=""
+    if command -v jq >/dev/null 2>&1; then
+        repo=$(jq -r '.repo // empty' "${cfg}" 2>/dev/null || true)
+        tag=$(jq -r '.tag // empty' "${cfg}" 2>/dev/null || true)
+        has_x64=$(jq -r 'if .hasX64 == true then "true" else "false" end' "${cfg}" 2>/dev/null || true)
+        oss_arm64=$(jq -r '.ossArm64Url // empty' "${cfg}" 2>/dev/null || true)
+    elif command -v python3 >/dev/null 2>&1; then
+        local parsed
+        parsed=$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+print(d.get("repo", ""))
+print(d.get("tag", ""))
+print("true" if d.get("hasX64") is True else "false")
+print(d.get("ossArm64Url", "") or "")
+' "${cfg}" 2>/dev/null || true)
+        if [[ -n "${parsed}" ]]; then
+            repo=$(printf '%s\n' "${parsed}" | sed -n '1p')
+            tag=$(printf '%s\n' "${parsed}" | sed -n '2p')
+            has_x64=$(printf '%s\n' "${parsed}" | sed -n '3p')
+            oss_arm64=$(printf '%s\n' "${parsed}" | sed -n '4p')
+        fi
+    elif command -v node >/dev/null 2>&1; then
+        local parsed
+        parsed=$(node -e '
+const fs = require("fs");
+const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+console.log(d.repo || "");
+console.log(d.tag || "");
+console.log(d.hasX64 === true ? "true" : "false");
+console.log(d.ossArm64Url || "");
+' "${cfg}" 2>/dev/null || true)
+        if [[ -n "${parsed}" ]]; then
+            repo=$(printf '%s\n' "${parsed}" | sed -n '1p')
+            tag=$(printf '%s\n' "${parsed}" | sed -n '2p')
+            has_x64=$(printf '%s\n' "${parsed}" | sed -n '3p')
+            oss_arm64=$(printf '%s\n' "${parsed}" | sed -n '4p')
+        fi
+    else
+        repo=$(sed -n 's/.*"repo"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${cfg}" | head -1)
+        tag=$(sed -n 's/.*"tag"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${cfg}" | head -1)
+        has_x64=$(sed -n 's/.*"hasX64"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p' "${cfg}" | head -1)
+        oss_arm64=$(sed -n 's/.*"ossArm64Url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${cfg}" | head -1)
+    fi
+    if [[ ! "${repo}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-macos\.[0-9]+$ ]]; then
+        log "跳过 macOS 签名版：配置无效 (repo=${repo} tag=${tag})"
+        return 0
+    fi
+    MAC_REPO="${repo}"
+    MAC_TAG="${tag}"
+    MAC_HAS_X64="${has_x64:-false}"
+    MAC_OSS_ARM64_URL="${oss_arm64:-}"
 }
 
-# 即使 Windows 已同步，也要补齐本次发布的 Apple Silicon 安装包。
-sync_macos_arm64() {
-    local file="AI-Helper-${TAG}-macOS-aarch64.dmg"
-    local base="${GITHUB_BASE}"
+# 清理旧版本安装包：只保留当前 Windows TAG 和当前 macOS 独立 TAG 的安装包
+# 注意：仅当当前目标 macOS 包确实已落盘时才清理旧包，防止新包拉取失败时把旧可用包删光
+cleanup_old_versions() {
+    if [[ -f "${DOWNLOAD_DIR}/AI-Helper-${TAG}-Windows-x64-Setup.exe" && -f "${DOWNLOAD_DIR}/AI-Helper-${TAG}-Windows-x64-Standalone.zip" ]]; then
+        find "${DOWNLOAD_DIR}" -maxdepth 1 -type f -name 'AI-Helper-v*-Windows-x64-*' ! -name "AI-Helper-${TAG}-*" -print -delete \
+            | while read -r removed; do log "已删除旧版本 Windows: ${removed}"; done
+    else
+        log "跳过清理旧 Windows 安装包：${TAG} Setup.exe 或 Standalone.zip 尚未全部落盘"
+    fi
+    if [[ -n "${MAC_TAG}" && -f "${DOWNLOAD_DIR}/AI-Helper-${MAC_TAG}-macOS-aarch64.dmg" ]]; then
+        local mac_ready="true"
+        if [[ "${MAC_HAS_X64}" == "true" && ! -f "${DOWNLOAD_DIR}/AI-Helper-${MAC_TAG}-macOS-x64.dmg" ]]; then
+            mac_ready="false"
+        fi
+        if [[ "${mac_ready}" == "true" ]]; then
+            find "${DOWNLOAD_DIR}" -maxdepth 1 -type f -name 'AI-Helper-v*-macOS-*' ! -name "AI-Helper-${MAC_TAG}-*" -print -delete \
+                | while read -r removed; do log "已删除旧版本 macOS: ${removed}"; done
+        else
+            log "跳过清理旧 macOS 安装包：${MAC_TAG} x64 尚未镜像就绪"
+        fi
+    elif [[ -n "${MAC_TAG}" ]]; then
+        log "跳过清理旧 macOS 安装包：${MAC_TAG} aarch64 尚未镜像就绪"
+    fi
+}
+
+# 镜像 macOS 独立维护版（已签名公证）到本站 downloads 目录。
+# 安装包来自独立仓库的 GitHub Release（vX.Y.Z-macos.N），与本仓库 Windows 版本号无关。
+# 下载后按对方发布的 SHA256SUMS.txt 校验，校验不通过不会放进 downloads。
+sync_signed_macos_file() {
+    local file="$1"
+    local base="https://github.com/${MAC_REPO}/releases/download/${MAC_TAG}"
     mkdir -p "${DOWNLOAD_DIR}"
 
-    if [[ ! -f "${DOWNLOAD_DIR}/${file}" ]]; then
-        local tmp expected actual
-        tmp=$(mktemp -d)
-        log "Downloading Apple Silicon build: ${base}/${file}"
-        if curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/${file}" "${base}/${file}" \
-            && curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/SHA256SUMS.txt" "${base}/SHA256SUMS.txt"; then
-            expected=$(awk -v f="${file}" '$2 == f || $2 == "*" f { print $1; exit }' "${tmp}/SHA256SUMS.txt")
-            actual=$(sha256sum "${tmp}/${file}" | awk '{ print $1 }')
-            if [[ -n "${expected}" && "${expected}" == "${actual}" ]]; then
-                mv -f "${tmp}/${file}" "${DOWNLOAD_DIR}/${file}"
-                log "macOS ARM64 已镜像: ${DOWNLOAD_DIR}/${file} (sha256 ${actual})"
-            else
-                log "macOS ARM64 SHA-256 校验失败，未发布 (expected=${expected:-<missing>} actual=${actual})"
-            fi
-        else
-            log "macOS ARM64 下载失败，下次同步重试"
-        fi
-        rm -rf "${tmp}"
+    if [[ -f "${DOWNLOAD_DIR}/${file}" ]]; then
+        return 0
     fi
 
-    if [[ -f "${DOWNLOAD_DIR}/${file}" && ! -f "${DOWNLOAD_DIR}/${file}.sig" ]]; then
-        local sig
-        sig=$(mktemp)
-        if curl -fsSL --retry 3 -o "${sig}" "${base}/${file}.sig"; then
-            chmod 644 "${sig}"
-            mv -f "${sig}" "${DOWNLOAD_DIR}/${file}.sig"
+    local tmp expected actual
+    tmp=$(mktemp -d)
+    log "Downloading signed macOS build: ${base}/${file}"
+    if curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/${file}" "${base}/${file}" \
+        && curl -fsSL --retry 3 --retry-delay 5 -o "${tmp}/SHA256SUMS.txt" "${base}/SHA256SUMS.txt"; then
+        expected=$(awk -v f="${file}" '$2 == f || $2 == "*" f { print tolower($1); exit }' "${tmp}/SHA256SUMS.txt")
+        actual=$(sha256sum "${tmp}/${file}" | awk '{ print tolower($1) }')
+        if [[ -n "${expected}" && "${expected}" == "${actual}" ]]; then
+            chmod 644 "${tmp}/${file}"
+            mv -f "${tmp}/${file}" "${DOWNLOAD_DIR}/${file}"
+            log "macOS 签名版已镜像: ${DOWNLOAD_DIR}/${file} (sha256 ${actual})"
         else
-            rm -f "${sig}"
+            log "macOS 签名版 SHA-256 校验失败，未发布 (expected=${expected:-<missing>} actual=${actual})"
         fi
+    else
+        log "macOS 签名版下载失败，下次同步重试: ${file}"
+    fi
+    rm -rf "${tmp}"
+    return 0
+}
+
+sync_macos_arm64() {
+    load_mac_signed_config
+    if [[ -z "${MAC_REPO}" || -z "${MAC_TAG}" ]]; then
+        return 0
+    fi
+    sync_signed_macos_file "AI-Helper-${MAC_TAG}-macOS-aarch64.dmg"
+    if [[ "${MAC_HAS_X64}" == "true" ]]; then
+        sync_signed_macos_file "AI-Helper-${MAC_TAG}-macOS-x64.dmg"
     fi
     return 0
 }
@@ -102,14 +193,70 @@ write_site_version() {
     local tag="v${ver#v}"
     local setup="AI-Helper-${tag}-Windows-x64-Setup.exe"
     local zip="AI-Helper-${tag}-Windows-x64-Standalone.zip"
-    local arm64="AI-Helper-${tag}-macOS-aarch64.dmg"
-    local arm64_github="https://github.com/${GITHUB_REPO}/releases/download/${tag}/${arm64}"
-    local arm64_url="${arm64_github}"
-    if [[ -f "${DOWNLOAD_DIR}/${arm64}" ]]; then
-        arm64_url="https://helper.bob-api.com/downloads/${arm64}"
+    load_mac_signed_config
+
+    local mac_repo="${MAC_REPO}"
+    local mac_tag="${MAC_TAG}"
+    local mac_oss_arm64="${MAC_OSS_ARM64_URL}"
+    local arm64=""
+    local arm64_github=""
+    local arm64_url=""
+    local fast_arm64_url=""
+    local mac_release_page=""
+    local mac_releases_url=""
+    local mac_mirror_ready="false"
+    if [[ -n "${mac_repo}" && -n "${mac_tag}" ]]; then
+        mac_releases_url="https://github.com/${mac_repo}/releases"
+        arm64="AI-Helper-${mac_tag}-macOS-aarch64.dmg"
+        arm64_github="https://github.com/${mac_repo}/releases/download/${mac_tag}/${arm64}"
+        fast_arm64_url="https://ghfast.top/${arm64_github}"
+        mac_release_page="https://github.com/${mac_repo}/releases/tag/${mac_tag}"
+        if [[ -f "${DOWNLOAD_DIR}/${arm64}" ]]; then
+            arm64_url="https://helper.bob-api.com/downloads/${arm64}"
+            mac_mirror_ready="true"
+        else
+            arm64_url="${arm64_github}"
+        fi
     fi
+
+    local x64_available="false"
+    local x64_file=""
+    local x64_url="${mac_releases_url}"
+    local fast_x64_url="${mac_releases_url}"
+    local github_x64_url="${mac_releases_url}"
+    if [[ "${MAC_HAS_X64}" == "true" && -n "${mac_repo}" && -n "${mac_tag}" ]]; then
+        x64_available="true"
+        x64_file="AI-Helper-${mac_tag}-macOS-x64.dmg"
+        github_x64_url="https://github.com/${mac_repo}/releases/download/${mac_tag}/${x64_file}"
+        fast_x64_url="https://ghfast.top/${github_x64_url}"
+        if [[ -f "${DOWNLOAD_DIR}/${x64_file}" ]]; then
+            x64_url="https://helper.bob-api.com/downloads/${x64_file}"
+        else
+            x64_url="${github_x64_url}"
+            mac_mirror_ready="false"
+        fi
+    fi
+
+    local mac_ready="true"
+    if [[ -n "${mac_tag}" && "${mac_mirror_ready}" != "true" ]]; then
+        mac_ready="false"
+    fi
+
+    # 若 macOS 目标镜像尚未就绪，且站点已有 version.json，则保留旧的可用 version.json / download-config.json / 静态网页，
+    # 防止新包下载失败时提前对外暴露新 macTag 或 macX64Available: true。
+    local site_dir="${SITE_DIR:-$(dirname "${DOWNLOAD_DIR}")}"
+    if [[ "${mac_ready}" != "true" && -f "${DOWNLOAD_DIR}/version.json" ]]; then
+        log "跳过更新 version.json / download-config.json / 静态网页：macOS ${mac_tag} 尚未全部镜像到 ${DOWNLOAD_DIR}，下次同步重试"
+        return 0
+    fi
+
     local rel_date
     rel_date=$(date '+%Y-%m-%d')
+
+    # 若 x64 未全部镜像就绪（仅首次无旧 version.json 时才会走到这里），不要对外宣称 macX64Available: true
+    if [[ "${x64_available}" == "true" && ! -f "${DOWNLOAD_DIR}/${x64_file}" ]]; then
+        x64_available="false"
+    fi
 
     mkdir -p "${DOWNLOAD_DIR}"
     cat > "${DOWNLOAD_DIR}/version.json" <<EOF
@@ -119,49 +266,86 @@ write_site_version() {
   "releaseDate": "${rel_date}",
   "setupFileName": "${setup}",
   "zipFileName": "${zip}",
+  "macRepo": "${mac_repo}",
   "macArm64FileName": "${arm64}",
-  "macArm64DownloadUrl": "${arm64_url}",
-  "fastMacArm64DownloadUrl": "https://ghfast.top/${arm64_github}",
-  "githubMacArm64DownloadUrl": "${arm64_github}",
+  "macArm64Tag": "${mac_tag}",
+  "macX64Available": ${x64_available},
+  "macX64FileName": "${x64_file}",
   "setupDownloadUrl": "https://helper.bob-api.com/downloads/${setup}",
   "ossSetupDownloadUrl": "https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/${setup}",
   "zipDownloadUrl": "https://helper.bob-api.com/downloads/${zip}",
+  "macArm64DownloadUrl": "${arm64_url}",
+  "ossMacArm64DownloadUrl": "${mac_oss_arm64}",
+  "macX64DownloadUrl": "${x64_url}",
   "fastSetupDownloadUrl": "https://ghfast.top/https://github.com/${GITHUB_REPO}/releases/download/${tag}/${setup}",
   "fastZipDownloadUrl": "https://ghfast.top/https://github.com/${GITHUB_REPO}/releases/download/${tag}/${zip}",
+  "fastMacArm64DownloadUrl": "${fast_arm64_url}",
+  "fastMacX64DownloadUrl": "${fast_x64_url}",
   "githubSetupDownloadUrl": "https://github.com/${GITHUB_REPO}/releases/download/${tag}/${setup}",
   "githubZipDownloadUrl": "https://github.com/${GITHUB_REPO}/releases/download/${tag}/${zip}",
+  "githubMacArm64DownloadUrl": "${arm64_github}",
+  "githubMacX64DownloadUrl": "${github_x64_url}",
+  "macArm64ReleasePageUrl": "${mac_release_page}",
+  "macReleasesUrl": "${mac_releases_url}",
   "releasePageUrl": "https://github.com/${GITHUB_REPO}/releases/tag/${tag}"
 }
 EOF
-    log "Generated ${DOWNLOAD_DIR}/version.json for ${tag}"
+    log "Generated ${DOWNLOAD_DIR}/version.json for ${tag} (macOS: ${mac_repo:-<unconfigured>}@${mac_tag:-none})"
 
     # 同步到站点根目录（若站点根目录与下载目录分离）
-    local site_dir="${SITE_DIR:-$(dirname "${DOWNLOAD_DIR}")}"
     if [[ -d "${site_dir}" && "${site_dir}" != "${DOWNLOAD_DIR}" ]]; then
         cp -f "${DOWNLOAD_DIR}/version.json" "${site_dir}/version.json" 2>/dev/null || true
-        # 同步更新 download-config.json（如果存在）
+        # 同步更新 download-config.json（保留 Windows 与 macOS 独立通道）
         if [[ -f "${site_dir}/download-config.json" ]]; then
+            local x64_name="macOS Intel 架构（暂未提供独立公证包）"
+            if [[ "${x64_available}" == "true" ]]; then
+                x64_name="macOS Intel 架构 · 独立维护"
+            fi
             cat > "${site_dir}/download-config.json" <<CFGEOF
 {
   "version": "${ver#v}",
   "channels": {
     "oss": {
-      "name": "阿里云 OSS 高速镜像",
+      "name": "阿里云 OSS 高速镜像 (Windows)",
       "downloadUrl": "https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/${setup}",
       "description": "基于阿里云北京 OSS 节点，国内高并发千兆带宽直连",
       "enabled": true
     },
     "direct": {
-      "name": "本站直链下载",
+      "name": "本站直链下载 (Windows)",
       "downloadUrl": "https://helper.bob-api.com/downloads/${setup}",
       "description": "自建服务器源站直连",
       "enabled": true
     },
     "mirror": {
-      "name": "国内加速镜像 (ghfast)",
+      "name": "国内加速镜像 (ghfast - Windows)",
       "downloadUrl": "https://ghfast.top/https://github.com/${GITHUB_REPO}/releases/download/${tag}/${setup}",
       "description": "GitHub Release 反代加速镜像",
       "enabled": true
+    }
+  },
+  "macosChannels": {
+    "arm64": {
+      "name": "macOS Apple Silicon (M1–M5) · Developer ID 签名 + Apple 公证",
+      "repo": "${mac_repo}",
+      "fileName": "${arm64}",
+      "direct": "${arm64_url}",
+      "oss": "${mac_oss_arm64}",
+      "mirror": "${fast_arm64_url}",
+      "github": "${arm64_github}",
+      "version": "${mac_tag}",
+      "releasePage": "${mac_release_page}"
+    },
+    "x64": {
+      "name": "${x64_name}",
+      "repo": "${mac_repo}",
+      "available": ${x64_available},
+      "fileName": "${x64_file}",
+      "direct": "${x64_url}",
+      "oss": "",
+      "mirror": "${fast_x64_url}",
+      "github": "${github_x64_url}",
+      "releasePage": "${mac_releases_url}"
     }
   }
 }
@@ -170,10 +354,14 @@ CFGEOF
         fi
     fi
 
-    # 更新 website 前端静态页面（代码已在脚本开头由 self_update 拉取）
+    # 仅在 macOS 目标镜像已就绪时才发布引用其 /downloads/ 静态直链的新网页，避免页面上线即 404
     local repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
     if [[ -d "${repo_dir}/website" && -d "${site_dir}" && "${repo_dir}/website" != "${site_dir}" ]]; then
-        rsync -av --exclude 'downloads' "${repo_dir}/website/" "${site_dir}/" 2>/dev/null || cp -rn "${repo_dir}/website/"* "${site_dir}/" 2>/dev/null || true
+        if [[ "${mac_ready}" != "true" ]]; then
+            log "跳过同步静态网页：macOS ${mac_tag} 尚未镜像到 ${DOWNLOAD_DIR}，下次同步重试"
+        else
+            rsync -av --exclude 'downloads' "${repo_dir}/website/" "${site_dir}/" 2>/dev/null || cp -rn "${repo_dir}/website/"* "${site_dir}/" 2>/dev/null || true
+        fi
     fi
 }
 
@@ -243,18 +431,15 @@ download_file "${GITHUB_BASE}/latest.json"     "${TMP_DIR}/latest.json"
 download_file "${GITHUB_BASE}/latest.json.sig" "${TMP_DIR}/latest.json.sig"
 download_file_optional "${GITHUB_BASE}/SHA256SUMS.txt" "${TMP_DIR}/SHA256SUMS.txt"
 
-# ── 6. 同步 macOS 跨平台分发包与签名文件（若已发布）───────────────────────────
-DMG_X64="AI-Helper-${TAG}-macOS-x64.dmg"
-download_file_optional "${GITHUB_BASE}/${DMG_X64}"       "${TMP_DIR}/${DMG_X64}"
-download_file_optional "${GITHUB_BASE}/${DMG_X64}.sig"   "${TMP_DIR}/${DMG_X64}.sig"
-
-# ── 7. 原子替换：将临时目录文件同步至公开下载目录 ────────────────────────────
+# ── 6. 原子替换：将临时目录文件同步至公开下载目录 ────────────────────────────
 for f in "${TMP_DIR}"/*; do
     if [[ -f "$f" ]]; then
+        chmod 644 "$f"
         mv "$f" "${DOWNLOAD_DIR}/"
     fi
 done
 
+# ── 7. 从独立仓库镜像已签名公证的 macOS 构建 ──────────────────────────────────
 sync_macos_arm64
 write_site_version "${VERSION}"
 cleanup_old_versions

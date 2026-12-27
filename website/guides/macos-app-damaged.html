@@ -34,7 +34,7 @@
         "description": "清除 macOS Gatekeeper 隔离标记，使 AI Helper 可以正常打开。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-23",
+        "dateModified": "2026-12-27",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "step": [
@@ -49,7 +49,7 @@
           {
             "@type": "Question",
             "name": "为什么 macOS 会提示 AI Helper“已损坏”？",
-            "acceptedAnswer": { "@type": "Answer", "text": "安装包本身没有损坏。AI Helper 是 MIT 开源软件，没有经过 Apple 公证，macOS Gatekeeper 会给从网上下载的应用加上隔离标记并阻止打开。清除隔离标记后即可正常使用。" }
+            "acceptedAnswer": { "@type": "Answer", "text": "安装包本身没有损坏。官网提供的 Apple Silicon 版由独立维护仓库 d100000/AI-Helper 使用 Apple Developer ID 签名并通过 Apple 公证，可直接打开。若安装的是主仓库 TF49/AI-Helper 发布的未公证构建（例如 Intel 版或旧版），macOS Gatekeeper 会加上隔离标记并阻止打开，清除隔离标记后即可正常使用。" }
           },
           {
             "@type": "Question",
@@ -64,7 +64,7 @@
           {
             "@type": "Question",
             "name": "Apple Silicon 和 Intel Mac 分别下载哪个 DMG？",
-            "acceptedAnswer": { "@type": "Answer", "text": "Apple Silicon 芯片（M1 至 M5 系列）的 Mac 请下载 aarch64 版 DMG，Intel 处理器的 Mac 请下载 x64 版 DMG，可以在「关于本机」中查看芯片类型。AI Helper 需要 macOS 11 或更高版本。" }
+            "acceptedAnswer": { "@type": "Answer", "text": "Apple Silicon 芯片（M1 至 M5 系列）推荐从官网下载独立维护仓库 d100000/AI-Helper 发布的签名公证版 aarch64 DMG。独立维护仓库暂未发布 Intel 公证包，Intel Mac 可关注该仓库动态或使用主仓库 TF49/AI-Helper 发布的未公证 x64 DMG（首次打开需解除隔离标记）。AI Helper 需要 macOS 11 或更高版本。" }
           }
         ]
       },
@@ -96,7 +96,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / macOS 提示已损坏</p>
     <article id="article">
       <h1>macOS · 处理“已损坏”提示</h1>
-      <p class="doc-meta">适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 macOS 11 及以上 · Apple Silicon 与 Intel · 最后更新 <time class="last-updated" datetime="2026-12-27">2026-12-27</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p>先确认下载来源、校验值和芯片版本。若无法确认来源，请勿解除隔离。</p>
@@ -123,19 +123,19 @@
       <p>在「访达」中找到 AI Helper，按住 Control 键点击（或右键点击），选择「打开」，在弹出的对话框中再次点击「打开」。如果系统没有提供「打开」按钮，请到「系统设置 → 隐私与安全性」页面底部，点击「仍要打开」。</p>
 
       <h2 id="part-4">下载的是正确的版本吗？</h2>
-      <p>Apple Silicon 芯片（M1 至 M5 系列）的 Mac 请下载 <code>aarch64</code> 版 DMG；Intel 处理器的 Mac 请下载 <code>x64</code> 版 DMG。可以在「关于本机」中查看芯片类型。</p>
+      <p>Apple Silicon 芯片（M1 至 M5 系列）的 Mac 推荐从官网下载由独立维护仓库 <a href="https://github.com/d100000/AI-Helper/releases">d100000/AI-Helper</a> 提供的已签名公证版 <code>aarch64</code> DMG（安装通常不会弹窗）。该仓库暂未发布 Intel 公证包，Intel Mac 可关注其发布页，或从主仓库 <a href="https://github.com/TF49/AI-Helper/releases">TF49/AI-Helper</a> 下载未公证的 <code>x64</code> DMG（首次打开需按本文步骤处理）。可以在「关于本机」中查看芯片类型。</p>
 
-      <div class="note">请只从 <a href="/#downloads">AI Helper 官网</a> 或 <a href="https://github.com/TF49/AI-Helper/releases">GitHub Releases</a> 下载安装包，不要对来源不明的应用执行上面的命令。官网提供每个安装包的 SHA-256 校验值。</div>
+      <div class="note">请只从 <a href="/#downloads">AI Helper 官网</a>、<a href="https://github.com/d100000/AI-Helper/releases">d100000/AI-Helper Releases</a>（Apple Silicon 签名公证版）或 <a href="https://github.com/TF49/AI-Helper/releases">TF49/AI-Helper Releases</a>（主仓库 / Intel 兼容版）下载安装包，不要对来源不明的应用执行上面的命令。各发布源均提供对应的 SHA-256 校验值。</div>
 
       <h2 id="part-5">常见问题</h2>
       <h3>为什么 macOS 会提示 AI Helper“已损坏”？</h3>
-      <p>安装包本身没有损坏。AI Helper 是 MIT 开源软件，没有经过 Apple 公证，macOS Gatekeeper 会给从网上下载的应用加上隔离标记并阻止打开。清除隔离标记后即可正常使用。</p>
+      <p>安装包本身没有损坏。官网提供的 Apple Silicon 版已通过 Apple Developer ID 签名和 Apple 公证，一般不会提示；如果你安装的是主仓库 <code>TF49/AI-Helper</code> 发布的未公证构建（例如 Intel 版或旧版），macOS Gatekeeper 会加上隔离标记并阻止打开。清除隔离标记后即可正常使用。</p>
       <h3>执行 xattr -cr 命令安全吗？</h3>
-      <p><code>xattr -cr</code> 只会递归删除应用包上的扩展属性（包括 <code>com.apple.quarantine</code> 隔离标记），不会修改应用本身的代码。请只对从 AI Helper 官网或 GitHub Releases 下载的安装包执行该命令，官网提供每个安装包的 SHA-256 校验值。</p>
+      <p><code>xattr -cr</code> 只会递归删除应用包上的扩展属性（包括 <code>com.apple.quarantine</code> 隔离标记），不会修改应用本身的代码。请只对从官网、<code>d100000/AI-Helper</code> 或 <code>TF49/AI-Helper</code> 官方 GitHub Releases 下载的安装包执行该命令。</p>
       <h3>不想用终端，还有别的办法吗？</h3>
       <p>在「访达」中按住 Control 键点击（或右键点击）AI Helper，选择「打开」并再次确认。如果没有「打开」按钮，到「系统设置 → 隐私与安全性」页面底部点击「仍要打开」。</p>
       <h3>Apple Silicon 和 Intel Mac 分别下载哪个 DMG？</h3>
-      <p>Apple Silicon 芯片（M1 至 M5 系列）的 Mac 请下载 <code>aarch64</code> 版 DMG，Intel 处理器的 Mac 请下载 <code>x64</code> 版 DMG，可以在「关于本机」中查看芯片类型。AI Helper 需要 macOS 11 或更高版本。</p>
+      <p>Apple Silicon 芯片（M1 至 M5 系列）推荐从官网下载 <code>d100000/AI-Helper</code> 发布的签名公证版 <code>aarch64</code> DMG；Intel 处理器的 Mac 可关注该仓库动态或使用主仓库 <code>TF49/AI-Helper</code> 发布的 <code>x64</code> DMG（未公证，需解除隔离标记）。可以在「关于本机」中查看芯片类型。AI Helper 需要 macOS 11 或更高版本。</p>
 
       <h2 id="part-6">参考：Apple 官方说明</h2>
       <ul>

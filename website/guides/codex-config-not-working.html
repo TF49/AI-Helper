@@ -32,7 +32,7 @@
         "description": "排查 ChatGPT 桌面端的 ~/.codex/config.toml 修改不生效：model_provider 与 model_providers、base_url、wire_api、Key 的存放位置、profile 覆盖、TOML 语法错误、Claude 模型限制，以及 AI Helper 写入的字段。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-24",
-        "dateModified": "2026-12-23",
+        "dateModified": "2026-12-27",
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "about": [{ "@type": "SoftwareApplication", "name": "ChatGPT Desktop" }, { "@type": "SoftwareApplication", "name": "Bob AI Helper" }]
@@ -100,7 +100,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / <a href="/guides/">教程</a> / ChatGPT 桌面端 config.toml 不生效排查</p>
     <article id="article">
       <h1>ChatGPT Desktop · 排查 config.toml 不生效</h1>
-      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.96</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · 作者 <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">适用于 AI Helper <span class="current-version-tag">v1.0.97</span> · Windows 与 macOS · 最后更新 <time class="last-updated" datetime="2026-12-27">2026-12-27</time> · 作者 <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p>客户端只在启动时读取配置。确认文件位置、服务商和密钥后，完全退出并重启。</p>
@@ -119,7 +119,7 @@
             <tr><td>HTTP 404</td><td><code>base_url</code> 少了或多了 <code>/v1</code>；服务不支持 Responses 接口</td><td><code>base_url</code> 写成 <code>https://bob-api.com/v1</code>，或在 AI Helper 中选择节点重新保存</td></tr>
             <tr><td>HTTP 401</td><td>Key 错误或被吊销，或填的是另一服务的 Key</td><td>在 AI Helper 中重新选择有效的密钥并保存</td></tr>
             <tr><td>模型不对或 <code>model_not_found</code></td><td>活动 profile 覆盖了 <code>model</code>；模型不在该 Key 可用范围内</td><td>检查 <code>profile</code> 与 <code>[profiles.xxx]</code>；从可用模型中重新选择</td></tr>
-            <tr><td>AI Helper 提示“ChatGPT 不支持配置 Claude 模型”</td><td>选择了 Claude 模型</td><td>改用 GPT 系列模型，例如 <code>gpt-5.6-sol</code></td></tr>
+            <tr><td>AI Helper 提示“ChatGPT 不支持配置 Claude 模型”</td><td>选择了 Claude 模型</td><td>改用 GPT 系列模型，例如 <code>gpt-6.3-astra</code></td></tr>
             <tr><td>ChatGPT 启动时报配置解析错误</td><td>TOML 语法错误：中文引号、重复的表、Windows 路径反斜杠未转义</td><td>按第五节修正语法</td></tr>
             <tr><td>AI Helper 提示“现有 Codex 配置损坏，已停止写入以免丢失安全规则”</td><td>现有 <code>config.toml</code> 不是合法 TOML</td><td>先修复语法，再重新保存</td></tr>
             <tr><td>旧站返回 <code>SUBSCRIPTION_NOT_FOUND</code></td><td>请求仍发往旧节点，或密钥所属分组缺少有效订阅</td><td>在工作台对 ChatGPT 执行一键配置，重启后确认请求发往 <code>https://bob-api.com/v1/responses</code>。若该地址仍返回相同错误，请检查订阅和分组。</td></tr>
@@ -141,7 +141,7 @@
         <li><code>model_provider = "custom"</code>（单数，顶层字符串）：选择当前使用哪个 provider。</li>
       </ul>
       <p>只定义 provider 而不选择它，ChatGPT 仍会使用默认 provider。另外 TOML 中写在某个 <code>[表头]</code> 之后的键都属于这张表，所以顶层的 <code>model</code> 和 <code>model_provider</code> 必须写在文件开头、第一个表头之前：</p>
-      <pre><code>model = "gpt-5.6-sol"
+      <pre><code>model = "gpt-6.3-astra"
 model_provider = "custom"          # 必须在所有 [表头] 之前
 
 [model_providers.custom]

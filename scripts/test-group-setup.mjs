@@ -9,7 +9,7 @@ import ts from "typescript";
 
 const modules = new Map();
 for (const id of [
-  "../types", "./utils", "./tokenStatus", "./groupRestrictions", "./dshQuickPayload",
+  "../types", "./utils", "./tokenStatus", "./groupRestrictions", "./modelSelection", "./dshQuickPayload",
   "./workbuddyQuick", "./quickConfig", "./verifyQuickConfig", "./tokenKeyFingerprint", "./groupSetup",
 ]) {
   const file = new URL("../src/lib/" + id + ".ts", import.meta.url);
@@ -103,6 +103,9 @@ function fixture() {
     getWorkbuddyConfig: () => read("workbuddy"),
     classifyDshModels: classify,
     getDshConfig: () => read("dsh", { selected_profile: "desktop", routes: [] }),
+    testClaudeStream: () => ({ success: true, message: "ok" }),
+    testCodexStream: () => ({ success: true, message: "ok" }),
+    testWorkbuddyStream: () => ({ success: true, message: "ok" }),
     setDshConfig: payload => {
       const { profile, api_key, base_url, default_model } = payload;
       const classified = classify(payload.models);
@@ -122,7 +125,10 @@ function fixture() {
   };
 
   const api = Object.fromEntries(Object.keys(state.ipc).map(name => [name, async (...args) => {
-    state.calls.push({ name, args: structuredClone(args) });
+    state.calls.push({
+      name,
+      args: structuredClone(args.filter(arg => typeof arg !== "function")),
+    });
     return state.ipc[name](...args);
   }]));
   state.args = name => state.calls.filter(call => call.name === name).map(call => call.args);
@@ -157,6 +163,8 @@ function fixture() {
   const { applyGroup } = load("./groupSetup");
   state.resolveWorkbuddy = load("./workbuddyQuick").resolveWorkbuddyQuickModels;
   state.buildDsh = load("./dshQuickPayload").buildDshQuickPayload;
+  state.runDshTests = load("./dshQuickPayload").runDshConnectivityTests;
+  state.pickDefaultModel = load("./modelSelection").pickDefaultModel;
   state.run = async (products = targets, selected = group) => {
     const progress = [], results = [];
     const returned = await applyGroup(products, selected, token.user_id, () => state.active,
@@ -386,4 +394,133 @@ test("DS Harness refuses missing local protocol, endpoint and key reference even
     assert.match(result.message, reason);
     assert.equal(f.storage.size, 0);
   }
+});
+
+test("bob-api.com real group catalogs never fall back to fable, auto-review, or ASCII-first aliases", async () => {
+  const ccDiscount = [
+    "claude-fable-5", "claude-haiku-4-5-20251001", "claude-haiku-5-5",
+    "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5",
+    "claude-opus-5-5", "claude-sonnet-4-6", "claude-sonnet-5",
+  ];
+  const fCc = fixture();
+  fCc.ipc.fetchDshModels = () => [...ccDiscount];
+  const ccRes = await fCc.run(["claude", "cursor", "workbuddy", "acciowork", "dsh"]);
+  assert.deepEqual(ccRes.map(r => r.ok), [true, true, true, true, true]);
+  assert.equal(fCc.saved.claude.model, "claude-sonnet-5");
+  assert.equal(fCc.saved.cursor.model, "claude-sonnet-5");
+  assert.equal(fCc.saved.workbuddy.model, "claude-sonnet-5");
+  assert.equal(fCc.saved.acciowork.model, "claude-sonnet-5");
+  assert.equal(fCc.saved.dsh.default_model.model, "claude-sonnet-5");
+
+  const codexBucket = [
+    "codex-auto-review", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol",
+    "gpt-6.3-astra", "gpt-6-astra", "gpt-6-sol",
+  ];
+  const fCodex = fixture();
+  fCodex.ipc.fetchDshModels = () => [...codexBucket];
+  const codexRes = await fCodex.run(["chatgpt", "cursor", "workbuddy", "acciowork", "dsh"]);
+  assert.deepEqual(codexRes.map(r => r.ok), [true, true, true, true, true]);
+  assert.equal(fCodex.saved.chatgpt.model, "gpt-6.3-astra");
+  assert.equal(fCodex.saved.cursor.model, "gpt-6.3-astra");
+  assert.equal(fCodex.saved.workbuddy.model, "gpt-6.3-astra");
+  assert.equal(fCodex.saved.acciowork.model, "gpt-6.3-astra");
+  assert.equal(fCodex.saved.dsh.default_model.model, "gpt-6.3-astra");
+
+  const domesticNoGlm53 = [
+    "MiniMax-M2.5", "MiniMax-M2.7-highspeed", "bobapi-1", "deepseek-v4-flash",
+    "deepseek-v4-pro", "deepseek-v4.1-flash", "glm-5.2", "glm-5.3-flash", "infi-1",
+    "kimi-k3", "kimi-k3.1-pro", "qwen3.8-max", "qwen4-max", "qwen4-max-preview",
+  ];
+  const fDom = fixture();
+  fDom.ipc.fetchDshModels = () => [...domesticNoGlm53];
+  const domRes = await fDom.run(["workbuddy", "acciowork", "dsh"]);
+  assert.deepEqual(domRes.map(r => r.ok), [true, true, true]);
+  assert.equal(fDom.saved.workbuddy.model, "glm-5.2");
+  assert.equal(fDom.saved.acciowork.model, "glm-5.2");
+  assert.equal(fDom.saved.dsh.default_model.model, "deepseek-v4.1-flash");
+
+  const svipMixed = [
+    "claude-opus-4-6", "claude-opus-5-5", "codex-auto-review",
+    "deepseek-v4.1-flash", "deepseek-v4.1-flash-1214", "doubao-seed-2-1-pro-260915",
+    "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.3-astra",
+  ];
+  const fSvip = fixture();
+  fSvip.ipc.fetchDshModels = () => [...svipMixed];
+  const svipRes = await fSvip.run(["claude", "chatgpt", "cursor", "workbuddy", "acciowork", "dsh"]);
+  assert.deepEqual(svipRes.map(r => r.ok), [true, true, true, true, true, true]);
+  assert.equal(fSvip.saved.claude.model, "claude-opus-5-5");
+  assert.equal(fSvip.saved.chatgpt.model, "gpt-6.3-astra");
+  assert.equal(fSvip.saved.cursor.model, "gpt-6.3-astra");
+  assert.equal(fSvip.saved.workbuddy.model, "deepseek-v4.1-flash");
+  assert.equal(fSvip.saved.acciowork.model, "deepseek-v4.1-flash");
+  assert.equal(fSvip.saved.dsh.default_model.model, "deepseek-v4.1-flash");
+
+  const { pickDefaultModel } = fCc;
+  // 点号别名让位给横杠规范版
+  assert.equal(pickDefaultModel("claude", ["claude-opus-4.8", "claude-opus-4-8"]), "claude-opus-4-8");
+  // 日期快照让位给无日期主版；qwen 版本号正确解析
+  assert.equal(pickDefaultModel("dsh", ["deepseek-v4.1-flash-1214", "deepseek-v4.1-flash"]), "deepseek-v4.1-flash");
+  assert.equal(pickDefaultModel("workbuddy", ["qwen3.8-max", "qwen4-max-preview", "qwen4-max"]), "qwen4-max");
+  // 仅含 fable 或 auto-review 时仍能兜底返回，不报错
+  assert.equal(pickDefaultModel("claude", ["claude-fable-5"]), "claude-fable-5");
+  assert.equal(pickDefaultModel("chatgpt", ["codex-auto-review"]), "codex-auto-review");
+  // 显式指定模型优先于语义推荐
+  assert.equal(pickDefaultModel("claude", ccDiscount, "claude-opus-5-5"), "claude-opus-5-5");
+  // 语义版本正确识别带字母前缀的版本号（kimi-k3.1 vs k3, MiniMax-M2.7 vs M2.5）
+  assert.equal(pickDefaultModel("workbuddy", ["kimi-k3", "kimi-k3.1-pro"]), "kimi-k3.1-pro");
+  assert.equal(pickDefaultModel("workbuddy", ["MiniMax-M2.5", "MiniMax-M2.7-highspeed"]), "MiniMax-M2.5");
+  // GPT 同版本偏好 astra 优先于 sol，且新默认首选 gpt-6.3-astra
+  assert.equal(pickDefaultModel("chatgpt", ["gpt-5.6-sol", "gpt-6.2-sol", "gpt-6.2-astra"]), "gpt-6.2-astra");
+  assert.equal(pickDefaultModel("chatgpt", ["gpt-5.6-sol", "gpt-6.3-astra"], "gpt-6.3-astra"), "gpt-6.3-astra");
+  // 审查回归：无横杠共存的点号版本 Claude 不被误罚
+  assert.equal(pickDefaultModel("claude", ["claude-sonnet-5.6", "claude-sonnet-5-5"]), "claude-sonnet-5.6");
+  // 审查回归：带供应商前缀的模型 ID 正确剥离前缀参与系列评分
+  assert.equal(pickDefaultModel("chatgpt", ["openai/gpt-6.3-astra", "gpt-5.6-sol"]), "openai/gpt-6.3-astra");
+  // 审查回归：doubao / minimax 主版优先于 lite / flash 轻量版
+  assert.equal(
+    pickDefaultModel("workbuddy", ["doubao-seed-2-0-pro-260215", "doubao-seed-2-1-pro-260915", "doubao-seed-2-1-lite-260915"]),
+    "doubao-seed-2-1-pro-260915",
+  );
+  assert.equal(
+    pickDefaultModel("workbuddy", ["MiniMax-M2.5", "MiniMax-M3", "minimax-m3.1-flash"]),
+    "MiniMax-M3",
+  );
+  // 审查回归：realtime / 带横杠日期快照 / codex-mini / 旧版 claude-3-7-sonnet
+  assert.equal(pickDefaultModel("chatgpt", ["codex-preview", "gpt-4o-realtime-preview"]), "codex-preview");
+  assert.equal(pickDefaultModel("chatgpt", ["gpt-5-2025-08-07", "gpt-5"]), "gpt-5");
+  assert.equal(pickDefaultModel("chatgpt", ["codex-mini-latest", "o3-mini"]), "o3-mini");
+  assert.equal(pickDefaultModel("claude", ["claude-3-7-sonnet", "claude-opus-4-6"]), "claude-opus-4-6");
+  // 审查回归：内部聚合别名在 claude 目标下低于 fable，但仍高于辅助模型
+  assert.equal(pickDefaultModel("claude", ["bobapi-1", "infi-1", "claude-fable-5"]), "claude-fable-5");
+  assert.equal(pickDefaultModel("claude", ["bobapi-1", "codex-auto-review"]), "bobapi-1");
+  // 审查回归：o3-mini 在非 chatgpt 目标下优先于未知模型
+  assert.equal(pickDefaultModel("cursor", ["mystery-model", "o3-mini"]), "o3-mini");
+  // 审查回归：MM-DD 和中间日期快照正确罚分
+  assert.equal(pickDefaultModel("chatgpt", ["gpt-5-03-25", "gpt-5"]), "gpt-5");
+  assert.equal(pickDefaultModel("chatgpt", ["gpt-5-20250807-beta", "gpt-5-beta"]), "gpt-5-beta");
+  // 审查回归：跨供应商前缀的点号 Claude 版本仍让位给横杠版
+  assert.equal(pickDefaultModel("claude", ["anthropic/claude-opus-4.8", "claude-opus-4-8"]), "claude-opus-4-8");
+  // 审查回归：chatgpt 目标下混入非 GPT 模型时按自身系列后缀偏好排序
+  assert.equal(pickDefaultModel("chatgpt", ["qwen4-plus", "qwen4-max"]), "qwen4-max");
+  // 审查回归：显式偏好支持忽略大小写命中并返回目录原始 ID
+  assert.equal(pickDefaultModel("workbuddy", ["MiniMax-M2.5", "glm-5.2"], "minimax-m2.5"), "MiniMax-M2.5");
+});
+
+test("DS Harness connectivity tests pick representative models instead of fable or auto-review", async () => {
+  const f = fixture();
+  const tested = [];
+  const ok = (_url, _key, model) => { tested.push(model); return { success: true, message: "ok" }; };
+  f.ipc.testClaudeStream = ok;
+  f.ipc.testCodexStream = ok;
+  f.ipc.testWorkbuddyStream = ok;
+  f.ipc.fetchDshModels = () => ["claude-fable-5", "claude-sonnet-5", "codex-auto-review", "gpt-6.3-astra", "bobapi-1", "deepseek-v4.1-flash"];
+  const res = await f.runDshTests({
+    profile: "desktop",
+    api_key: key,
+    base_url: root,
+    models: ["claude-fable-5", "claude-sonnet-5", "codex-auto-review", "gpt-6.3-astra", "bobapi-1", "deepseek-v4.1-flash"],
+    default_model: "deepseek-v4.1-flash",
+  }, () => {}, () => {});
+  assert.equal(res.success, true);
+  assert.deepEqual(tested, ["deepseek-v4.1-flash", "claude-sonnet-5", "gpt-6.3-astra"]);
 });

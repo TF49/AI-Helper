@@ -1,6 +1,7 @@
 // 仅在拿到完整分组列表时，才允许一键配置替换 WorkBuddy 的自定义模型。
 import { fetchDshModels, syncWorkbuddyModels, type WorkbuddySyncResult } from "./api";
 import { catalogFallbackReason, checkedChatModels, ModelCatalogAccessError } from "./dshQuickPayload";
+import { pickDefaultModel } from "./modelSelection";
 import type { WorkbuddySavePayload, WorkbuddyUIConfig } from "../types";
 
 /** 对应后端 normalized_workbuddy_url。自定义协议路径（包括尾斜杠）必须完整保留。 */
@@ -78,7 +79,7 @@ export async function resolveWorkbuddyQuickModels(
     throw new ModelCatalogAccessError(catalogFallbackReason(error) + "，已保留 WorkBuddy 原配置。");
   }
   const unique = checkedChatModels(models);
-  const defaultModel = unique.includes(fallback) ? fallback : unique[0];
+  const defaultModel = pickDefaultModel("workbuddy", unique, fallback);
   return {
     defaultModel,
     extraModels: unique.filter((model) => model !== defaultModel),

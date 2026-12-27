@@ -38,7 +38,7 @@
         "description": "Clear the macOS Gatekeeper quarantine flag so AI Helper opens normally.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-23",
+        "dateModified": "2026-12-27",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/macos-app-damaged.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
@@ -54,7 +54,7 @@
           {
             "@type": "Question",
             "name": "Why does macOS say AI Helper is damaged?",
-            "acceptedAnswer": { "@type": "Answer", "text": "The download isn't actually damaged. AI Helper is MIT-licensed open-source software that is not notarized by Apple, so macOS Gatekeeper adds a quarantine flag to apps downloaded from the internet and blocks them. Once you clear the flag, the app works normally." }
+            "acceptedAnswer": { "@type": "Answer", "text": "The download isn't actually damaged. The Apple Silicon build linked on the official site is Developer ID signed and Apple-notarized at d100000/AI-Helper, so it opens directly. If you install an unnotarized build from the main TF49/AI-Helper repository (such as Intel or legacy builds), macOS Gatekeeper adds a quarantine flag and blocks it until cleared." }
           },
           {
             "@type": "Question",
@@ -69,7 +69,7 @@
           {
             "@type": "Question",
             "name": "Which DMG should I download for an Apple Silicon or Intel Mac?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Macs with Apple Silicon (M1 to M5 series) need the aarch64 DMG; Macs with an Intel processor need the x64 DMG. You can check your chip under About This Mac. AI Helper requires macOS 11 or later." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Macs with Apple Silicon (M1 to M5 series) should download the signed, notarized aarch64 DMG linked from the official site (published at d100000/AI-Helper). No notarized Intel build is published there yet; Intel Macs can watch that repository or use the unnotarized x64 DMG from TF49/AI-Helper (requires clearing the quarantine flag). AI Helper requires macOS 11 or later." }
           }
         ]
       },
@@ -101,7 +101,7 @@
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / macOS says the app is damaged</p>
     <article id="article">
       <h1>macOS — Resolve the “damaged app” warning</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.96</span> · macOS 11 and later · Apple Silicon &amp; Intel · Last updated <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · By <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.97</span> · macOS 11 and later · Apple Silicon &amp; Intel · Last updated <time class="last-updated" datetime="2026-12-27">2026-12-27</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p>Verify the source, checksum and build for your Mac. Keep the app quarantined if you cannot verify it.</p>
@@ -128,19 +128,19 @@
       <p>Find AI Helper in Finder, Control-click it (or right-click), choose <strong>Open</strong>, then click <strong>Open</strong> again in the dialog. If the dialog doesn't offer an Open button, go to <strong>System Settings → Privacy &amp; Security</strong>, scroll to the bottom and click <strong>Open Anyway</strong>.</p>
 
       <h2 id="part-4">Did you download the right build?</h2>
-      <p>Macs with Apple Silicon (M1 to M5 series) need the <code>aarch64</code> DMG; Macs with an Intel processor need the <code>x64</code> DMG. You can check your chip under <strong>About This Mac</strong>.</p>
+      <p>Macs with Apple Silicon (M1 to M5 series) should download the signed, notarized <code>aarch64</code> DMG published separately at <a href="https://github.com/d100000/AI-Helper/releases">d100000/AI-Helper</a> (it opens without a Gatekeeper warning). No notarized Intel build is published there yet; Intel Macs can watch that release page or use the unnotarized <code>x64</code> DMG from the main <a href="https://github.com/TF49/AI-Helper/releases">TF49/AI-Helper</a> releases. Check your chip under <strong>About This Mac</strong>.</p>
 
-      <div class="note">Only download AI Helper from the <a href="/en/#downloads">official site</a> or <a href="https://github.com/TF49/AI-Helper/releases">GitHub Releases</a>, and never run the command above on apps from sources you don't trust. The official site lists a SHA-256 checksum for every package.</div>
+      <div class="note">Only download AI Helper from the <a href="/en/#downloads">official site</a>, <a href="https://github.com/d100000/AI-Helper/releases">d100000/AI-Helper Releases</a> (signed Apple Silicon build), or <a href="https://github.com/TF49/AI-Helper/releases">TF49/AI-Helper Releases</a> (main / Intel-compatible builds), and never run the command above on apps from sources you don't trust. Verify the SHA-256 checksum provided with each release.</div>
 
       <h2 id="part-5">FAQ</h2>
       <h3>Why does macOS say AI Helper is damaged?</h3>
-      <p>The download isn't actually damaged. AI Helper is MIT-licensed open-source software that is not notarized by Apple, so macOS Gatekeeper adds a quarantine flag to apps downloaded from the internet and blocks them. Once you clear the flag, the app works normally.</p>
+      <p>The download isn't actually damaged. The Apple Silicon build linked on the official site is Developer ID signed and Apple-notarized, so it normally opens directly. If you install an unnotarized build from the main <code>TF49/AI-Helper</code> repository (such as Intel or legacy builds), macOS Gatekeeper adds a quarantine flag and blocks it. Once you clear the flag, the app works normally.</p>
       <h3>Is it safe to run xattr -cr?</h3>
-      <p><code>xattr -cr</code> only recursively removes extended attributes from the app bundle (including the <code>com.apple.quarantine</code> flag); it does not modify the app's code. Only run it on packages downloaded from the AI Helper website or GitHub Releases — the official site lists a SHA-256 checksum for every package.</p>
+      <p><code>xattr -cr</code> only recursively removes extended attributes from the app bundle (including the <code>com.apple.quarantine</code> flag); it does not modify the app's code. Only run it on packages downloaded from the official site, <code>d100000/AI-Helper</code>, or <code>TF49/AI-Helper</code> GitHub Releases.</p>
       <h3>Is there a way to do this without Terminal?</h3>
       <p>In Finder, Control-click (or right-click) AI Helper, choose Open and confirm. If there is no Open button, go to System Settings → Privacy &amp; Security, scroll to the bottom and click Open Anyway.</p>
       <h3>Which DMG should I download for an Apple Silicon or Intel Mac?</h3>
-      <p>Macs with Apple Silicon (M1 to M5 series) need the <code>aarch64</code> DMG; Macs with an Intel processor need the <code>x64</code> DMG. You can check your chip under About This Mac. AI Helper requires macOS 11 or later.</p>
+      <p>Macs with Apple Silicon (M1 to M5 series) should download the signed, notarized <code>aarch64</code> DMG from <code>d100000/AI-Helper</code>. Intel Macs can watch that release page or use the unnotarized <code>x64</code> DMG from <code>TF49/AI-Helper</code>. Check your chip under About This Mac. AI Helper requires macOS 11 or later.</p>
 
       <h2 id="part-6">Reference: Apple documentation</h2>
       <ul>

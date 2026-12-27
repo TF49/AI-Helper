@@ -5,7 +5,7 @@ function localize(zh, en) {
   return english ? en : zh;
 }
 
-const CURRENT_VERSION = "v1.0.96";
+const CURRENT_VERSION = "v1.0.97";
 const GITHUB_REPO = "TF49/AI-Helper";
 const GITHUB_RELEASES_URL = "https://github.com/" + GITHUB_REPO + "/releases";
 const GHFAST_PREFIX = "https://ghfast.top/";
@@ -24,8 +24,8 @@ const SIMULATOR_DATA = {
     desc: localize("支持商店版和独立安装版。", "Store and standalone installs."),
     configPath: "~/.codex/config.toml",
     apiUrl: "https://bob-api.com/v1",
-    model: "gpt-5.6-sol",
-    chips: ["gpt-5.6-sol", "gpt-4o", "o1", "o3-mini"],
+    model: "gpt-6.3-astra",
+    chips: ["gpt-6.3-astra", "gpt-4o", "o1", "o3-mini"],
     groupName: localize("Codex-不降质", "Codex"),
     groupRate: "99.9%",
     groupLatency: "75ms",
@@ -61,7 +61,7 @@ const SIMULATOR_DATA = {
     configPath: "~/.ai-helper/cursor_config.json",
     apiUrl: "http://127.0.0.1:8969",
     model: "claude-sonnet-5-5",
-    chips: ["claude-sonnet-5-5", "glm-5.3", "gpt-5.6-sol", "deepseek-r1"],
+    chips: ["claude-sonnet-5-5", "glm-5.3", "gpt-6.3-astra", "deepseek-r1"],
     groupName: "Claude code Max",
     groupRate: "99.9%",
     groupLatency: "42ms",
@@ -97,7 +97,7 @@ const SIMULATOR_DATA = {
     configPath: "~/.ai-helper/accio_config.json",
     apiUrl: "http://127.0.0.1:8787",
     model: "glm-5.3",
-    chips: ["glm-5.3", "gpt-5.6-sol", "claude-sonnet-5-5", localize("自定义模型", "Custom")],
+    chips: ["glm-5.3", "gpt-6.3-astra", "claude-sonnet-5-5", localize("自定义模型", "Custom")],
     groupName: localize("国产Token计划", "China models"),
     groupRate: "99.8%",
     groupLatency: "115ms",
@@ -115,7 +115,7 @@ const SIMULATOR_DATA = {
     configPath: "~/.dsh/profiles/desktop/cordis.patch.yml",
     apiUrl: "https://bob-api.com/",
     model: "deepseek-v4.1-flash",
-    chips: ["deepseek-v4.1-flash", "glm-5.3", "claude-sonnet-5-5", "gpt-5.6-sol"],
+    chips: ["deepseek-v4.1-flash", "glm-5.3", "claude-sonnet-5-5", "gpt-6.3-astra"],
     groupName: localize("国产Token计划", "China models"),
     groupRate: "99.9%",
     groupLatency: "58ms",
@@ -1082,7 +1082,7 @@ const PG_CLIENTS = {
     endpoint: "http://127.0.0.1:8969",
     rate: "99.9%",
     latency: 42,
-    models: ["claude-sonnet-5-5", "glm-5.3", "gpt-5.6-sol"],
+    models: ["claude-sonnet-5-5", "glm-5.3", "gpt-6.3-astra"],
     lines: function (m) {
       return [
         { k: "keep", t: "{" },
@@ -1115,7 +1115,7 @@ const PG_CLIENTS = {
     endpoint: "https://bob-api.com/v1",
     rate: "99.9%",
     latency: 75,
-    models: ["gpt-5.6-sol", "gpt-4o", "o3-mini"],
+    models: ["gpt-6.3-astra", "gpt-4o", "o3-mini"],
     lines: function (m) {
       return [
         { k: "comment", t: localize("# 原有编辑器设置保持不变", "# Existing settings stay intact") },
@@ -1181,7 +1181,7 @@ const PG_CLIENTS = {
     endpoint: "http://127.0.0.1:8787",
     rate: "99.8%",
     latency: 115,
-    models: ["glm-5.3", "gpt-5.6-sol", "claude-sonnet-5-5"],
+    models: ["glm-5.3", "gpt-6.3-astra", "claude-sonnet-5-5"],
     lines: function (m) {
       return [
         { k: "keep", t: "{" },
@@ -2308,8 +2308,9 @@ function updateHeroPlatformUI(platform, updateDownloadTable) {
     pill.setAttribute("aria-pressed", String(isTarget));
   });
 
-  // 更新校验和展示文件名
-  setText("checksum-setup-filename", platform === "macos" ? macArm64FileName : setupFileName);
+  // 更新校验和展示文件名：Windows 与 macOS 各自绑定对应的校验条，避免串台
+  setText("checksum-setup-filename", setupFileName);
+  setText("checksum-mac-filename", macArm64FileName);
 
   // 同步联动下方下载专区选项卡（静默切换面板，不引发任何页面滚动或跳转）
   if (updateDownloadTable && typeof window.switchDlTab === "function") {
@@ -2360,6 +2361,12 @@ function applyReleaseData(data) {
   setLink("link-dl-mac-arm64-fast", fastMacArm64Url);
   setLink("link-dl-mac-x64", macX64Url);
   setLink("link-dl-mac-x64-fast", fastMacX64Url);
+  const linkMacX64 = document.getElementById("link-dl-mac-x64");
+  if (linkMacX64) {
+    linkMacX64.textContent = macHasX64
+      ? localize("本站下载 ↗", "Direct download ↗")
+      : localize("查看 macOS 发布页 ↗", "macOS releases ↗");
+  }
   const linkMacX64Fast = document.getElementById("link-dl-mac-x64-fast");
   if (linkMacX64Fast) linkMacX64Fast.style.display = macHasX64 ? "" : "none";
 
@@ -3438,6 +3445,10 @@ function initCrossPlatformFeatures() {
   if (btnMacOss) {
     btnMacOss.addEventListener("click", function (e) {
       e.preventDefault();
+      if (!latestReleaseData || !latestReleaseData.ossMacArm64DownloadUrl) {
+        showToast(localize("当前暂未配置阿里云 OSS 镜像，请使用直链或加速镜像", "OSS mirror is not available; use direct download or a mirror."));
+        return;
+      }
       try {
         const trigger = document.createElement("a");
         trigger.href = latestReleaseData.ossMacArm64DownloadUrl;

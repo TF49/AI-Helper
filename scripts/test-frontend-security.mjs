@@ -225,6 +225,7 @@ class Harness {
         if (name.endsWith("/svipSkins")) return load("src/lib/svipSkins.ts");
         if (name.endsWith("/membership")) return load("src/lib/membership.ts");
         if (name.endsWith("/groupRestrictions")) return load("src/lib/groupRestrictions.ts");
+        if (name.endsWith("/modelSelection")) return load("src/lib/modelSelection.ts");
         if (name.endsWith("/quotaDisplay")) return load("src/lib/quotaDisplay.ts");
         if (name.endsWith("/useBoundTokenGroup")) return load("src/lib/useBoundTokenGroup.ts");
         if (name.endsWith("/tokenKeyFingerprint")) return load("src/lib/tokenKeyFingerprint.ts");

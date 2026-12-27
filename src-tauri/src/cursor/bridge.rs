@@ -253,7 +253,7 @@ fn default_model_from_available(configured: &str, models: &[String]) -> String {
             (!trimmed.is_empty()).then(|| trimmed.to_string())
         })
         .or_else(|| (!configured.is_empty()).then(|| configured.to_string()))
-        .unwrap_or_else(|| "gpt-5.6-sol".to_string())
+        .unwrap_or_else(|| crate::auth::DEFAULT_CLAUDE_MODEL.to_string())
 }
 
 pub async fn load_key_model_ids(config: &crate::cursor::config::CursorConfig) -> Vec<String> {
@@ -300,7 +300,7 @@ pub async fn load_key_model_ids(config: &crate::cursor::config::CursorConfig) ->
     } else if !config.custom_models.is_empty() {
         config.custom_models.clone()
     } else {
-        vec!["gpt-5.6-sol".to_string()]
+        vec![crate::auth::DEFAULT_CLAUDE_MODEL.to_string()]
     }
 }
 

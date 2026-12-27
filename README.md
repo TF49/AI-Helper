@@ -29,7 +29,7 @@ English | [简体中文](./README_ZH.md)
 
 **Bob AI Helper** (shown in the app as "AI Helper") is a free, MIT-licensed desktop app for Windows and macOS. Sign in to Bob API and choose a group for your installed clients. AI Helper selects compatible models, saves each client’s settings and verifies them locally. Cursor and Accio Work use a built-in local bridge. DeepSeek Harness routes the models available to your key by protocol.
 
-- **Current version:** <!--ver-->v1.0.96<!--/ver--> (<!--date-->2026-12-27<!--/date-->)
+- **Current version:** <!--ver-->v1.0.97<!--/ver--> (<!--date-->2026-12-27<!--/date-->)
 - **Platforms:** Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon and Intel
 - **License:** MIT. The app is free; model usage is billed by Bob API.
 - **Built with:** Tauri 2, Rust, React, TypeScript
@@ -69,19 +69,19 @@ English | [简体中文](./README_ZH.md)
 
 ## Download
 
-Current release: **<!--ver-->v1.0.96<!--/ver-->**
+Current release: **<!--ver-->v1.0.97<!--/ver-->**
 
 | Platform | Package | Official mirror | GitHub |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.96-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.96/AI-Helper-v1.0.96-Windows-x64-Setup.exe) |
-| Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.96-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.96/AI-Helper-v1.0.96-Windows-x64-Standalone.zip) |
-| macOS 11+ Apple Silicon | `aarch64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.96-macOS-aarch64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.96/AI-Helper-v1.0.96-macOS-aarch64.dmg) |
-| macOS 11+ Intel | `x64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.96-macOS-x64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.96/AI-Helper-v1.0.96-macOS-x64.dmg) |
+| Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Setup.exe) |
+| Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Standalone.zip) |
+| macOS 11+ Apple Silicon | `aarch64.dmg` (signed & notarized, `v1.0.94-macos.8`) | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macos.8-macOS-aarch64.dmg) | [Download](https://github.com/d100000/AI-Helper/releases/download/v1.0.94-macos.8/AI-Helper-v1.0.94-macos.8-macOS-aarch64.dmg) |
+| macOS 11+ Intel | Maintained separately (not yet published) | — | [Releases](https://github.com/d100000/AI-Helper/releases) |
 
-All versions are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases). Only download from the official site or GitHub Releases.
+Windows builds (plus unnotarized compatibility macOS builds) are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases); for first-time Apple Silicon installs, use the signed and notarized macOS build published independently at [d100000/AI-Helper Releases](https://github.com/d100000/AI-Helper/releases) (its version may lag behind Windows releases). Only download from the official site or these release pages.
 
 - Windows needs the Microsoft Edge WebView2 Runtime (preinstalled on most Windows 11 systems).
-- If macOS says the app "is damaged and can't be opened", run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose **Open**.
+- The Apple Silicon DMG from `d100000/AI-Helper` is signed with an Apple Developer ID and notarized by Apple, so it opens without a warning. If you install an unnotarized build from `TF49/AI-Helper` (such as Intel or legacy builds) and macOS says the app "is damaged and can't be opened", run `xattr -cr /Applications/AI\ Helper.app`, or right-click the app in Finder and choose **Open**.
 
 ## Quick start
 
@@ -170,9 +170,9 @@ A group (分组) organizes API keys and determines which models they can access.
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| [v1.0.97](./docs/releases/v1.0.97.md) | 2026-12-27 | Smart default model selection (`gpt-6.3-astra` default & Cursor `claude-sonnet-5-5` fallback), signed & notarized macOS Apple Silicon distribution (`d100000/AI-Helper`), hardened mirror sync, and BobAIDesign brand v2.0 website |
 | [v1.0.96](./docs/releases/v1.0.96.md) | 2026-12-27 | Refreshed `desk-home` dashboard, full sidebar navigation, live group rates, SVIP discount comparisons and card group sync enabled on all platforms (Windows & macOS) |
 | [v1.0.95](./docs/releases/v1.0.95.md) | 2026-12-27 | Group-based setup with double-read verification, new Apple Silicon home with 6 SVIP skins, unified quota conversion (`¥1 = $1`), macOS background updates and fewer Keychain prompts |
-| [v1.0.94](./docs/releases/v1.0.94.md) | 2026-12-22 | Remote announcement center with unread bell badge, popup alerts, 1-hour snooze, offline cache and platform/version targeting |
 
 Release notes are in Chinese. Full history: [docs/releases](./docs/releases/) and [GitHub Releases](https://github.com/TF49/AI-Helper/releases).
 

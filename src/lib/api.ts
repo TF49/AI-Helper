@@ -347,7 +347,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
         config_path: "~/.codex/config.toml",
         url: "https://api.bob-api.com",
         api_key: "",
-        model: "gpt-5.6-sol",
+        model: "gpt-6.3-astra",
       } as unknown as T;
     case "get_claude_config":
       return {
@@ -561,7 +561,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
     case "fetch_codex_models":
     case "fetch_claude_models":
       return [
-        { id: "gpt-5.6-sol", name: "gpt-5.6-sol" },
+        { id: "gpt-6.3-astra", name: "gpt-6.3-astra" },
         { id: "claude-sonnet-5-5", name: "claude-sonnet-5-5" },
       ] as unknown as T;
     case "get_site_status":
@@ -794,7 +794,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
             user_id: 1,
             username: "current_user",
             token_name: "默认全功能 Key",
-            model_name: "gpt-5.6-sol",
+            model_name: "gpt-6.3-astra",
             quota: 2500,
             prompt_tokens: 380,
             completion_tokens: 120,
@@ -842,7 +842,7 @@ function getMockResponse<T>(cmd: string, _args?: Record<string, unknown>): T {
         svip_group_ratio: { default: 0.8 },
         data: [
           {
-            model_name: "gpt-5.6-sol",
+            model_name: "gpt-6.3-astra",
             vendor_id: 8,
             quota_type: 0,
             model_ratio: 1.0,

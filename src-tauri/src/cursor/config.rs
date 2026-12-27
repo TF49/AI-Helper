@@ -29,7 +29,7 @@ fn default_base_url() -> String {
 }
 
 fn default_model() -> String {
-    "glm-5.3".to_string()
+    "claude-sonnet-5-5".to_string()
 }
 
 fn default_bridge_port() -> u16 {
