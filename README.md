@@ -101,7 +101,7 @@ All versions are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases
 - **Accio Work bridge.** Model list, chat, image generation, Responses API and MCP proxying, with an instance token, origin checks, rate limiting and payload limits.
 - **Client detection and launch.** Finds Windows, Microsoft Store and macOS installs plus Homebrew / NVM CLIs; launches, restarts and opens config files.
 - **Account and usage** (with a Bob API account). Balance, keys and groups, per-channel success rate and TTFT, call logs. Wallet balances, cards and usage logs convert at the unified base rate (`¥1 = $1`, `500,000` points/USD); group and model discounts are settled server-side rather than applied twice, and unconfirmed balances never display as zero or full.
-- **Apple Silicon Mac home & SVIP skins.** Apple Silicon Mac builds share a refreshed home screen showing active group names, effective rates and SVIP discount comparisons when selecting groups. Accounts in the `svip` group unlock 6 theme skins (Obsidian, Jade, Orbit, Deco, Prism, Carbon).
+- **Unified home & SVIP skins.** All platforms (Windows and macOS) share the refreshed home screen with full sidebar navigation, active group names, effective rates and SVIP discount comparisons when selecting groups. Accounts in the `svip` group unlock 6 theme skins (Obsidian, Jade, Orbit, Deco, Prism, Carbon).
 - **Announcement center.** Unread bell badge in the title bar, All / Unread / Important filters, popup alerts for important and urgent notices with a 1-hour snooze option, offline caching, and targeting by OS and client version.
 - **Skill plaza.** Adds ready-made skills (weekly report, meeting minutes, code review, commit message) to WorkBuddy, ChatGPT, Claude Code and DeepSeek Harness in one click, or only to the clients you tick. It copies a `SKILL.md` folder into each client's `skills/` directory and touches no config file; a same-named skill of your own is never overwritten, and one you edited is backed up before removal.
 - **Tray mode.** Closing the window keeps AI Helper and its bridges running in the system tray. The tray menu shows your balance and each configured client's status, and a system notification warns once when the balance runs low.
@@ -170,7 +170,7 @@ A group (分组) organizes API keys and determines which models they can access.
 
 | Version | Date | Highlights |
 | --- | --- | --- |
-| [v1.0.95](./docs/releases/v1.0.95.md) | 2026-12-27 | Group-based setup with double-read verification, new Apple Silicon home with 6 SVIP skins, unified quota conversion (`¥1 = $1`), macOS background updates and fewer Keychain prompts |
+| [v1.0.95](./docs/releases/v1.0.95.md) | 2026-12-27 | Group-based setup with double-read verification, refreshed home with 6 SVIP skins, unified quota conversion (`¥1 = $1`), macOS background updates and fewer Keychain prompts |
 | [v1.0.94](./docs/releases/v1.0.94.md) | 2026-12-22 | Remote announcement center with unread bell badge, popup alerts, 1-hour snooze, offline cache and platform/version targeting |
 | [v1.0.93](./docs/releases/v1.0.93.md) | 2026-12-22 | Account keys pinned to official Bob API node, macOS Keychain login item for `CUSTOM_OPENAI_API_KEY`, clearer subscription errors |
 

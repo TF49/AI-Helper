@@ -47,7 +47,7 @@ import { useTheme } from "./components/theme-provider";
 import { AuroraBackground } from "./components/react-bits/AuroraBackground";
 import { cn } from "./lib/utils";
 import { checkBobApiNetwork, openUrl, isTauri, exitApp } from "./lib/api";
-import { isAppleSiliconMacBuild, isMac } from "./lib/platform";
+import { isMac } from "./lib/platform";
 import { ForceUpdateModal, useAppUpdater } from "./components/ForceUpdateModal";
 import { MacUpdateStatus } from "./components/MacUpdateStatus";
 import { useSettings } from "./lib/useSettings";
@@ -165,7 +165,7 @@ function AppContent() {
   };
   const [appVersion, setAppVersion] = useState("...");
   const { resolvedTheme, isSvip } = useTheme();
-  const showFullNavigation = isAppleSiliconMacBuild || isSvip;
+  const showFullNavigation = true;
   const isDark = resolvedTheme === "dark";
   const [helpMenuOpen, setHelpMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);

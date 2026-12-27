@@ -867,7 +867,6 @@ async fn get_token_key(token_id: i64) -> Result<String, String> {
     auth::get_token_key(token_id).await
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tauri::command]
 async fn match_cached_card_token(user_id: i64, token_id: i64, fingerprint: String) -> bool {
     auth::match_cached_card_token(user_id, token_id, &fingerprint).await
@@ -954,7 +953,6 @@ async fn get_user_available_groups() -> Result<Vec<String>, String> {
     auth::get_user_available_groups().await
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tauri::command]
 async fn get_user_group_options() -> Result<Vec<auth::AvailableGroup>, String> {
     auth::get_user_group_options().await
@@ -1140,7 +1138,6 @@ pub fn run() {
             logout_account,
             get_user_tokens,
             get_token_key,
-            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
             match_cached_card_token,
             update_user_token_group,
             create_user_token,
@@ -1149,7 +1146,6 @@ pub fn run() {
             update_user_token_status,
             get_token_auto_groups,
             get_user_available_groups,
-            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
             get_user_group_options,
             get_user_usage_logs,
             get_user_usage_stat,

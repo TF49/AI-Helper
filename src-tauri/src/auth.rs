@@ -2591,7 +2591,6 @@ fn register_listed_keys(items: &[TokenItem]) {
 }
 
 // 旧版一键配置只保存绑定 ID，列表缓存又会清空明文。只在本机核对，不回源、不返回密钥。
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn cached_card_token_matches(
     mgr: &mut AuthManager,
     user_id: i64,
@@ -2614,7 +2613,6 @@ fn cached_card_token_matches(
     !body.is_empty() && hex::encode(hash) == fingerprint
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub async fn match_cached_card_token(user_id: i64, token_id: i64, fingerprint: &str) -> bool {
     cached_card_token_matches(&mut *AUTH_MGR.lock().await, user_id, token_id, fingerprint)
 }

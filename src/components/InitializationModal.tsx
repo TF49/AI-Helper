@@ -8,7 +8,6 @@ import { applyGroup, detectedTargets, PRODUCT_NAMES, type ProductResult } from "
 import { getValidGroupRatio, groupPickerRates, useGroupPricing } from "../lib/groupPricing";
 import { getGroupClientRestriction } from "../lib/groupRestrictions";
 import { isSvipGroup } from "../lib/membership";
-import { isAppleSiliconMacBuild } from "../lib/platform";
 import { isValidGroup, QUICK_GROUP, type QuickTarget } from "../lib/quickConfig";
 import { useAuth } from "../lib/useAuth";
 import { cn } from "../lib/utils";
@@ -94,13 +93,9 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
           return !rule || rule.isTargetCompatible;
         }));
         allowed.sort((a, b) => Number(b === QUICK_GROUP) - Number(a === QUICK_GROUP));
-        if (isAppleSiliconMacBuild) {
-          const { rates, previews } = groupPickerRates(access, pricing);
-          setPricing(rates);
-          setPreviews(previews);
-        } else {
-          setPricing(pricing);
-        }
+        const { rates, previews } = groupPickerRates(access, pricing);
+        setPricing(rates);
+        setPreviews(previews);
         setOptions(allowed);
         if (!allowed.length) {
           setError(groups.length ? "这些软件没有共同可用的分组，请为每款软件单独选择。" : "当前账号没有可用分组。请在 Bob API 开通分组后刷新。");
@@ -170,7 +165,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
   const title = done
     ? success === products.length ? "配置成功" : success === 0 ? "配置失败" : "部分配置成功"
     : running ? "正在配置" : "选择分组";
-  const canCompare = isAppleSiliconMacBuild && user && typeof wallet?.group === "string"
+  const canCompare = user && typeof wallet?.group === "string"
     && wallet.group.trim() && !isSvipGroup(wallet.group);
   const rows = options.map(name => {
     const ratio = getValidGroupRatio(pricingInfo, name);
@@ -243,7 +238,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
                   </span>
                 </div>
               )}
-              {filtered.map(({name, ratio, base, offer}) => (
+              {filtered.map(({name, ratio, offer}) => (
                 <button key={name} type="button" onClick={() => void choose(name)}
                   aria-label={compare ? [
                     name, name === QUICK_GROUP && "默认", ratio !== null && `当前倍率 ${ratio}×`,
@@ -273,12 +268,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
                     </>
                   ) : ratio !== null && (
                     <span className="flex items-center gap-2 text-xs tabular-nums text-slate-500 dark:text-neutral-400" title="分组倍率">
-                      {!isAppleSiliconMacBuild && typeof base === "number" ? (
-                        <>
-                          <s>{base}×</s>
-                          <span className="font-semibold text-amber-700 dark:text-amber-300">SVIP {ratio}×</span>
-                        </>
-                      ) : <>{ratio}×</>}
+                      {ratio}×
                     </span>
                   )}
                   <ArrowRight size={15} className="text-slate-400 group-hover:text-blue-600 group-focus-visible:text-blue-600" />

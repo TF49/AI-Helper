@@ -2,7 +2,6 @@ import { invoke as tauriInvoke, Channel } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { POINTS_PER_USD, USD_PER_CNY, quotaAmounts } from "./quotaDisplay";
 import { isSvipGroup } from "./membership";
-import { isAppleSiliconMacBuild } from "./platform";
 import { rememberTokenKeyFingerprint } from "./tokenKeyFingerprint";
 import type {
   AgentWorkspaceGrant,
@@ -120,7 +119,7 @@ function previewScenarioResponse(
   switch (cmd) {
     case "get_user_available_groups":
       // Match the demo account in the Mac preview. Desktop access comes from the server.
-      return isAppleSiliconMacBuild && scenario.userGroup !== undefined && !isSvipGroup(scenario.userGroup)
+      return scenario.userGroup !== undefined && !isSvipGroup(scenario.userGroup)
         ? { value: ["auto", "default"] }
         : null;
     case "get_auth_state":
@@ -1646,7 +1645,7 @@ export async function getUserTokens(all?: boolean, force?: boolean): Promise<Tok
 }
 
 export async function matchCachedCardToken(userId: number, tokenId: number, fingerprint: string): Promise<boolean> {
-  if (!isAppleSiliconMacBuild || !isTauri) return false;
+  if (!isTauri) return false;
   return invoke<boolean>("match_cached_card_token", { userId, tokenId, fingerprint });
 }
 
@@ -1828,7 +1827,7 @@ export interface UserGroupOption {
 // Only the picker needs the live, account-specific pair of rates. Permission
 // checks still request a fresh list of names before writing any configuration.
 export async function getUserGroupOptions(): Promise<UserGroupOption[]> {
-  if (isAppleSiliconMacBuild && isTauri) return invoke<UserGroupOption[]>("get_user_group_options");
+  if (isTauri) return invoke<UserGroupOption[]>("get_user_group_options");
   return (await getUserAvailableGroups()).map(name => ({ name }));
 }
 

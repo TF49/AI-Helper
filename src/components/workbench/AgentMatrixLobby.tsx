@@ -8,8 +8,6 @@ import { detectedTargets, type ProductResult } from "../../lib/groupSetup";
 import { CURSOR_RESTORE_NOTICE, isChatgptKeyRestoreWarning, isResetApplied, requireSavedConfig } from "../../lib/utils";
 import { BrandHero } from "./BrandHero";
 import { HomeBanner } from "./HomeBanner";
-import { isAppleSiliconMacBuild } from "../../lib/platform";
-import { isSvipGroup } from "../../lib/membership";
 import "./desk-home.css";
 import { AgentCard, type AgentCardItem, type CardPhase } from "./AgentCard";
 import {
@@ -215,9 +213,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
 
   const [installedTargets, setInstalledTargets] = useState<ApplyTarget[]>([]);
   const [setupTargets, setSetupTargets] = useState<ApplyTarget[]>([]);
-  const { authState, authSessionGeneration, wallet } = useAuth();
-  const showDashboard = isAppleSiliconMacBuild ||
-    (authState.is_logged_in && !!authState.user && isSvipGroup(wallet?.group));
+  const { authState, authSessionGeneration } = useAuth();
+  const showDashboard = true;
   // 区分「没有安装」和「检测未完成」。本地残留的模型配置不能证明仍然安装着客户端。
   const [unchecked, setUnchecked] = useState<ApplyTarget[] | null>(null);
   const [scanning, setScanning] = useState(true);
@@ -327,7 +324,6 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     names: Map<string, string>;
   }>();
   useEffect(() => {
-    if (!isAppleSiliconMacBuild) return;
     const configured = agents.flatMap(agent => {
       const target = APPLY_TARGET_BY_CARD[agent.id];
       return agent.status === "installed" && agent.configuredKey && unchecked &&
@@ -640,12 +636,12 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     };
     window.addEventListener("focus", handleFocus);
     window.addEventListener("ai_helper_sync_all_tokens", handleSync);
-    if (isAppleSiliconMacBuild) window.addEventListener("ai_helper_group_updated", handleSync);
+    window.addEventListener("ai_helper_group_updated", handleSync);
 
     return () => {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("ai_helper_sync_all_tokens", handleSync);
-      if (isAppleSiliconMacBuild) window.removeEventListener("ai_helper_group_updated", handleSync);
+      window.removeEventListener("ai_helper_group_updated", handleSync);
     };
   }, []);
 
@@ -655,14 +651,14 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     if (target) setSetupTargets([target]);
   };
 
-  const handleFinished = (results: ProductResult[], group: string) => {
+  const handleFinished = (results: ProductResult[], _group: string) => {
     if (!mountedRef.current) return;
     const updates: Record<string, CardPhase> = {};
     for (const result of results) {
       const card = agents.find(agent => APPLY_TARGET_BY_CARD[agent.id] === result.target);
       if (!card) continue;
       updates[card.id] = result.ok
-        ? { kind: "done", text: isAppleSiliconMacBuild ? result.message : `${group} · ${result.message}` }
+        ? { kind: "done", text: result.message }
         : { kind: "failed", text: result.message };
       if (result.ok && results.length === 1) {
         try { localStorage.setItem(LAST_CONFIGURED_KEY, card.id); } catch { /* optional */ }
@@ -957,7 +953,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   return (
     <div className={showDashboard ? "agent-lobby desk-home" : "agent-lobby w-full h-full flex items-start [@media(min-width:900px)]:items-center justify-center min-h-0 select-none py-1 lg:py-2 px-1 sm:px-2 overflow-x-hidden overflow-y-auto"}>
       {showDashboard ? (
-        <div className="desk-content" data-mac={isAppleSiliconMacBuild || undefined}>
+        <div className="desk-content">
           <HomeBanner key={authSessionGeneration} onOpenAccount={onOpenAccount} />
           <div className="desk-tools">
             <h2>软件接入</h2>

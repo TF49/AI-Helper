@@ -2430,12 +2430,13 @@ test("picker uses the latest wallet for late pricing and never grants a group fr
   h.render();
   wait.resolve({ ...pricing(3), svip_group_ratio: { target: 0.7, exclusive: 0.5 } });
   await settle(h);
-  assert.match(textOf(h.tree), /target3×SVIP 0\.7×/);
+  assert.ok(findButton(h.tree, "target0.7×"), textOf(h.tree));
+  assert.doesNotMatch(textOf(h.tree), /SVIP|折|3×/);
   assert.doesNotMatch(textOf(h.tree), /exclusive/);
   env.authContext.wallet = null;
   h.render();
   assert.match(textOf(h.tree), /target3×/);
-  assert.doesNotMatch(textOf(h.tree), /SVIP 0\.7×/);
+  assert.doesNotMatch(textOf(h.tree), /0\.7×|SVIP/);
   assert.equal(env.count("getPricingData"), 1);
   assert.equal(env.count("getUserAvailableGroups"), 1);
   h.unmount();
@@ -2511,14 +2512,14 @@ test("picker hides comparison for unconfirmed and SVIP wallets, on expiration an
   h.unmount();
 });
 
-test("picker compares paired legacy prices only on Apple silicon and rejects invalid offers", async () => {
+test("picker compares paired legacy prices on all platforms and rejects invalid offers", async () => {
   for (const mac of [false, true]) {
     const env = environment();
     env.mac = env.appleSilicon = mac;
     env.authContext.wallet = rawWallet({ group: "default" });
     env.impl.getPricingData = () => ({ ...pricing(1), svip_group_ratio: { target: 0.8 } });
     const h = await groupPicker(env, ["workbuddy"]);
-    assert.equal(textOf(h.tree).includes("0.8×8 折"), mac);
+    assert.equal(textOf(h.tree).includes("0.8×8 折"), true);
     for (const value of [0, -1, NaN, Infinity, "0.9", null, undefined]) {
       const { previews } = h.groupPricing.groupPickerRates([{ name: "target", ratio: 1, svip_ratio: value }], null);
       assert.equal(previews.size, 0);
@@ -2766,8 +2767,10 @@ test("retry after a partial batch success only reconfigures failed clients", asy
   h.unmount();
 });
 
-test("home page shows the Claude desktop app as its own card that is only ever opened", async () => {
-  assert.equal((await lobbyCards({ detected: ["claude"], configs: { claude: written } }))["claude-desktop"], undefined);
+test("home page exposes the Claude desktop app separately and only ever opens it", async () => {
+  const absent = await mountLobby({ detected: ["claude"], configs: { claude: written } });
+  assert.equal(findButton(absent.h.tree, "打开 Claude App"), undefined);
+  absent.h.unmount();
   const env = environment();
   const opened = [];
   Object.assign(env.api, {
@@ -2777,15 +2780,15 @@ test("home page shows the Claude desktop app as its own card that is only ever o
   });
   const lobby = await mountLobby({ detected: ["claude", "claude_desktop"], configs: { claude: written }, env });
   const ids = lobby.nodes("AgentCard").map((node) => node.props.agent.id);
-  assert.equal(ids[ids.indexOf("claude-cli") + 1], "claude-desktop");
-  const desktop = lobby.card("claude-desktop");
-  assert.match(desktop.agent.infoOnly.text, /命令行版 Claude Code/);
+  assert.ok(!ids.includes("claude-desktop"));
+  const button = findButton(lobby.h.tree, "打开 Claude App");
+  assert.ok(button);
+  assert.match(button.props.title, /命令行版 Claude Code/);
   // It is never restarted (that would quit the app), never configured, never counted as configured.
-  desktop.onOpenApp(desktop.agent); await settle(lobby.h);
+  button.props.onClick(); await settle(lobby.h);
   assert.deepEqual(opened, ["desktop"]);
   assert.ok(lobby.tray.length > 0);
-  assert.match(desktop.agent.subtitle, /^桌面版/);
-  assert.ok(lobby.tray.flat().every((row) => row.name !== desktop.agent.name));
+  assert.ok(lobby.tray.flat().every((row) => !/Claude Desktop/i.test(row.name)));
   lobby.h.unmount();
 });
 
@@ -3130,7 +3133,7 @@ test("SVIP home distinguishes failed detection from an empty scan and recovers o
 
 test("batch uses the same picker for each installed client, with WorkBuddy replacement disclosed", async () => {
   const lobby = await mountLobby({ detected: ["claude","claude_desktop","chatgpt","codex","cursor","workbuddy","acciowork","dsh"] });
-  const button = findButton(lobby.h.tree, "批量选择分组");
+  const button = findButton(lobby.h.tree, "一键配置所有软件");
   assert.match(button.props.title, /先备份.*替换/);
   button.props.onClick(); await settle(lobby.h);
   const props = lobby.nodes("InitializationModal")[0].props;
