@@ -5,7 +5,7 @@ function localize(zh, en) {
   return english ? en : zh;
 }
 
-const CURRENT_VERSION = "v1.0.95";
+const CURRENT_VERSION = "v1.0.96";
 const GITHUB_REPO = "TF49/AI-Helper";
 const GITHUB_RELEASES_URL = "https://github.com/" + GITHUB_REPO + "/releases";
 const GHFAST_PREFIX = "https://ghfast.top/";
