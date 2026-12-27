@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 
 <head>
   <meta charset="UTF-8">
@@ -14,11 +14,13 @@
   <meta property="og:title" content="关于 Bob AI Helper">
   <meta property="og:description" content="维护者、与 Bob API 的关系、数据处理方式与术语说明。">
   <meta property="og:url" content="https://helper.bob-api.com/about.html">
-  <meta property="og:image" content="https://helper.bob-api.com/assets/app-preview.png">
-  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=1.0.92-brand">
-  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1.0.92-brand">
-  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=1.0.92-brand">
-  <link rel="stylesheet" href="/assets/docs.css?v=a51dee98c054">
+  <meta property="og:image" content="https://helper.bob-api.com/og-image.png">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#0B1F4D">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/assets/docs.css?v=5a4b1fe3463a">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -30,7 +32,7 @@
         "name": "关于 Bob AI Helper",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-22",
-        "dateModified": "2026-12-21",
+        "dateModified": "2026-12-27",
         "about": { "@id": "https://helper.bob-api.com/#software" },
         "author": { "@id": "https://helper.bob-api.com/about.html#maintainer" },
         "publisher": { "@id": "https://helper.bob-api.com/#organization" }
@@ -80,7 +82,7 @@
 <body>
   <header class="doc-nav">
     <div class="doc-nav-inner">
-      <a class="doc-brand" href="/"><img src="/assets/logo.png?v=1.0.92-brand" alt="Bob AI Helper Logo" width="28" height="28">Bob AI Helper</a>
+      <a class="doc-brand" href="/" aria-label="Bob AI Helper 首页"><img src="/assets/brand/lockup-horizontal-tile-color.svg" alt="Bob AI Helper" class="doc-brand-lockup" width="165" height="28"></a>
       <nav class="doc-nav-links" aria-label="主导航">
         <a href="/guides/">教程</a><a href="/#downloads">下载</a><a class="hide-sm" href="https://github.com/TF49/AI-Helper">GitHub</a>
       </nav>
@@ -91,7 +93,7 @@
     <p class="breadcrumb"><a href="/">Bob AI Helper</a> / 关于</p>
     <article>
       <h1>关于 Bob AI Helper</h1>
-      <p class="doc-meta">当前版本 <span class="current-version-tag">v1.0.96</span> · 最后更新 <time class="last-updated" datetime="2026-12-21">2026-12-21</time></p>
+      <p class="doc-meta">当前版本 <span class="current-version-tag">v1.0.96</span> · 最后更新 <time class="last-updated" datetime="2026-12-27">2026-12-27</time></p>
 
       <div class="tldr">
         <p><strong>简短回答：</strong>Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，由 GitHub 用户 <a href="https://github.com/TF49">TF49</a> 开发和维护，源码在 <a href="https://github.com/TF49/AI-Helper">github.com/TF49/AI-Helper</a>。它用来在 Windows 和 macOS 上配置 Cursor、Claude Code、ChatGPT 桌面端等 AI 编程客户端的 API 地址、API Key 和模型。它配合 Bob API 服务使用：可选 BobAPI 官方节点或 TaijiAI 加速节点（备用线路），手动填写 API Key，或登录 Bob API 账号使用「一键配置」。</p>
@@ -101,7 +103,11 @@
       <p>AI Helper 由 <a href="https://github.com/TF49">TF49</a> 编写并维护，基于 Tauri 2、Rust、React 和 TypeScript 构建。版本发布记录见 <a href="https://github.com/TF49/AI-Helper/releases">GitHub Releases</a>，问题反馈和功能建议请提交到 <a href="https://github.com/TF49/AI-Helper/issues">GitHub Issues</a>。</p>
 
       <h2>和 Bob API 是什么关系</h2>
-      <p>本站托管在 <code>helper.bob-api.com</code>。AI Helper 内置了 Bob API 账号登录，登录后可以使用「一键配置」：按客户端自动选择对应分组的 API Key 和推荐模型并写入配置。</p>
+      <p>本站托管在 <code>helper.bob-api.com</code>，Bob AI Helper 由 <a href="https://bob-api.com">Bob API</a> 出品，属于 Bob 品牌家族（Bob API、Bob Work、Bob AI Helper）。AI Helper 内置了 Bob API 账号登录，登录后可以使用「一键配置」：按客户端自动选择对应分组的 API Key 和推荐模型并写入配置。</p>
+      <figure class="family-lineup-card">
+        <img src="/assets/brand/family-lineup-light.png" alt="Bob 品牌家族应用图标：Bob API（天蓝）、Bob Work（Bob 蓝）、Bob AI Helper（午夜蓝）" loading="lazy">
+        <figcaption>Bob 品牌家族：Bob API（天蓝 #3EA4EC）· Bob Work（Bob 蓝 #1D63F0）· Bob AI Helper（午夜蓝 #14295E）</figcaption>
+      </figure>
       <p>不登录也可以使用 AI Helper。每个客户端面板都可以选择 BobAPI 官方节点（<code>https://bob-api.com</code>）或 TaijiAI 加速节点（<code>https://taijiai.online</code>，备用线路），再手动填写 API Key 和模型（手动填写的 Key 首次用于某个节点时需点一次「确认用于此节点」）。从账号获取的 Key 和「一键配置」只能用于 BobAPI 官方节点。AI Helper 不提供填写其他 API 服务商地址的入口。客户端本身免费，模型调用按 Bob API 的用量计费。</p>
 
       <h2>AI Helper 怎么处理你的数据</h2>
@@ -138,7 +144,7 @@
   <footer class="doc-footer">
     <div class="doc-footer-inner">
       <span><a href="/">首页</a><a href="/guides/">教程</a><a href="/about.html">关于</a><a href="/en/">English</a><a href="https://github.com/TF49/AI-Helper">GitHub</a></span>
-      <span>© 2026 Bob AI Helper · MIT License</span>
+      <span>© 2026 Bob AI Helper · 由 <a href="https://bob-api.com">Bob API</a> 出品 · MIT License</span>
     </div>
   </footer>
 </body>
