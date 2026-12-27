@@ -29,7 +29,7 @@ English | [简体中文](./README_ZH.md)
 
 **Bob AI Helper** (shown in the app as "AI Helper") is a free, MIT-licensed desktop app for Windows and macOS. Sign in to Bob API and choose a group for your installed clients. AI Helper selects compatible models, saves each client’s settings and verifies them locally. Cursor and Accio Work use a built-in local bridge. DeepSeek Harness routes the models available to your key by protocol.
 
-- **Current version:** <!--ver-->v1.0.94<!--/ver--> (<!--date-->2026-12-22<!--/date-->)
+- **Current version:** <!--ver-->v1.0.95<!--/ver--> (<!--date-->2026-12-27<!--/date-->)
 - **Platforms:** Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon and Intel
 - **License:** MIT. The app is free; model usage is billed by Bob API.
 - **Built with:** Tauri 2, Rust, React, TypeScript
@@ -69,14 +69,14 @@ English | [简体中文](./README_ZH.md)
 
 ## Download
 
-Current release: **<!--ver-->v1.0.94<!--/ver-->**
+Current release: **<!--ver-->v1.0.95<!--/ver-->**
 
 | Platform | Package | Official mirror | GitHub |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Setup.exe) |
-| Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Standalone.zip) |
-| macOS 11+ Apple Silicon | `aarch64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-aarch64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-macOS-aarch64.dmg) |
-| macOS 11+ Intel | `x64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-x64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-macOS-x64.dmg) |
+| Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.95-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.95/AI-Helper-v1.0.95-Windows-x64-Setup.exe) |
+| Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.95-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.95/AI-Helper-v1.0.95-Windows-x64-Standalone.zip) |
+| macOS 11+ Apple Silicon | `aarch64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.95-macOS-aarch64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.95/AI-Helper-v1.0.95-macOS-aarch64.dmg) |
+| macOS 11+ Intel | `x64.dmg` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.95-macOS-x64.dmg) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.95/AI-Helper-v1.0.95-macOS-x64.dmg) |
 
 All versions are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases). Only download from the official site or GitHub Releases.
 
@@ -168,9 +168,9 @@ A group (分组) organizes API keys and determines which models they can access.
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| [v1.0.95](./docs/releases/v1.0.95.md) | 2026-12-27 | Group-based setup with double-read verification, new Apple Silicon home with 6 SVIP skins, unified quota conversion (`¥1 = $1`), macOS background updates and fewer Keychain prompts |
 | [v1.0.88](./docs/releases/v1.0.88.md) | 2026-11-22 | WorkBuddy default context (`maxInputTokens`) raised from 32K to 256K; one-click setup writes it explicitly |
 | [v1.0.87](./docs/releases/v1.0.87.md) | 2026-11-21 | DeepSeek Harness support: one key split into three routes by protocol, multiple keys side by side, lossless YAML writes |
-| [v1.0.86](./docs/releases/v1.0.86.md) | 2026-11-20 | Telemetry moved to `monitor.bob-api.com`, HTTPS end to end |
 
 Release notes are in Chinese. Full history: [docs/releases](./docs/releases/) and [GitHub Releases](https://github.com/TF49/AI-Helper/releases).
 

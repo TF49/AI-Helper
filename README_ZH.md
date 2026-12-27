@@ -31,7 +31,7 @@
 
 **Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的免费桌面工具。** 登录 Bob API 后，为已安装的客户端选一个分组，AI Helper 会读取可用模型、写入设置并复核本地配置。Cursor 和 Accio Work 使用内置的本地 Bridge。DeepSeek Harness 按协议自动分配 Claude、GPT 和国产模型。
 
-- **当前版本**：<!--ver-->v1.0.94<!--/ver-->（<!--date-->2026-12-22<!--/date-->）
+- **当前版本**：<!--ver-->v1.0.95<!--/ver-->（<!--date-->2026-12-27<!--/date-->）
 - **支持平台**：Windows 10 / 11 x64（需要 Microsoft Edge WebView2 Runtime）；macOS 11+，Apple Silicon 与 Intel 分别构建
 - **许可与费用**：MIT 开源，客户端免费；模型调用按 Bob API 的用量计费
 - **技术栈**：Tauri 2、Rust、React、TypeScript
@@ -83,14 +83,14 @@
 
 ## 下载与安装
 
-当前稳定版本：**<!--ver-->v1.0.94<!--/ver-->**
+当前稳定版本：**<!--ver-->v1.0.95<!--/ver-->**
 
 | 平台                       | 安装包                  | 官网直链                                                                                                 | GitHub                                                                                                                  |
 | -------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 🪟 Windows 10 / 11 x64     | 安装版 `Setup.exe`      | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Setup.exe)                    | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Setup.exe)             |
-| 🪟 Windows 10 / 11 x64     | 便携版 `Standalone.zip` | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-Windows-x64-Standalone.zip)               | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-Windows-x64-Standalone.zip)        |
-| 🍎 macOS 11+ Apple Silicon | `aarch64.dmg`           | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-aarch64.dmg)                        | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-macOS-aarch64.dmg)                 |
-| 🍎 macOS 11+ Intel         | `x64.dmg`               | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.94-macOS-x64.dmg)                            | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.94/AI-Helper-v1.0.94-macOS-x64.dmg)                     |
+| 🪟 Windows 10 / 11 x64     | 安装版 `Setup.exe`      | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.95-Windows-x64-Setup.exe)                    | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.95/AI-Helper-v1.0.95-Windows-x64-Setup.exe)             |
+| 🪟 Windows 10 / 11 x64     | 便携版 `Standalone.zip` | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.95-Windows-x64-Standalone.zip)               | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.95/AI-Helper-v1.0.95-Windows-x64-Standalone.zip)        |
+| 🍎 macOS 11+ Apple Silicon | `aarch64.dmg`           | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.95-macOS-aarch64.dmg)                        | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.95/AI-Helper-v1.0.95-macOS-aarch64.dmg)                 |
+| 🍎 macOS 11+ Intel         | `x64.dmg`               | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.95-macOS-x64.dmg)                            | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.95/AI-Helper-v1.0.95-macOS-x64.dmg)                     |
 
 国内用户也可以在 [官网下载页](https://helper.bob-api.com/#downloads) 选择阿里云 OSS 等加速镜像。所有版本见 [GitHub Releases](https://github.com/TF49/AI-Helper/releases)。
 
@@ -218,15 +218,16 @@ AI Helper 会修改本地 Agent 配置，因此写入和凭据流向是项目的
 
 | 版本                                     | 日期       | 重点                                                                         |
 | ---------------------------------------- | ---------- | ---------------------------------------------------------------------------- |
+| [v1.0.95](./docs/releases/v1.0.95.md)    | 2026-12-27 | 分组一键接入与双次回读复核、Apple 芯片 Mac 新版首页与 6 款 SVIP 皮肤、统一额度换算（`¥1 = $1`）、macOS 后台更新与减少钥匙串弹窗 |
 | [v1.0.88](./docs/releases/v1.0.88.md)    | 2026-11-22 | WorkBuddy 默认上下文 `maxInputTokens` 从 32K 提升到 256K，一键配置也明确写入 |
 | [v1.0.87](./docs/releases/v1.0.87.md)    | 2026-11-21 | 接入 DeepSeek Harness：一个 Key 按协议分流三条路由、多 Key 并存、无损写入 YAML |
-| [v1.0.86](./docs/releases/v1.0.86.md)    | 2026-11-20 | 遥测迁移到 `monitor.bob-api.com`，全程 HTTPS                                 |
 
 <details>
 <summary>更早的版本</summary>
 
 | 版本                                     | 日期       | 重点                                                                         |
 | ---------------------------------------- | ---------- | ---------------------------------------------------------------------------- |
+| [v1.0.86](./docs/releases/v1.0.86.md)    | 2026-11-20 | 遥测迁移到 `monitor.bob-api.com`，全程 HTTPS                                 |
 | [v1.0.85](./docs/releases/v1.0.85.md)    | 2026-11-18 | 修复高 DPI / 系统缩放下 3D 展台错位溢出                                      |
 | [v1.0.84](./docs/releases/v1.0.84.md)    | 2026-11-15 | Cursor 中 Claude 工具调用：Anthropic Messages、`tool_use.id`、`tool_choice` 兼容 |
 | [v1.0.83](./docs/releases/v1.0.83.md)    | 2026-11-14 | 像素风明暗主题开关、跟随系统外观                                             |
