@@ -9,6 +9,10 @@ const CURRENT_VERSION = "v1.0.96";
 const GITHUB_REPO = "TF49/AI-Helper";
 const GITHUB_RELEASES_URL = "https://github.com/" + GITHUB_REPO + "/releases";
 const GHFAST_PREFIX = "https://ghfast.top/";
+const MAC_SIGNED_REPO = "d100000/AI-Helper";
+const MAC_SIGNED_TAG = "v1.0.94-macos.8";
+const MAC_HAS_X64 = false;
+const MAC_RELEASES_URL = "https://github.com/" + MAC_SIGNED_REPO + "/releases";
 
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)");
 const MOBILE_VIEW = window.matchMedia("(max-width: 767px)");
@@ -262,6 +266,7 @@ const GROUP_MONITOR_DATA = {
 };
 
 let activeReleasePageUrl = GITHUB_RELEASES_URL + "/tag/" + CURRENT_VERSION;
+let activeMacReleasePageUrl = MAC_RELEASES_URL + "/tag/" + MAC_SIGNED_TAG;
 let currentTab = "claude";
 let toastTimer = 0;
 let narrativeScrollTrigger = null;
@@ -673,10 +678,10 @@ function initSignalField() {
   function buildGradient() {
     if (!width) return;
     const g = ctx.createLinearGradient(0, 0, width, 0);
-    g.addColorStop(0, "#1eb799");
-    g.addColorStop(0.46, "#10a8b0");
-    g.addColorStop(0.76, "#37d2b5");
-    g.addColorStop(1, "#2cb4bd");
+    g.addColorStop(0, "#1D63F0");
+    g.addColorStop(0.46, "#3478F6");
+    g.addColorStop(0.76, "#5A92FF");
+    g.addColorStop(1, "#34C4FF");
     gradient = g;
   }
 
@@ -2207,9 +2212,15 @@ function initUtilityActions() {
     copyToClipboard("git clone https://github.com/TF49/AI-Helper.git", localize("Git 克隆命令已复制", "Git command copied"));
   });
 
-  document.querySelectorAll("#btn-copy-checksum, .btn-copy-checksum-mac").forEach(function (btn) {
+  document.querySelectorAll("#btn-copy-checksum").forEach(function (btn) {
     btn.addEventListener("click", function () {
       copyToClipboard(activeReleasePageUrl, localize("官方发布页链接已复制", "Release link copied"));
+    });
+  });
+
+  document.querySelectorAll(".btn-copy-checksum-mac").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      copyToClipboard(activeMacReleasePageUrl, localize("macOS 发布页链接已复制", "macOS release link copied"));
     });
   });
 
@@ -2266,10 +2277,14 @@ function updateHeroPlatformUI(platform, updateDownloadTable) {
   let downloadUrl = "";
   let btnLabel = "";
 
+  const macTag = (latestReleaseData && latestReleaseData.macArm64Tag) || MAC_SIGNED_TAG;
+  const macArm64FileName = (latestReleaseData && latestReleaseData.macArm64FileName) || ("AI-Helper-" + macTag + "-macOS-aarch64.dmg");
+  const setupFileName = (latestReleaseData && latestReleaseData.setupFileName) || ("AI-Helper-" + tag + "-Windows-x64-Setup.exe");
+
   if (platform === "macos") {
     downloadUrl = (latestReleaseData && latestReleaseData.macArm64Url)
       ? latestReleaseData.macArm64Url
-      : (GITHUB_RELEASES_URL + "/download/" + tag + "/AI-Helper-" + tag + "-macOS-aarch64.dmg");
+      : ("https://helper.bob-api.com/downloads/" + macArm64FileName);
     btnLabel = localize("下载 macOS ARM 版", "Get for Mac (ARM)");
   } else {
     downloadUrl = (latestReleaseData && latestReleaseData.setupUrl)
@@ -2294,8 +2309,6 @@ function updateHeroPlatformUI(platform, updateDownloadTable) {
   });
 
   // 更新校验和展示文件名
-  const macArm64FileName = (latestReleaseData && latestReleaseData.macArm64FileName) || ("AI-Helper-" + tag + "-macOS-aarch64.dmg");
-  const setupFileName = (latestReleaseData && latestReleaseData.setupFileName) || ("AI-Helper-" + tag + "-Windows-x64-Setup.exe");
   setText("checksum-setup-filename", platform === "macos" ? macArm64FileName : setupFileName);
 
   // 同步联动下方下载专区选项卡（静默切换面板，不引发任何页面滚动或跳转）
@@ -2308,24 +2321,31 @@ function applyReleaseData(data) {
   if (!data.tag) return;
   latestReleaseData = data;
   const tag = data.tag.indexOf("v") === 0 ? data.tag : "v" + data.tag;
+  const macTag = data.macArm64Tag || MAC_SIGNED_TAG;
+  const macReleasesUrl = data.macReleasesUrl || MAC_RELEASES_URL;
+  const macHasX64 = typeof data.macX64Available === "boolean" ? data.macX64Available : MAC_HAS_X64;
+
   const setupFileName = data.setupFileName || "AI-Helper-" + tag + "-Windows-x64-Setup.exe";
   const zipFileName = "AI-Helper-" + tag + "-Windows-x64-Standalone.zip";
-  const macArm64FileName = data.macArm64FileName || "AI-Helper-" + tag + "-macOS-aarch64.dmg";
-  const macX64FileName = data.macX64FileName || "AI-Helper-" + tag + "-macOS-x64.dmg";
+  const macArm64FileName = data.macArm64FileName || "AI-Helper-" + macTag + "-macOS-aarch64.dmg";
+  const macX64FileName = data.macX64FileName || (macHasX64 ? "AI-Helper-" + macTag + "-macOS-x64.dmg" : "");
 
   const setupUrl = data.setupUrl || GITHUB_RELEASES_URL + "/download/" + tag + "/" + setupFileName;
   const zipUrl = data.zipUrl || GITHUB_RELEASES_URL + "/download/" + tag + "/" + zipFileName;
-  const macArm64Url = data.macArm64Url || GITHUB_RELEASES_URL + "/download/" + tag + "/" + macArm64FileName;
-  const macX64Url = data.macX64Url || GITHUB_RELEASES_URL + "/download/" + tag + "/" + macX64FileName;
+  const macArm64GithubUrl = macReleasesUrl + "/download/" + macTag + "/" + macArm64FileName;
+  const macArm64Url = data.macArm64Url || "https://helper.bob-api.com/downloads/" + macArm64FileName;
+  const macX64Url = data.macX64Url || (macHasX64 && macX64FileName ? "https://helper.bob-api.com/downloads/" + macX64FileName : macReleasesUrl);
 
   const fastSetupUrl = data.fastSetupUrl || GHFAST_PREFIX + setupUrl;
   const fastZipUrl = data.fastZipUrl || GHFAST_PREFIX + zipUrl;
-  const fastMacArm64Url = data.fastMacArm64Url || GHFAST_PREFIX + GITHUB_RELEASES_URL + "/download/" + tag + "/" + macArm64FileName;
-  const fastMacX64Url = data.fastMacX64Url || GHFAST_PREFIX + macX64Url;
+  const fastMacArm64Url = data.fastMacArm64Url || GHFAST_PREFIX + macArm64GithubUrl;
+  const fastMacX64Url = data.fastMacX64Url || (macHasX64 && macX64FileName ? GHFAST_PREFIX + macReleasesUrl + "/download/" + macTag + "/" + macX64FileName : macReleasesUrl);
 
   activeReleasePageUrl = data.releasePageUrl || GITHUB_RELEASES_URL + "/tag/" + tag;
+  activeMacReleasePageUrl = data.macArm64ReleasePageUrl || macReleasesUrl + "/tag/" + macTag;
 
   document.querySelectorAll(".current-version-tag").forEach(function (element) { element.textContent = tag; });
+  document.querySelectorAll(".mac-signed-version-tag").forEach(function (element) { element.textContent = macTag; });
 
   // Windows 下载链接
   setLink("link-dl-setup", setupUrl);
@@ -2333,13 +2353,15 @@ function applyReleaseData(data) {
   setLink("link-dl-zip", zipUrl);
   setLink("link-dl-fast-zip", fastZipUrl);
 
-  // macOS 下载链接
+  // macOS 下载链接（独立维护仓库）
   const btnMacOss = document.getElementById("btn-dl-mac-arm64-oss");
   if (btnMacOss) btnMacOss.style.display = data.ossMacArm64DownloadUrl ? "" : "none";
   setLink("link-dl-mac-arm64", macArm64Url);
   setLink("link-dl-mac-arm64-fast", fastMacArm64Url);
   setLink("link-dl-mac-x64", macX64Url);
   setLink("link-dl-mac-x64-fast", fastMacX64Url);
+  const linkMacX64Fast = document.getElementById("link-dl-mac-x64-fast");
+  if (linkMacX64Fast) linkMacX64Fast.style.display = macHasX64 ? "" : "none";
 
   // 根据检测到的用户平台同步更新 Hero 立即下载按钮及胶囊
   updateHeroPlatformUI(currentSelectedPlatform, false);
@@ -2386,9 +2408,17 @@ async function initReleaseInfo() {
             zipUrl: data.zipDownloadUrl,
             fastSetupUrl: mirrorUrl,
             fastZipUrl: data.fastZipDownloadUrl,
+            macArm64Tag: data.macArm64Tag || (data.macosChannels && data.macosChannels.arm64 && data.macosChannels.arm64.version),
             macArm64Url: macArm64Direct,
             ossMacArm64DownloadUrl: macArm64Oss,
             fastMacArm64Url: macArm64Mirror,
+            macArm64ReleasePageUrl: data.macArm64ReleasePageUrl || (data.macosChannels && data.macosChannels.arm64 && data.macosChannels.arm64.releasePage),
+            macReleasesUrl: data.macReleasesUrl || (data.macosChannels && data.macosChannels.x64 && data.macosChannels.x64.releasePage),
+            macX64Available: typeof data.macX64Available === "boolean"
+              ? data.macX64Available
+              : (data.macosChannels && data.macosChannels.x64 && typeof data.macosChannels.x64.available === "boolean"
+                ? data.macosChannels.x64.available
+                : undefined),
             macX64Url: macX64Direct,
             fastMacX64Url: macX64Mirror,
             releasePageUrl: data.releasePageUrl,
