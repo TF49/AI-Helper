@@ -37,7 +37,7 @@ English | [简体中文](./README_ZH.md)
 > Not to be confused with the Discourse "AI Helper" plugin or browser extensions of the same name. Bob AI Helper is the desktop configuration tool published at [helper.bob-api.com](https://helper.bob-api.com) and [github.com/TF49/AI-Helper](https://github.com/TF49/AI-Helper).
 
 <p align="center">
-  <img src="./README.png" alt="AI Helper main window: agent matrix with group selection for Cursor, Claude Code, ChatGPT, WorkBuddy, Accio Work and DeepSeek Harness" width="1040" />
+  <img src="./README.png" alt="AI Helper v1.0.95 main window: new brand logo, group-based setup for WorkBuddy, Accio Work, Claude Code, ChatGPT/Codex CLI, Cursor and DeepSeek Harness, Skills plaza and announcement center" width="1040" />
 </p>
 
 ## Supported clients
@@ -100,14 +100,16 @@ All versions are on [GitHub Releases](https://github.com/TF49/AI-Helper/releases
 - **Cursor bridge.** Translates between Cursor and OpenAI Chat Completions / Responses or Anthropic Messages. Supports text, image input, streaming, reasoning summaries and Claude tool calls. Cursor Agent can read and search workspace files; writes require per-workspace approval.
 - **Accio Work bridge.** Model list, chat, image generation, Responses API and MCP proxying, with an instance token, origin checks, rate limiting and payload limits.
 - **Client detection and launch.** Finds Windows, Microsoft Store and macOS installs plus Homebrew / NVM CLIs; launches, restarts and opens config files.
-- **Account and usage** (with a Bob API account). Balance, keys and groups, per-channel success rate and TTFT, call logs.
+- **Account and usage** (with a Bob API account). Balance, keys and groups, per-channel success rate and TTFT, call logs. Wallet balances, cards and usage logs convert at the unified base rate (`¥1 = $1`, `500,000` points/USD); group and model discounts are settled server-side rather than applied twice, and unconfirmed balances never display as zero or full.
+- **Apple Silicon Mac home & SVIP skins.** Apple Silicon Mac builds share a refreshed home screen showing active group names, effective rates and SVIP discount comparisons when selecting groups. Accounts in the `svip` group unlock 6 theme skins (Obsidian, Jade, Orbit, Deco, Prism, Carbon).
+- **Announcement center.** Unread bell badge in the title bar, All / Unread / Important filters, popup alerts for important and urgent notices with a 1-hour snooze option, offline caching, and targeting by OS and client version.
 - **Skill plaza.** Adds ready-made skills (weekly report, meeting minutes, code review, commit message) to WorkBuddy, ChatGPT, Claude Code and DeepSeek Harness in one click, or only to the clients you tick. It copies a `SKILL.md` folder into each client's `skills/` directory and touches no config file; a same-named skill of your own is never overwritten, and one you edited is backed up before removal.
 - **Tray mode.** Closing the window keeps AI Helper and its bridges running in the system tray. The tray menu shows your balance and each configured client's status, and a system notification warns once when the balance runs low.
-- **Verified updates.** Checks the official site, a China mirror and GitHub Releases, and verifies signatures, SHA-256 and version order before installing.
+- **Verified updates.** Checks the official site, a China mirror and GitHub Releases, and verifies signatures, SHA-256 and version order before installing. On macOS, signed DMG download/verification and installation are decoupled with cross-platform path re-verification and a manual fallback; Windows update errors are streamlined.
 
 ## Security & config
 
-- **OS credential storage.** Session data and cached keys are protected with DPAPI on Windows and the Keychain on macOS. No plaintext key file of its own is kept in the app directory.
+- **OS credential storage.** Session data and cached keys are protected with DPAPI on Windows and the Keychain on macOS. On macOS, session recovery and stale-session cleanup reuse validated references and avoid repeated Keychain password prompts while preserving OS access controls. No plaintext key file of its own is kept in the app directory.
 - **Key egress policy.** HTTPS only. Keys taken from a signed-in Bob API account can only be sent to Bob API domains, and requests never follow redirects with credentials attached.
 - **Verified writes.** AI Helper reopens configuration files to check the saved contents and confirms that deleted files are gone. The app reports permission errors, failed writes and mismatches for each affected client.
 - **Your settings are kept.** For Claude Code and ChatGPT, AI Helper merges endpoint, key and model fields into the existing configuration. WorkBuddy keeps its built-in models, conversations and other settings when the custom list changes. For DeepSeek Harness only `aihelper-*` routes and `AIHELPER_*` key refs are managed in the `desktop` profile. Your routes, `records`, comments, `!!js` tags and the official DeepSeek account and API-key routes are preserved.
@@ -169,8 +171,8 @@ A group (分组) organizes API keys and determines which models they can access.
 | Version | Date | Highlights |
 | --- | --- | --- |
 | [v1.0.95](./docs/releases/v1.0.95.md) | 2026-12-27 | Group-based setup with double-read verification, new Apple Silicon home with 6 SVIP skins, unified quota conversion (`¥1 = $1`), macOS background updates and fewer Keychain prompts |
-| [v1.0.88](./docs/releases/v1.0.88.md) | 2026-11-22 | WorkBuddy default context (`maxInputTokens`) raised from 32K to 256K; one-click setup writes it explicitly |
-| [v1.0.87](./docs/releases/v1.0.87.md) | 2026-11-21 | DeepSeek Harness support: one key split into three routes by protocol, multiple keys side by side, lossless YAML writes |
+| [v1.0.94](./docs/releases/v1.0.94.md) | 2026-12-22 | Remote announcement center with unread bell badge, popup alerts, 1-hour snooze, offline cache and platform/version targeting |
+| [v1.0.93](./docs/releases/v1.0.93.md) | 2026-12-22 | Account keys pinned to official Bob API node, macOS Keychain login item for `CUSTOM_OPENAI_API_KEY`, clearer subscription errors |
 
 Release notes are in Chinese. Full history: [docs/releases](./docs/releases/) and [GitHub Releases](https://github.com/TF49/AI-Helper/releases).
 

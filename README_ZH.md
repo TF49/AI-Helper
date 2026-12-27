@@ -40,10 +40,10 @@
 > 名称说明：本项目与 Discourse 的 “AI Helper” 插件以及同名浏览器扩展无关。这里的 Bob AI Helper（简称 AI Helper）指发布在 helper.bob-api.com 与 github.com/TF49/AI-Helper 的桌面配置工具。维护者、与 Bob API 的关系以及分组名称说明见 [关于页](https://helper.bob-api.com/about.html)。
 
 <p align="center">
-  <img src="./README.png" alt="AI Helper 主界面：Agent 矩阵与分组配置，支持 Cursor、Claude Code、ChatGPT、WorkBuddy、Accio Work 和 DeepSeek Harness" width="1040" />
+  <img src="./README.png" alt="AI Helper v1.0.95 主界面：全新品牌徽标、Agent 矩阵与分组配置，支持 WorkBuddy、Accio Work、Claude Code、ChatGPT/Codex CLI、Cursor 和 DeepSeek Harness，含技能广场与公告中心" width="1040" />
 </p>
 
-<p align="center"><sub>AI Helper 工作台：Agent 矩阵与分组配置</sub></p>
+<p align="center"><sub>AI Helper v1.0.95 工作台：Agent 矩阵、分组配置、技能广场与远程公告中心</sub></p>
 
 ## 目录
 
@@ -171,13 +171,20 @@ Accio Work Bridge 负责模型列表、聊天、图像生成、Responses API 和
 
 添加技能只是把一个带 `SKILL.md` 的文件夹复制到对应软件的 `skills/` 目录（`~/.workbuddy`、`~/.codex`、`~/.claude`、`~/.dsh`），不改任何配置文件。你自己的同名技能不会被覆盖；你修改过的技能不会被更新覆盖，移除时会先备份到 `~/.ai-helper/skill-backups`；「恢复为官方」只移除没有改动过的技能。添加后在软件里新开一个对话即可使用。
 
-### 账号、分组与用量 📊
+### 远程公告中心 🔔
+
+窗口顶栏的小铃铛会显示未读数量，支持「全部 / 未读 / 重要」筛选与已读状态持久化。重要和紧急公告支持弹窗提醒与「1 小时后提醒」，离线可查看本地缓存，并支持按系统平台和客户端版本定向接收，与软件更新通道相互独立。
+
+### 账号、分组、统一额度与 SVIP 皮肤 💎
 
 登录 Bob API 账号后，可以在客户端内查看余额与消耗、API Key 及所属分组、各通道在 1 / 3 / 6 小时窗口内的成功率与平均 TTFT，以及调用日志。令牌列表和价格表优先使用本地缓存，减少重复请求。
 
+- **统一额度换算**：钱包余额、卡片与用量日志统一按基础充值比例 `¥1 = $1`（`500,000` 积分 / USD）折算显示；分组与模型优惠由服务端实际结算，避免前端重复打折，且未确认的余额不会误显示为 `$0` 或满额。
+- **Apple 芯片 Mac 新版首页与 SVIP 皮肤**：普通用户与 SVIP 共用新版接入首页，保留分组名称、生效倍率与 SVIP 折扣对比；确认账号属于 `svip` 分组后可解锁 6 款专属皮肤（曜石鎏金、墨玉山水、午夜星轨、绯红剧院、紫曜晶棱、碳黑熔金）。
+
 ### 更新与故障反馈 🔄
 
-更新器依次检查官网、国内镜像和 GitHub Release，并验证签名、版本序列和 SHA-256；失败时可以切换来源重试。客户端内置反馈入口，可附带诊断信息。
+更新器依次检查官网、国内镜像和 GitHub Release，并验证签名、版本序列和 SHA-256；失败时可以切换来源重试。macOS 端将官方签名 DMG 的后台下载验证与安装步骤解耦，跨平台复验实际待安装路径并保留手动替换安装兜底；Windows 端精简了更新错误提示。客户端内置反馈入口，可附带诊断信息。
 
 <details>
 <summary>配置流程图</summary>
@@ -202,7 +209,7 @@ flowchart LR
 
 AI Helper 会修改本地 Agent 配置，因此写入和凭据流向是项目的重点保护范围。
 
-- 🔐 **系统级凭据保护**：Windows 使用 DPAPI，macOS 和 Linux 使用 Keychain / Secret Service 保护会话信息与缓存的明文 Key，不在应用目录维护自有明文密钥文件。
+- 🔐 **系统级凭据保护**：Windows 使用 DPAPI，macOS 和 Linux 使用 Keychain / Secret Service 保护会话信息与缓存的明文 Key，不在应用目录维护自有明文密钥文件。macOS 在恢复登录、读取缓存与清理旧会话期间复用已验证引用并避免重复弹出钥匙串密码请求，同时保留完整系统访问控制。
 - 🛡️ **凭据出口策略**：所有请求仅走 HTTPS；从 Bob API 账号获取的 Key 只能发往 Bob API 官方域名，携带凭据的请求不跟随重定向，本地回环地址按 Bridge 场景单独处理。
 - 💾 **写入后校验**。每次修改配置后，AI Helper 都会重新打开本地文件核对内容，删除时会确认文件已不存在。权限不足、写入失败或回读不一致时，界面会提示受影响的客户端和原因。
 - 🧩 **保留用户配置**。ChatGPT 和 Claude Code 采用合并写入，只更新 API 地址、Key 和模型相关字段。WorkBuddy 替换自定义模型列表时会保留内置模型、会话和其他设置。DeepSeek Harness 只管理 `aihelper-*` 路由和 `AIHELPER_*` 密钥引用，你的自建路由、`records`、注释、`!!js` 标签以及 DeepSeek 官方账号和官方 API Key 路由都原样保留，且只改动 `desktop` 配置档。
@@ -219,14 +226,20 @@ AI Helper 会修改本地 Agent 配置，因此写入和凭据流向是项目的
 | 版本                                     | 日期       | 重点                                                                         |
 | ---------------------------------------- | ---------- | ---------------------------------------------------------------------------- |
 | [v1.0.95](./docs/releases/v1.0.95.md)    | 2026-12-27 | 分组一键接入与双次回读复核、Apple 芯片 Mac 新版首页与 6 款 SVIP 皮肤、统一额度换算（`¥1 = $1`）、macOS 后台更新与减少钥匙串弹窗 |
-| [v1.0.88](./docs/releases/v1.0.88.md)    | 2026-11-22 | WorkBuddy 默认上下文 `maxInputTokens` 从 32K 提升到 256K，一键配置也明确写入 |
-| [v1.0.87](./docs/releases/v1.0.87.md)    | 2026-11-21 | 接入 DeepSeek Harness：一个 Key 按协议分流三条路由、多 Key 并存、无损写入 YAML |
+| [v1.0.94](./docs/releases/v1.0.94.md)    | 2026-12-22 | 远程公告中心：未读角标铃铛、筛选、重要弹窗与 1 小时稍后提醒、离线缓存、按平台/版本接收 |
+| [v1.0.93](./docs/releases/v1.0.93.md)    | 2026-12-22 | 账号密钥固定 BobAPI 官方节点、macOS 钥匙串 + 登录任务护航 `CUSTOM_OPENAI_API_KEY`、订阅错误精准提示 |
 
 <details>
 <summary>更早的版本</summary>
 
 | 版本                                     | 日期       | 重点                                                                         |
 | ---------------------------------------- | ---------- | ---------------------------------------------------------------------------- |
+| [v1.0.92](./docs/releases/v1.0.92.md)    | 2026-12-19 | 专属分组前置检查防踩坑、3D 全息品牌徽标、macOS 托盘模板图标                     |
+| [v1.0.91](./docs/releases/v1.0.91.md)    | 2026-12-14 | 令牌分组切换修复、HTTP 404 兼容回退与 Fail-Closed 安全保护                     |
+| [v1.0.90](./docs/releases/v1.0.90.md)    | 2026-11-29 | 专注 ChatGPT 桌面端、模型防误配拦截、强制登录与教程更新                        |
+| [v1.0.89](./docs/releases/v1.0.89.md)    | 2026-11-29 | 新手首页、技能广场、托盘余额提醒、WorkBuddy 全量模型与真实上下文识别           |
+| [v1.0.88](./docs/releases/v1.0.88.md)    | 2026-11-22 | WorkBuddy 默认上下文 `maxInputTokens` 从 32K 提升到 256K，一键配置也明确写入 |
+| [v1.0.87](./docs/releases/v1.0.87.md)    | 2026-11-21 | 接入 DeepSeek Harness：一个 Key 按协议分流三条路由、多 Key 并存、无损写入 YAML |
 | [v1.0.86](./docs/releases/v1.0.86.md)    | 2026-11-20 | 遥测迁移到 `monitor.bob-api.com`，全程 HTTPS                                 |
 | [v1.0.85](./docs/releases/v1.0.85.md)    | 2026-11-18 | 修复高 DPI / 系统缩放下 3D 展台错位溢出                                      |
 | [v1.0.84](./docs/releases/v1.0.84.md)    | 2026-11-15 | Cursor 中 Claude 工具调用：Anthropic Messages、`tool_use.id`、`tool_choice` 兼容 |
@@ -276,7 +289,7 @@ Claude Code 从 `~/.claude/settings.json` 的 `env` 字段读取 `ANTHROPIC_BASE
 
 ### ChatGPT 桌面端和 Codex CLI 共用哪些设置？
 
-ChatGPT 桌面端和 Codex CLI 共用 `~/.codex/config.toml`，读取其中的 `[model_providers.custom]`，并由顶层 `model_provider` 指向它。AI Helper 会自动写入服务地址和模型。Windows 上 Key 放进 `CUSTOM_OPENAI_API_KEY` 用户环境变量（`env_key`）。macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 CUSTOM_OPENAI_API_KEY。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。
+ChatGPT 桌面端和 Codex CLI 共用 `~/.codex/config.toml`，读取其中的 `[model_providers.custom]`，并由顶层 `model_provider` 指向它。AI Helper 会自动写入服务地址和模型。Windows 上 Key 放进 `CUSTOM_OPENAI_API_KEY` 用户环境变量（`env_key`）。macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形会话环境变量 `CUSTOM_OPENAI_API_KEY`。请先把 AI Helper 安装到应用程序文件夹，允许后台运行并保持安装位置不变。首次保存后按 ⌘Q 退出 ChatGPT，再从程序坞打开。
 
 每次覆盖已有配置时，`config.toml.bak` 只保留本次写入前的版本，可能含旧密钥，请勿分享。一键恢复优先使用首次修改前单独保存的快照，避免把上一次的中转地址当作官方配置。
 
