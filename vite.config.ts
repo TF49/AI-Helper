@@ -2,6 +2,15 @@ import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+// WKWebView can report MacIntel even on Apple silicon. Use Tauri's build
+// target, falling back to the host for a local Vite preview.
+const target = process.env.TAURI_ENV_TARGET_TRIPLE;
+const platform = process.env.TAURI_ENV_PLATFORM ?? process.platform;
+const arch = process.env.TAURI_ENV_ARCH ?? process.arch;
+const appleSiliconMac = target
+  ? target === "aarch64-apple-darwin"
+  : ["darwin", "macos"].includes(platform) && ["aarch64", "arm64"].includes(arch);
+
 export default defineConfig({
   root: "src",
   publicDir: path.resolve(__dirname, "public"),
@@ -22,6 +31,7 @@ export default defineConfig({
   },
   // 窗口右下角显示的构建时间和发布标签（package-macos.sh 构建时设置 AI_HELPER_RELEASE_TAG）
   define: {
+    __APPLE_SILICON_MAC__: JSON.stringify(appleSiliconMac),
     __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
     __APP_RELEASE_TAG__: JSON.stringify(process.env.AI_HELPER_RELEASE_TAG ?? ""),
   },

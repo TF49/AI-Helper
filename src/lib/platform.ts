@@ -1,4 +1,8 @@
 // 轻量跨平台检测工具库
+declare const __APPLE_SILICON_MAC__: boolean;
+export const isAppleSiliconMacBuild =
+  typeof __APPLE_SILICON_MAC__ !== "undefined" && __APPLE_SILICON_MAC__;
+
 export const isMac = (): boolean => {
   if (typeof navigator === "undefined") return false;
   try {

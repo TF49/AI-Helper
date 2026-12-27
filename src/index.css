@@ -2,6 +2,21 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 窄卡片把配置状态放在名称下方，给软件名留出完整的一行。 */
+[data-agent-card] { container-type: inline-size; }
+@container (max-width: 240px) {
+  .agent-heading {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 0 8px;
+  }
+  .agent-heading > :first-child { grid-row: span 2; width: 32px; height: 32px; }
+  .agent-heading > :first-child svg { max-width: 20px; }
+  .agent-heading h3 { font-size: 13px; line-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+  .agent-heading p { display: none; }
+  .agent-heading > :last-child { padding-top: 0; gap: 4px; }
+}
+
 @layer base {
   :root {
     --background: 0 0% 100%;
@@ -123,7 +138,7 @@ body {
   -webkit-user-select: text;
 }
 
-/* ThemeProvider 只在 <html> 上切换 .dark class */
+/* 普通暗色和会员皮肤共用深色控件。 */
 html.dark {
   background: #000000;
   color: #ededed;

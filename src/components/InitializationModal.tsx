@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowRight, Check, CircleAlert, Loader2, RefreshCw, Search,
+  ArrowRight, Check, CircleAlert, Crown, Loader2, RefreshCw, Search,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
-import { detectAllAppPaths, getPricingData, getUserAvailableGroups } from "../lib/api";
+import { detectAllAppPaths, getPricingData, getUserGroupOptions } from "../lib/api";
 import { applyGroup, detectedTargets, PRODUCT_NAMES, type ProductResult } from "../lib/groupSetup";
+import { getValidGroupRatio, groupPickerRates, useGroupPricing } from "../lib/groupPricing";
 import { getGroupClientRestriction } from "../lib/groupRestrictions";
+import { isSvipGroup } from "../lib/membership";
+import { isAppleSiliconMacBuild } from "../lib/platform";
 import { isValidGroup, QUICK_GROUP, type QuickTarget } from "../lib/quickConfig";
 import { useAuth } from "../lib/useAuth";
 import { cn } from "../lib/utils";
@@ -18,15 +21,26 @@ interface InitializationModalProps {
   onFinish?: (results: ProductResult[], group: string) => void;
 }
 
-type Option = { name: string; ratio?: number };
 type View = "loading" | "choose" | "running" | "result" | "error";
 
+const comparisonColumns = "grid grid-cols-[minmax(0,1fr)_52px_88px_15px] sm:grid-cols-[minmax(0,1fr)_70px_132px_15px] items-center gap-2 px-3";
+
+function discountLabel(current: number, offer: number) {
+  const discount = (offer / current) * 10;
+  const rounded = Math.round(discount * 10) / 10;
+  if (rounded === 10) return "低于原价";
+  if (rounded === 0) return "低于 0.1 折";
+  return `${Math.abs(rounded - discount) < 1e-8 ? "" : "约"}${rounded} 折`;
+}
+
 export function InitializationModal({ open, targets, onClose, onFinish }: InitializationModalProps) {
-  const { authState, authSessionGeneration, loginModalOpen, setLoginModalOpen } = useAuth();
+  const { authState, wallet, authSessionGeneration, loginModalOpen, setLoginModalOpen } = useAuth();
   const user = authState.is_logged_in ? authState.user?.id : undefined;
+  const { pricingInfo, setPricing } = useGroupPricing(user ? wallet?.group : null);
   const [view, setView] = useState<View>("loading");
   const [products, setProducts] = useState<QuickTarget[]>([]);
-  const [options, setOptions] = useState<Option[]>([]);
+  const [options, setOptions] = useState<string[]>([]);
+  const [previews, setPreviews] = useState(() => new Map<string, number>());
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [chosen, setChosen] = useState("");
@@ -48,6 +62,8 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
     setQuery("");
     setChosen("");
     setOptions([]);
+    setPreviews(new Map());
+    setPricing(null);
     setProducts([]);
     setResults([]);
     setProgress(null);
@@ -61,7 +77,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
     void (async () => {
       try {
         const [access, pricing, clients] = await Promise.all([
-          getUserAvailableGroups(),
+          getUserGroupOptions(),
           getPricingData().catch(() => null),
           requested ? Promise.resolve([...new Set(requested)]) : detectAllAppPaths().then(detectedTargets),
         ]);
@@ -72,16 +88,20 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
           setView("error");
           return;
         }
-        const groups = Array.from(new Set(access.filter(isValidGroup)));
+        const groups = Array.from(new Set(access.map(group => group.name).filter(isValidGroup)));
         const allowed = groups.filter(name => clients.every(toolId => {
           const rule = getGroupClientRestriction(name, { toolId, usableGroup: pricing?.success ? pricing.usable_group : undefined });
           return !rule || rule.isTargetCompatible;
         }));
         allowed.sort((a, b) => Number(b === QUICK_GROUP) - Number(a === QUICK_GROUP));
-        setOptions(allowed.map(name => ({
-          name,
-          ratio: pricing?.success ? pricing.group_ratio?.[name] : undefined,
-        })));
+        if (isAppleSiliconMacBuild) {
+          const { rates, previews } = groupPickerRates(access, pricing);
+          setPricing(rates);
+          setPreviews(previews);
+        } else {
+          setPricing(pricing);
+        }
+        setOptions(allowed);
         if (!allowed.length) {
           setError(groups.length ? "这些软件没有共同可用的分组，请为每款软件单独选择。" : "当前账号没有可用分组。请在 Bob API 开通分组后刷新。");
           setView("error");
@@ -100,7 +120,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
       window.removeEventListener("ai_helper_auth_changed", invalidate);
       invalidate();
     };
-  }, [identity, refresh]);
+  }, [identity, refresh, setPricing]);
 
   const close = () => {
     if (busy.current) return;
@@ -118,7 +138,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
     setRefresh(n => n + 1);
   };
   const choose = async (group: string) => {
-    if (view !== "choose" || !user || session.current !== identity || busy.current || !products.length || !options.some(o => o.name === group)) return;
+    if (view !== "choose" || !user || session.current !== identity || busy.current || !products.length || !options.includes(group)) return;
     busy.current = true;
     const revision = ++generation.current;
     const active = () => revision === generation.current && session.current === identity;
@@ -150,7 +170,18 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
   const title = done
     ? success === products.length ? "配置成功" : success === 0 ? "配置失败" : "部分配置成功"
     : running ? "正在配置" : "选择分组";
-  const filtered = options.filter(o => o.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const canCompare = isAppleSiliconMacBuild && user && typeof wallet?.group === "string"
+    && wallet.group.trim() && !isSvipGroup(wallet.group);
+  const rows = options.map(name => {
+    const ratio = getValidGroupRatio(pricingInfo, name);
+    const preview = canCompare ? previews.get(name) : undefined;
+    const offer = ratio !== null && preview !== undefined && preview < ratio
+      ? { ratio: preview, label: discountLabel(ratio, preview) } : undefined;
+    return { name, ratio, base: pricingInfo.baseBeforeDiscount[name], offer };
+  });
+  const compare = view === "choose" && rows.some(row => row.offer !== undefined);
+  const filtered = rows.filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const defaultBadge = <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">默认</span>;
   const login = !user || (view === "error" && error.includes("重新登录"));
 
   return (
@@ -158,7 +189,8 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
       <DialogContent hideCloseButton={running}
         onEscapeKeyDown={e => { if (busy.current) e.preventDefault(); }}
         onInteractOutside={e => { if (busy.current) e.preventDefault(); }}
-        className="flex max-h-[calc(100dvh-48px)] w-[min(460px,calc(100vw-32px))] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200/80 bg-white p-0 dark:bg-neutral-950">
+        className={cn("flex max-h-[calc(100dvh-48px)] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200/80 bg-white p-0 dark:bg-neutral-950",
+          compare ? "w-[min(504px,calc(100vw-32px))]" : "w-[min(460px,calc(100vw-32px))]")}>
         <div className="shrink-0 px-6 pb-4 pt-5">
           <DialogTitle className="flex items-center gap-2 pr-8 text-xl font-semibold tracking-tight">
             {title}
@@ -202,20 +234,60 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
               </button>
             </div>
             <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-2" aria-label="可用分组">
-              {filtered.map(({name, ratio}) => (
+              {compare && (
+                <div className={cn(comparisonColumns, "sticky top-0 z-10 border-b border-slate-100 bg-white py-2 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-neutral-950 dark:text-neutral-400")}>
+                  <span>分组</span>
+                  <span className="text-right">当前倍率</span>
+                  <span className="flex items-center justify-center gap-1 text-amber-800 dark:text-amber-300">
+                    <Crown size={14} aria-hidden="true" />SVIP 参考
+                  </span>
+                </div>
+              )}
+              {filtered.map(({name, ratio, base, offer}) => (
                 <button key={name} type="button" onClick={() => void choose(name)}
-                  className="group flex min-h-12 w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none dark:hover:bg-white/10 dark:focus-visible:bg-white/10">
-                  <span className="min-w-0 flex-1 break-words font-medium text-slate-900 dark:text-white">{name}</span>
-                  {name === QUICK_GROUP && <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">默认</span>}
-                  {typeof ratio === "number" && Number.isFinite(ratio) && ratio >= 0 &&
-                    <span className="text-xs tabular-nums text-slate-500 dark:text-neutral-400" title="分组倍率">{ratio}×</span>}
+                  aria-label={compare ? [
+                    name, name === QUICK_GROUP && "默认", ratio !== null && `当前倍率 ${ratio}×`,
+                    offer && `SVIP 参考 ${offer.ratio}×，${offer.label}`,
+                  ].filter(Boolean).join("，") : undefined}
+                  className={cn("group w-full rounded-xl py-2.5 text-left text-sm transition-colors hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-none dark:hover:bg-white/10 dark:focus-visible:bg-white/10",
+                    compare ? comparisonColumns + " min-h-[45px] scroll-mt-9 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500" : "flex min-h-12 items-center gap-2 px-3")}>
+                  <span className="min-w-0 flex-1 break-words font-medium text-slate-900 dark:text-white">
+                    {name}{compare && name === QUICK_GROUP && <span className="ml-2">{defaultBadge}</span>}
+                  </span>
+                  {!compare && name === QUICK_GROUP && defaultBadge}
+                  {compare ? (
+                    <>
+                      <span className="break-words text-right text-[13px] font-medium tabular-nums text-slate-700 dark:text-neutral-200">
+                        {ratio !== null ? `${ratio}×` : "—"}
+                      </span>
+                      <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-[13px] tabular-nums">
+                        {offer ? (
+                          <>
+                            <span className="break-words font-semibold text-amber-800 dark:text-amber-300">{offer.ratio}×</span>
+                            <span className="min-w-14 rounded-md bg-amber-100/80 px-1.5 py-0.5 text-center text-[11px] font-semibold leading-4 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
+                              {offer.label}
+                            </span>
+                          </>
+                        ) : <span className="w-full text-center text-slate-400 dark:text-neutral-500">—</span>}
+                      </span>
+                    </>
+                  ) : ratio !== null && (
+                    <span className="flex items-center gap-2 text-xs tabular-nums text-slate-500 dark:text-neutral-400" title="分组倍率">
+                      {!isAppleSiliconMacBuild && typeof base === "number" ? (
+                        <>
+                          <s>{base}×</s>
+                          <span className="font-semibold text-amber-700 dark:text-amber-300">SVIP {ratio}×</span>
+                        </>
+                      ) : <>{ratio}×</>}
+                    </span>
+                  )}
                   <ArrowRight size={15} className="text-slate-400 group-hover:text-blue-600 group-focus-visible:text-blue-600" />
                 </button>
               ))}
               {!filtered.length && <p className="py-8 text-center text-sm text-slate-500">没有匹配的分组</p>}
             </div>
             <p className="shrink-0 border-t border-slate-100 px-6 py-3.5 text-xs leading-5 text-slate-500 dark:border-white/10 dark:text-neutral-400">
-              自动匹配模型，并复用或创建分组密钥。
+              {compare ? "自动匹配模型，复用或创建密钥。" : "自动匹配模型，并复用或创建分组密钥。"}
               {products.includes("workbuddy") && "WorkBuddy 会先备份，再替换全部自定义模型。"}
               {products.includes("cursor") && "Cursor 会接入本地服务。"}
             </p>

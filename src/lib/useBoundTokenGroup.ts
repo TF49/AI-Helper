@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getTokenKey, getUserTokens } from "./api";
+import { getTokenKey, getUserTokens, matchCachedCardToken } from "./api";
 import { useAuth } from "./useAuth";
 import type { TokenItem } from "../types";
 import {
@@ -118,6 +118,30 @@ export function matchTokenByKey(tokens: TokenItem[], apiKey: string): TokenItem 
   // 打码前后缀比对只在唯一命中时采用，避免把 Key 误归到另一个令牌
   const candidates = tokens.filter((t) => isKeyMatch(t.key, val));
   return candidates.length === 1 ? candidates[0] : null;
+}
+
+/** 首页只读匹配。多张卡片共用账号列表，不逐个请求明文，也不改动现有绑定。 */
+export async function readCardGroup(
+  userId: number, toolId: string, key: string, tokens: TokenItem[] | null,
+): Promise<string | null> {
+  const fingerprint = await keyFingerprint(key);
+  const saved = readBoundFromStorage(toolId);
+  const token = tokens && (matchTokenByFingerprint(tokens, fingerprint, saved?.id) ?? matchTokenByKey(tokens, key));
+  if (token) {
+    const known = knownFingerprint(token.id);
+    if (known && fingerprint && known !== fingerprint) return null;
+    if (token.key && !token.key.includes("*") && normalizeApiKey(token.key) !== normalizeApiKey(key)) return null;
+    return toBoundInfo(token).group ?? null;
+  }
+  if (!saved || !Number.isSafeInteger(saved.id) || !fingerprint) return null;
+  const listed = tokens?.find(item => item.id === saved.id);
+  if (tokens && !listed) return null;
+  // 升级前的绑定可能没有指纹。只在本机比对加密缓存，离线也必须匹配才展示。
+  const known = knownFingerprint(saved.id);
+  const verified = known ? known === fingerprint
+    : await matchCachedCardToken(userId, saved.id, fingerprint).catch(() => false);
+  if (!verified) return null;
+  return listed ? toBoundInfo(listed).group ?? null : normalizeGroup(saved.group);
 }
 
 /**

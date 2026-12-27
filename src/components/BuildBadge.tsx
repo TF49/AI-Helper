@@ -17,7 +17,7 @@ export function formatBuildTime(iso: string): string {
   )}:${pad(date.getMinutes())}`;
 }
 
-/** 窗口右下角的版本号和这个版本的构建时间，不挡点击 */
+/** 使用标题栏的空白区域，鼠标事件穿透到原生拖拽区。 */
 export const BuildBadge: React.FC<{ appVersion: string }> = ({ appVersion }) => {
   const version = releaseTag || (appVersion && appVersion !== "..." ? `v${appVersion}` : "");
   const time = formatBuildTime(buildTime);
@@ -27,7 +27,7 @@ export const BuildBadge: React.FC<{ appVersion: string }> = ({ appVersion }) => 
     .join(" · ");
   return (
     <div
-      className="fixed bottom-1.5 right-2.5 z-40 pointer-events-none select-none font-mono text-[10px] text-slate-400/90 dark:text-gray-500/90"
+      className="min-w-0 truncate pointer-events-none select-none font-mono text-[10px] text-slate-500 dark:text-gray-400"
       aria-label={`版本 ${label}`}
     >
       {label}

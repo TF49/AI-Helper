@@ -119,7 +119,7 @@ export const AccountBalanceCard: React.FC<AccountBalanceCardProps> = ({
       <div className="flex items-center justify-between gap-2 mt-1">
         <div>
           <div className="text-lg font-bold font-mono text-slate-900 dark:text-white tracking-tight leading-none">
-            ${hasValidUsd && wallet ? wallet.quota_usd.toFixed(4) : "0.0000"}
+            {hasValidUsd && wallet ? `$${wallet.quota_usd.toFixed(4)}` : isLoadingWallet ? "同步中…" : "—"}
           </div>
           {walletError && <div className="text-[10px] text-amber-600 mt-1">余额未确认，请重试刷新</div>}
         </div>

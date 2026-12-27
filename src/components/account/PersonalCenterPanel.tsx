@@ -5,6 +5,8 @@ import {
   ExternalLink,
   CreditCard,
   LogOut,
+  Info,
+  Ellipsis,
   Clock,
   Sparkles,
   RefreshCw,
@@ -22,14 +24,19 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { getVersion } from "@tauri-apps/api/app";
+import { isSvipGroup } from "../../lib/membership";
 import { useAuth } from "../../lib/useAuth";
 import { openUrl, checkBobApiNetwork, isTauri } from "../../lib/api";
 import { cn } from "../../lib/utils";
+import { BASE_RATE_LABEL, POINTS_PER_USD } from "../../lib/quotaDisplay";
 import type { MainNav, NetworkStatus } from "../../types";
 import { ButtonToLoaderToSuccess } from "../ui/ButtonToLoaderToSuccess";
 import { useAvatar } from "../../lib/useAvatar";
+import { SkinMenu } from "../SvipSkins";
 import { UserAvatar } from "./UserAvatar";
+import "./svip-wallet.css";
 
 export interface PersonalCenterPanelProps {
   className?: string;
@@ -40,7 +47,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
   className,
   onNavigate,
 }) => {
-  const { authState, wallet, setLoginModalOpen, logout, refreshWallet, refreshState } =
+  const { authState, wallet, isLoadingWallet, setLoginModalOpen, logout, refreshWallet, refreshState } =
     useAuth();
   const { avatar: customAvatar, removeAvatar } = useAvatar(authState.user?.id);
 
@@ -141,7 +148,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                 <span>实时资产看板</span>
               </div>
               <p className="text-[11px] text-slate-400">
-                精确到小数点后 4 位的美元与人民币余额实时展示。
+                查看剩余额度、累计消耗和请求次数。
               </p>
             </div>
 
@@ -193,32 +200,40 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
   const user = authState.user;
   const isSuperAdmin = Boolean(user?.role && user.role >= 100);
   const isSysAdmin = Boolean(user?.role && user.role >= 10);
-  const isVip = Boolean(wallet?.group && wallet.group.toLowerCase().includes("vip"));
+  const isSvip = isSvipGroup(wallet?.group);
+  const isVip = isSvip || wallet?.group?.trim().toLowerCase() === "vip";
 
   const roleName = isSuperAdmin
     ? "超级管理员"
     : isSysAdmin
       ? "系统管理员"
-      : isVip
-        ? "VIP 会员用户"
-        : "标准用户";
+      : isSvip
+        ? "SVIP 会员"
+        : isVip
+          ? "VIP 会员"
+          : wallet?.group?.trim() ? "标准用户" : "分组待确认";
 
   // 额度与计算
-  const quotaUsd = wallet && typeof wallet.quota_usd === "number" ? wallet.quota_usd : 0;
-  const usedUsd = wallet && typeof wallet.used_quota_usd === "number" ? wallet.used_quota_usd : 0;
-  const requestCount = wallet && typeof wallet.request_count === "number" ? wallet.request_count : 0;
+  const quotaUsd = wallet?.quota_usd ?? NaN;
+  const usedUsd = wallet?.used_quota_usd ?? NaN;
+  const requestCount = wallet?.request_count;
+  const hasBalance = Number.isFinite(quotaUsd) && Number.isFinite(usedUsd);
 
   // 资金总池与百分比进度
-  const totalPoolUsd = quotaUsd + usedUsd;
-  const usedRatio = totalPoolUsd > 0 ? Math.min(100, (usedUsd / totalPoolUsd) * 100) : 0;
+  const totalPoolUsd = hasBalance ? quotaUsd + usedUsd : 0;
+  const usedRatio = totalPoolUsd > 0 ? Math.min(100, Math.max(0, (usedUsd / totalPoolUsd) * 100)) : 0;
   const remainRatio = Math.max(0, 100 - usedRatio);
+  const AccountDetails = isSvip ? "details" : "div";
+  const remaining = hasBalance ? `$${quotaUsd.toFixed(4)}` : "—";
+  const spent = hasBalance ? `$${usedUsd.toFixed(4)}` : "—";
+  const requests = Number.isFinite(requestCount) ? requestCount?.toLocaleString() : "—";
 
   return (
-    <div className={cn("w-full max-w-7xl mx-auto space-y-6 select-none pb-8", className)}>
+    <div className={cn("account-page w-full max-w-7xl mx-auto select-none pb-8", isSvip ? "svip-center" : "space-y-6", className)}>
       {/* ── 顶部个人基础资料横幅 (Profile Hero Banner) ── */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-[#121524] border border-slate-200/80 dark:border-white/10 shadow-sm relative overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <div className={isSvip ? "member-profile" : "profile-banner p-6 rounded-3xl bg-white dark:bg-[#121524] border border-slate-200/80 dark:border-white/10 shadow-sm relative overflow-hidden flex flex-col lg:flex-row lg:items-center justify-between gap-5"}>
         {/* 背景微晶极光晕染 */}
-        <div className="absolute -right-16 -top-16 w-80 h-80 bg-gradient-to-br from-blue-500/10 via-indigo-500/10 to-transparent dark:from-blue-600/15 dark:via-purple-600/10 rounded-full blur-3xl pointer-events-none" />
+        {!isSvip && <div className="absolute -right-16 -top-16 w-80 h-80 bg-gradient-to-br from-blue-500/10 via-indigo-500/10 to-transparent dark:from-blue-600/15 dark:via-purple-600/10 rounded-full blur-3xl pointer-events-none" />}
 
         {/* 左侧个人信息 */}
         <div className="flex items-center gap-4 relative z-10 min-w-0 flex-1">
@@ -226,7 +241,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
           <div className="relative flex-shrink-0">
             <UserAvatar
               user={user}
-              size={64}
+              size={isSvip ? 48 : 64}
               editable
               className="shadow-md ring-4 ring-white/60 dark:ring-white/5"
             />
@@ -236,7 +251,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
               className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white dark:border-[#121524] shadow-xs pointer-events-none"
             />
             {/* 绝对定位，出现/消失时不影响横幅内其它元素的对齐 */}
-            {customAvatar && (
+            {!isSvip && customAvatar && (
               <button
                 type="button"
                 onClick={() => {
@@ -251,8 +266,9 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
           </div>
 
           <div className="space-y-1.5 min-w-0 flex-1">
+            {isSvip && <h1 className="text-xl font-bold">个人中心</h1>}
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+              <h2 className={isSvip ? "truncate max-w-[36%] text-xs" : "text-lg font-bold text-slate-900 dark:text-white tracking-tight"}>
                 {user?.display_name || user?.username}
               </h2>
 
@@ -260,8 +276,8 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
               <button
                 type="button"
                 onClick={() => user?.username && void handleCopy(user.username, "用户名")}
-                className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-xs font-mono text-slate-600 dark:text-gray-300 border border-slate-200/60 dark:border-white/5 transition-colors cursor-pointer flex items-center gap-1"
-                title="点击复制用户名"
+                className="account-username px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-xs font-mono text-slate-600 dark:text-gray-300 border border-slate-200/60 dark:border-white/5 transition-colors cursor-pointer flex items-center gap-1"
+                title={isSvip ? `复制用户名 @${user?.username}` : "点击复制用户名"}
               >
                 <span>@{user?.username}</span>
                 {copiedKey === "用户名" ? (
@@ -275,8 +291,8 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
               <span
                 className={cn(
                   "text-[10px] font-semibold px-2 py-0.5 rounded-full border flex items-center gap-1",
-                  isSuperAdmin || isSysAdmin
-                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                  isSysAdmin || isSvip
+                    ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20"
                     : isVip
                       ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20"
                       : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20"
@@ -293,16 +309,16 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
               </span>
 
               {/* 用户分组 (如有) */}
-              {wallet?.group && (
-                <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-indigo-500/15 to-purple-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 font-mono uppercase tracking-wide flex items-center gap-1">
+              {wallet?.group && (!isSvip || isSysAdmin) && (
+                <span className="account-group text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-indigo-500/15 to-purple-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 font-mono uppercase tracking-wide flex items-center gap-1">
                   <Zap size={10} className="text-indigo-500" />
-                  <span>分组: {wallet.group}</span>
+                  <span>分组 {wallet.group.trim()}</span>
                 </span>
               )}
             </div>
 
             {/* 附加元信息行 */}
-            <div className="flex items-center gap-4 text-xs text-slate-400 dark:text-gray-400 flex-wrap">
+            {!isSvip && <div className="flex items-center gap-4 text-xs text-slate-400 dark:text-gray-400 flex-wrap">
               {user?.id && (
                 <button
                   type="button"
@@ -334,12 +350,12 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                   </span>
                 </>
               )}
-            </div>
+            </div>}
           </div>
         </div>
 
         {/* 右侧操作工具栏 (严格在同一水平线，不换行) */}
-        <div className="flex items-center gap-2 sm:gap-2.5 relative z-10 flex-shrink-0 flex-nowrap self-start lg:self-center">
+        <div className="account-actions flex items-center gap-2 sm:gap-2.5 relative z-10 flex-shrink-0 flex-nowrap self-start lg:self-center">
           {/* 刷新资产（状态形变链） */}
           <ButtonToLoaderToSuccess
             accent="blue"
@@ -359,51 +375,149 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
             }}
           />
 
-          {/* 官网控制台 */}
-          <button
-            type="button"
-            onClick={() => void openUrl("https://bob-api.com/console")}
-            className="h-8 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-100/80 dark:hover:bg-white/5 text-slate-700 dark:text-gray-300 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap flex-shrink-0"
-            title="在浏览器中打开 Bob API 网页控制台"
-          >
-            <ExternalLink size={13} className="opacity-70" />
-            <span>官方控制台</span>
-          </button>
+          {isSvip ? (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  className="member-menu-trigger"
+                  aria-label="更多账号操作"
+                  title="更多账号操作（用户 ID、官方控制台、退出登录）"
+                >
+                  <Ellipsis size={16} />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content className="member-menu" align="end" sideOffset={6}>
+                  {user?.id != null && (
+                    <DropdownMenu.Item onSelect={() => void handleCopy(String(user.id), "用户 ID")}>
+                      <Copy size={14} /> 复制用户 ID #{user.id}
+                    </DropdownMenu.Item>
+                  )}
+                  {customAvatar && (
+                    <DropdownMenu.Item onSelect={() => {
+                      removeAvatar();
+                      toast.success("已恢复默认头像");
+                    }}>
+                      <User size={14} /> 移除头像
+                    </DropdownMenu.Item>
+                  )}
+                  <DropdownMenu.Item onSelect={() => void openUrl("https://bob-api.com/console")}>
+                    <ExternalLink size={14} /> 官方控制台
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => void logout()} className="text-red-600 dark:text-red-400">
+                    <LogOut size={14} /> 退出登录
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          ) : (
+            <>
+              {/* 官网控制台 */}
+              <button
+                type="button"
+                onClick={() => void openUrl("https://bob-api.com/console")}
+                className="h-8 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-100/80 dark:hover:bg-white/5 text-slate-700 dark:text-gray-300 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap flex-shrink-0"
+                title="在浏览器中打开 Bob API 网页控制台"
+              >
+                <ExternalLink size={13} className="opacity-70" />
+                <span>官方控制台</span>
+              </button>
 
-          {/* 退出登录 */}
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="h-8 px-3.5 py-1.5 rounded-xl border border-red-200/80 dark:border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap flex-shrink-0"
-            title="退出当前账号登录"
-          >
-            <LogOut size={13} />
-            <span>退出登录</span>
-          </button>
+              {/* 退出登录 */}
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="h-8 px-3.5 py-1.5 rounded-xl border border-red-200/80 dark:border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap flex-shrink-0"
+                title="退出当前账号登录"
+              >
+                <LogOut size={13} />
+                <span>退出登录</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* ── 核心内容主体：响应式双栏黄金布局 (左侧主力区自适应 + 右侧辅助区固定宽) ── */}
-      <div className="flex flex-col xl:flex-row gap-6 items-start w-full">
-        {/* ── 左侧主力区：资产总览大卡与快捷功能流转 ── */}
-        <div className="flex-1 min-w-0 w-full space-y-6">
+      {isSvip && (
+        <section className="member-wallet" aria-label="会员钱包">
+          <div className="member-overview">
+            <div className="account-wallet member-balance">
+              <div className="flex items-center justify-between text-sm font-semibold">
+                <h2>可用额度</h2>
+                <span className="text-xs" role="status">
+                  {isLoadingWallet ? "同步中" : hasBalance ? "USD" : "待确认"}
+                </span>
+              </div>
+              <strong className="member-amount">{remaining}</strong>
+              <div className="flex gap-2.5">
+                <button type="button" className="wallet-topup" onClick={() => void openUrl("https://bob-api.com/console/topup")}>
+                  <CreditCard size={14} /> 充值额度
+                </button>
+                <button type="button" onClick={() => onNavigate?.("logs")}>
+                  <TrendingUp size={14} /> 使用日志
+                </button>
+              </div>
+            </div>
+            <SkinMenu hero />
+          </div>
+
+          <div className="member-usage">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold">额度使用情况</h2>
+              {totalPoolUsd > 0 ? (
+                <strong>已用 {usedRatio.toFixed(1)}%</strong>
+              ) : (
+                <span role="status">{isLoadingWallet ? "正在同步额度…" : hasBalance ? "暂无额度使用记录" : "余额未确认，请重试同步。"}</span>
+              )}
+            </div>
+            {totalPoolUsd > 0 && (
+              <div className="member-meter" role="meter" aria-label="已用额度比例" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number(usedRatio.toFixed(1))}>
+                <div className="h-full" style={{ width: `${usedRatio}%` }} />
+              </div>
+            )}
+            <div className="flex flex-wrap justify-between gap-2 tabular-nums">
+              <span>已用 {spent}{hasBalance && totalPoolUsd > 0 && ` / 总额 $${totalPoolUsd.toFixed(4)}`}</span>
+              <span>累计调用　<strong>{requests} 次</strong></span>
+            </div>
+          </div>
+
+          <div className="member-rate" role="note" aria-label="额度与兑换比例说明">
+            <Info size={16} aria-hidden />
+            <div>
+              <strong>基础充值比例为 {BASE_RATE_LABEL} 额度（{POINTS_PER_USD.toLocaleString("en-US")} 点）</strong>
+              <p>你已享有 SVIP 会员优惠，折扣因分组和模型而异。实际扣费请查看使用日志。</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <AccountDetails className={isSvip ? "member-details" : "flex flex-col xl:flex-row gap-6 items-start w-full"}>
+        {isSvip && (
+          <summary>
+            <span>会员权益与分组</span>
+            <span className="member-expand"><span>查看全部</span><span>收起</span><ChevronRight size={14} /></span>
+          </summary>
+        )}
+        {/* 普通账号沿用原有钱包与快捷入口。 */}
+        {!isSvip && <div className="flex-1 min-w-0 w-full space-y-6">
           {/* 1. Bob API 资产钱包全景看板 */}
-          <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-indigo-50/90 via-blue-50/60 to-purple-50/70 dark:from-indigo-500/10 dark:via-blue-500/10 dark:to-purple-500/5 border border-indigo-200/80 dark:border-indigo-500/20 shadow-md space-y-5 relative overflow-hidden">
+          <div className="account-wallet p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-indigo-50/90 via-blue-50/60 to-purple-50/70 dark:from-indigo-500/10 dark:via-blue-500/10 dark:to-purple-500/5 border border-indigo-200/80 dark:border-indigo-500/20 shadow-md space-y-5 relative overflow-hidden">
             {/* 顶栏标题与充值入口 */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 flex-shrink-0">
+                <div className="wallet-symbol w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 flex-shrink-0">
                   <Wallet size={20} />
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <span>Bob API 资产钱包</span>
                     <span className="text-[10px] font-semibold font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
-                      LIVE
+                      {isLoadingWallet ? "同步中" : hasBalance ? "已同步" : "待确认"}
                     </span>
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-gray-400">
-                    实时云端余额、已消耗资产与用量统计
+                    查看当前余额、累计消耗和请求次数
                   </p>
                 </div>
               </div>
@@ -411,7 +525,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
               <button
                 type="button"
                 onClick={() => void openUrl("https://bob-api.com/console/topup")}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] text-white text-xs font-semibold shadow-md shadow-indigo-500/20 flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto flex-shrink-0"
+                className="wallet-topup px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-[0.98] text-white text-xs font-semibold shadow-md shadow-indigo-500/20 flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto flex-shrink-0"
               >
                 <CreditCard size={14} />
                 <span>前往官网充值额度</span>
@@ -428,12 +542,10 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                     <span className="w-2 h-2 rounded-full bg-indigo-500" />
                     剩余可用额度
                   </span>
-                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded font-medium">
-                    充沛
-                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">USD</span>
                 </div>
                 <div className="text-2xl font-bold font-mono text-indigo-600 dark:text-indigo-400 tracking-tight pt-0.5 truncate">
-                  ${quotaUsd.toFixed(4)}
+                  {remaining}
                 </div>
               </div>
 
@@ -449,7 +561,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                   </span>
                 </div>
                 <div className="text-2xl font-bold font-mono text-slate-800 dark:text-gray-100 tracking-tight pt-0.5 truncate">
-                  ${usedUsd.toFixed(4)}
+                  {spent}
                 </div>
               </div>
 
@@ -465,7 +577,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                   </span>
                 </div>
                 <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 tracking-tight pt-0.5 truncate">
-                  {requestCount.toLocaleString()}
+                  {requests}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-gray-400">
                   全生命周期总请求记录
@@ -473,41 +585,55 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
               </div>
             </div>
 
-            {/* 额度利用比例与使用健康度进度条 */}
-            <div className="p-4 rounded-2xl bg-white/70 dark:bg-white/[0.03] border border-white/60 dark:border-white/5 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-gray-200">
-                  <TrendingUp size={14} className="text-indigo-500" />
-                  <span>额度使用健康度</span>
+            {/* 总额为零或钱包尚未确认时，没有可展示的使用比例。 */}
+            {totalPoolUsd > 0 ? (
+              <div className="p-4 rounded-2xl bg-white/70 dark:bg-white/[0.03] border border-white/60 dark:border-white/5 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-gray-200">
+                    <TrendingUp size={14} className="text-indigo-500" />
+                    <span>额度使用情况</span>
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-500 dark:text-gray-400">
+                    剩余可用 <span className="font-semibold text-indigo-600 dark:text-indigo-400">{remainRatio.toFixed(1)}%</span>
+                    {" · "}
+                    已使用 <span className="font-semibold text-slate-700 dark:text-gray-300">{usedRatio.toFixed(1)}%</span>
+                  </div>
                 </div>
-                <div className="text-[11px] font-mono text-slate-500 dark:text-gray-400">
-                  剩余可用 <span className="font-semibold text-indigo-600 dark:text-indigo-400">{remainRatio.toFixed(1)}%</span>
-                  {" · "}
-                  已使用 <span className="font-semibold text-slate-700 dark:text-gray-300">{usedRatio.toFixed(1)}%</span>
+
+                {/* 双色渐变进度条 */}
+                <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden flex shadow-inner">
+                  <div
+                    className="wallet-remaining h-full bg-gradient-to-r from-indigo-500 to-blue-500 transition-all duration-500"
+                    style={{ width: `${remainRatio}%` }}
+                    title={`剩余可用: ${remainRatio.toFixed(1)}%`}
+                  />
+                  <div
+                    className="h-full bg-slate-400/60 dark:bg-slate-600 transition-all duration-500"
+                    style={{ width: `${usedRatio}%` }}
+                    title={`已消耗: ${usedRatio.toFixed(1)}%`}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>总额度池: ${totalPoolUsd.toFixed(4)} USD</span>
+                  <button type="button" className="text-blue-500 hover:underline" onClick={() => onNavigate?.("logs")}>
+                    查看使用日志
+                  </button>
                 </div>
               </div>
-
-              {/* 双色渐变进度条 */}
-              <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden flex shadow-inner">
-                <div
-                  className="h-full bg-gradient-to-r from-indigo-500 to-blue-500 transition-all duration-500"
-                  style={{ width: `${remainRatio}%` }}
-                  title={`剩余可用: ${remainRatio.toFixed(1)}%`}
-                />
-                <div
-                  className="h-full bg-slate-400/60 dark:bg-slate-600 transition-all duration-500"
-                  style={{ width: `${usedRatio}%` }}
-                  title={`已消耗: ${usedRatio.toFixed(1)}%`}
-                />
+            ) : (
+              <div role="status" className="flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-gray-300">
+                <span>{isLoadingWallet ? "正在同步额度…" : hasBalance ? "暂无额度使用记录" : "余额未确认，请重试同步。"}</span>
+                {!hasBalance && !isLoadingWallet && (
+                  <button type="button" className="text-blue-500 hover:underline" onClick={() => void refreshWallet()}>
+                    重新同步
+                  </button>
+                )}
+                <button type="button" className="text-blue-500 hover:underline" onClick={() => onNavigate?.("logs")}>
+                  查看使用日志
+                </button>
               </div>
-
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
-                <span>总额度池: ${totalPoolUsd.toFixed(4)} USD</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                  ✓ 额度充沛，支持高并发生产调用
-                </span>
-              </div>
-            </div>
+            )}
 
             {/* 额度换算比例与权益说明 */}
             <div className="p-3.5 rounded-2xl bg-white/60 dark:bg-white/[0.03] border border-white/40 dark:border-white/5 text-xs space-y-1.5 text-slate-600 dark:text-gray-300">
@@ -516,7 +642,9 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                 <span>额度与兑换比例说明</span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-gray-400 leading-relaxed">
-                Bob API 采用 1 元人民币 (¥1) = 4 美元额度 ($4.00) 充值结算机制 (500,000 点数 = $1)。所消耗额度根据不同模型 (如 Claude 3.7 / GPT-5 / DeepSeek) 的实际倍率按 Token 精确扣费，超高性价比。
+                基础充值比例为 {BASE_RATE_LABEL} 额度（{POINTS_PER_USD.toLocaleString("en-US")} 点）。
+                SVIP 会员可享分组折扣，具体优惠因模型和分组而异。
+                实际扣费请查看使用日志。
               </p>
             </div>
           </div>
@@ -581,10 +709,10 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
               </div>
             </div>
           </div>
-        </div>
+        </div>}
 
-        {/* ── 右侧辅助区：特权权益、官方生态与服务健康 (固定优雅宽度，防止压窄变形) ── */}
-        <div className="w-full xl:w-[350px] 2xl:w-[380px] flex-shrink-0 space-y-6">
+        {/* 会员权益、控制台和网络状态 */}
+        <div className={isSvip ? "member-resources" : "w-full xl:w-[350px] 2xl:w-[380px] flex-shrink-0 space-y-6"}>
           {/* 1. 会员特权与分组权益卡 */}
           <div className="p-5 rounded-3xl bg-white dark:bg-[#121524] border border-slate-200/80 dark:border-white/10 shadow-xs hover:shadow-sm transition-all space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/5 pb-3">
@@ -595,11 +723,11 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                 </h3>
               </div>
               <span className="text-[10px] font-semibold font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 uppercase">
-                {wallet?.group || "DEFAULT"}
+                {wallet?.group?.trim() || "待确认"}
               </span>
             </div>
 
-            <div className="space-y-2">
+            <div className={isSvip ? "grid sm:grid-cols-2 gap-x-5 gap-y-2" : "space-y-2"}>
               <div className="flex items-start gap-2.5 p-2 rounded-xl -mx-2 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
                 <div className="w-5 h-5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0 mt-0.5">
                   <Check size={12} />
@@ -623,7 +751,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
                     专属模型费率与折扣
                   </h5>
                   <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
-                    当前分组享受定制倍率优惠，计费透明公开。
+                    {isSvip ? "选择分组时可查看适用的 SVIP 倍率。" : "模型和分组的适用费率以平台结算为准。"}
                   </p>
                 </div>
               </div>
@@ -819,7 +947,7 @@ export const PersonalCenterPanel: React.FC<PersonalCenterPanelProps> = ({
             </div>
           </div>
         </div>
-      </div>
+      </AccountDetails>
     </div>
   );
 };

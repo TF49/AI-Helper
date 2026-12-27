@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import gsap from "gsap";
 import {
@@ -48,11 +48,9 @@ import { DecryptedText } from "../react-bits/DecryptedText";
 import { scheduleClipboardClear } from "../../lib/secureClipboard";
 import { useAuth } from "../../lib/useAuth";
 import {
-  createGroupPricing,
-  emptyGroupPricing,
+  useGroupPricing,
   getGroupSwitchError,
   getValidGroupRatio,
-  GROUP_PRICING_MAX_AGE_MS,
 } from "../../lib/groupPricing";
 import {
   getGroupClientRestriction,
@@ -85,7 +83,7 @@ export function TokenSelectModal({
   toolId,
   accentColor = "blue",
 }: TokenSelectModalProps) {
-  const { authState, authSessionGeneration } = useAuth();
+  const { authState, wallet, authSessionGeneration } = useAuth();
   const userId = authState.is_logged_in ? authState.user?.id ?? null : null;
   const [tokens, setTokens] = useState<TokenItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -105,7 +103,7 @@ export function TokenSelectModal({
   // 快速修改 Token 分组状态
   const [editingGroupToken, setEditingGroupToken] = useState<TokenItem | null>(null);
   const [availableGroups, setAvailableGroups] = useState<string[]>([]);
-  const [pricingInfo, setPricingInfo] = useState(emptyGroupPricing);
+  const { pricingInfo, setPricing, checkSwitch } = useGroupPricing(userId !== null ? wallet?.group : null);
   const [pricingLoading, setPricingLoading] = useState(false);
   const [selectedNewGroup, setSelectedNewGroup] = useState<string>("");
   const [rateConfirmed, setRateConfirmed] = useState(false);
@@ -162,7 +160,7 @@ export function TokenSelectModal({
     setRevealedKeys({});
     setTokens([]);
     setAvailableGroups([]);
-    setPricingInfo(emptyGroupPricing());
+    setPricing(null);
     setPricingLoading(false);
     setRateConfirmed(false);
     setEditingGroupToken(null);
@@ -177,18 +175,18 @@ export function TokenSelectModal({
     setErrorMsg(null);
     setSearchQuery("");
     setFilterMode("all");
-  }, []);
+  }, [setPricing]);
 
   const handleCloseEditGroup = useCallback(() => {
     groupRequest.current += 1;
     setEditingGroupToken(null);
     setAvailableGroups([]);
-    setPricingInfo(emptyGroupPricing());
+    setPricing(null);
     setPricingLoading(false);
     setSelectedNewGroup("");
     setRateConfirmed(false);
     setIsUpdatingGroup(false);
-  }, []);
+  }, [setPricing]);
 
   // 颜色主题配置映射
   const theme = useMemo(() => {
@@ -327,7 +325,7 @@ export function TokenSelectModal({
           ) {
             return;
           }
-          setPricingInfo(createGroupPricing(pricing));
+          setPricing(pricing);
         })
         .catch(() => {});
     } else {
@@ -341,7 +339,7 @@ export function TokenSelectModal({
       windowGeneration.current += 1;
       if (copiedTimer.current !== null) clearTimeout(copiedTimer.current);
     };
-  }, [open, userId, authSessionGeneration, loadTokens, clearWindowState]);
+  }, [open, userId, authSessionGeneration, loadTokens, clearWindowState, setPricing]);
 
   // 账号切换或退出登录时清空所有状态及明文 Key 缓存
   useEffect(() => {
@@ -352,14 +350,7 @@ export function TokenSelectModal({
     return () => window.removeEventListener("ai_helper_auth_changed", handleAuthChange);
   }, [clearWindowState]);
 
-  useEffect(() => {
-    if (pricingInfo.loadedAt === null) return;
-    const timer = window.setTimeout(() => {
-      setPricingInfo(emptyGroupPricing());
-      setRateConfirmed(false);
-    }, Math.max(0, pricingInfo.loadedAt + GROUP_PRICING_MAX_AGE_MS - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [pricingInfo.loadedAt]);
+  useLayoutEffect(() => { setRateConfirmed(false); }, [pricingInfo]);
 
   // 执行 GSAP 打开弹窗的平滑弹性动画
   useEffect(() => {
@@ -656,7 +647,7 @@ export function TokenSelectModal({
     setSelectedNewGroup(token.group || "default");
     setRateConfirmed(false);
     setAvailableGroups([]);
-    setPricingInfo(emptyGroupPricing());
+    setPricing(null);
     setPricingLoading(true);
     try {
       const [groups, pricing] = await Promise.all([
@@ -667,11 +658,11 @@ export function TokenSelectModal({
       // 公开价格表和监控中也包含当前账号无权使用的分组。
       const permitted = Array.from(new Set(groups.map((group) => group.trim()).filter(Boolean)));
       setAvailableGroups(permitted);
-      setPricingInfo(createGroupPricing(pricing));
+      setPricing(pricing);
     } catch {
       if (!isCurrent()) return;
       setAvailableGroups([]);
-      setPricingInfo(emptyGroupPricing());
+      setPricing(null);
     } finally {
       if (isCurrent()) setPricingLoading(false);
     }
@@ -695,7 +686,7 @@ export function TokenSelectModal({
       throw new Error("noop");
     }
 
-    const pricingError = getGroupSwitchError(pricingInfo, targetGroup, rateConfirmed);
+    const pricingError = checkSwitch(targetGroup, rateConfirmed);
     if (pricingError) {
       toast.warning(pricingError);
       throw new Error(pricingError);
@@ -713,7 +704,7 @@ export function TokenSelectModal({
       setTokens(latest);
       requireAvailableGroup(groups, targetGroup);
       currentUsableToken(latest, editingGroupToken, userId);
-      const rateError = getGroupSwitchError(pricingInfo, targetGroup, rateConfirmed);
+      const rateError = checkSwitch(targetGroup, rateConfirmed);
       if (rateError) throw new Error(rateError);
       const updated = await updateUserTokenGroup(editingGroupToken.id, targetGroup);
       // The server mutation may have succeeded even after this window was closed.

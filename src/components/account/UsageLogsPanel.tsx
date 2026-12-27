@@ -45,6 +45,12 @@ import {
   GrokIcon,
 } from "../BrandIcons";
 import { cn } from "../../lib/utils";
+import { BASE_RATE_LABEL, quotaAmounts } from "../../lib/quotaDisplay";
+
+function formatCost(points: number) {
+  const { usd, cny } = quotaAmounts(points);
+  return { usd: usd.toFixed(4), cny: cny.toFixed(4) };
+}
 
 export interface UsageLogsPanelProps {
   className?: string;
@@ -206,8 +212,8 @@ export const UsageLogsPanel: React.FC<UsageLogsPanelProps> = ({ className }) => 
     return () => clearTimeout(timer);
   }, [filterModel, filterToken]);
 
-  // 计算筛选时间戳
-  const timeRange = useMemo(() => {
+  // 每次请求重新计算截止时间，让手动刷新包含刚发生的消费。
+  const getTimeRange = useCallback(() => {
     const now = Math.floor(Date.now() / 1000);
     switch (timePreset) {
       case "today": {
@@ -234,6 +240,7 @@ export const UsageLogsPanel: React.FC<UsageLogsPanelProps> = ({ className }) => 
       setLoadingLogs(true);
       setErrorMsg(null);
 
+      const timeRange = getTimeRange();
       const queryParams: UsageLogQueryParams = {
         p: page,
         page_size: pageSize,
@@ -269,7 +276,7 @@ export const UsageLogsPanel: React.FC<UsageLogsPanelProps> = ({ className }) => 
       pageSize,
       debouncedModel,
       debouncedToken,
-      timeRange,
+      getTimeRange,
     ],
   );
 
@@ -319,8 +326,7 @@ export const UsageLogsPanel: React.FC<UsageLogsPanelProps> = ({ className }) => 
       "流式传输",
     ];
     const rows = logs.map((item) => {
-      const usd = (((item.quota || 0) as number) / 500000).toFixed(4);
-      const cny = (((item.quota || 0) as number) / 2000000).toFixed(4);
+      const { usd, cny } = formatCost(item.quota || 0);
       const timeStr = item.created_at
         ? new Date(item.created_at * 1000).toLocaleString()
         : "";
@@ -415,8 +421,7 @@ export const UsageLogsPanel: React.FC<UsageLogsPanelProps> = ({ className }) => 
       ? statData.quota
       : computedStats.pageTotalQuota;
 
-  const totalCostUsd = ((totalQuotaPoints || 0) as number) / 500000;
-  const totalCostCny = totalCostUsd / 4.0;
+  const { usd: totalCostUsd, cny: totalCostCny } = formatCost(totalQuotaPoints || 0);
 
   // Token 吞吐与比例
   const promptTokensNum =
@@ -478,7 +483,7 @@ export const UsageLogsPanel: React.FC<UsageLogsPanelProps> = ({ className }) => 
             title="导出当前列表到 CSV 电子表格"
           >
             <Download size={13} className="text-slate-500 dark:text-gray-400" />
-            <span className="hidden sm:inline">导出数据</span>
+            <span className="hidden sm:inline">导出本页（{logs.length} 条）</span>
           </button>
 
           {/* 官网日志链接 */}
@@ -545,12 +550,12 @@ export const UsageLogsPanel: React.FC<UsageLogsPanelProps> = ({ className }) => 
             </div>
           </div>
           <div className="text-xl font-mono font-bold text-indigo-600 dark:text-indigo-400 mt-1.5">
-            ${totalCostUsd.toFixed(4)}
+            ${totalCostUsd}
           </div>
           <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-100 dark:border-white/5 text-[10px] text-slate-400">
-            <span>折合人民币 ≈ ¥{totalCostCny.toFixed(4)}</span>
+            <span>折合人民币 ≈ ¥{totalCostCny}</span>
             <span className="font-mono text-[9px] px-1 py-0.2 rounded bg-slate-100 dark:bg-white/5">
-              1￥=4$
+              {BASE_RATE_LABEL}
             </span>
           </div>
         </div>
@@ -892,8 +897,7 @@ export const UsageLogsPanel: React.FC<UsageLogsPanelProps> = ({ className }) => 
                   const brandBadge = getModelBrandBadge(log.model_name);
                   const latencyBadge = getLatencyBadge(log.use_time);
 
-                  const usdCost = (((log.quota || 0) as number) / 500000).toFixed(4);
-                  const cnyCost = (((log.quota || 0) as number) / 2000000).toFixed(4);
+                  const { usd: usdCost, cny: cnyCost } = formatCost(log.quota || 0);
 
                   return (
                     <tr
@@ -1119,8 +1123,7 @@ const UsageLogDetailModal: React.FC<UsageLogDetailModalProps> = ({
   }, [onClose]);
 
   const brand = getModelBrandBadge(log.model_name);
-  const usdCost = (((log.quota || 0) as number) / 500000).toFixed(4);
-  const cnyCost = (((log.quota || 0) as number) / 2000000).toFixed(4);
+  const { usd: usdCost, cny: cnyCost } = formatCost(log.quota || 0);
   const totalTokens = (log.prompt_tokens || 0) + (log.completion_tokens || 0);
 
   const copyRequestId = async () => {

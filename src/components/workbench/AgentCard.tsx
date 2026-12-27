@@ -1,12 +1,14 @@
 import React from "react";
-import { Loader2 } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, CircleAlert, CircleDashed, Download, Ellipsis, Layers, Loader2, RefreshCw, RotateCcw, Settings2 } from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
 import { cn } from "@/lib/utils";
 
 import { TactileButton } from "@/components/ui/TactileButton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export type AgentStatusType = "installed" | "uninstalled" | "unconfigured";
 
-/** 卡片上显示的模型类别：界面只说类别，不展示模型 ID、分组等技术细节。 */
+/** 卡片上显示的模型类别。 */
 export type ModelFamily = "国产" | "Claude" | "GPT";
 
 export interface AgentCardItem {
@@ -63,9 +65,12 @@ const tactilePrimary =
 
 interface AgentCardProps {
   agent: AgentCardItem;
+  groupName?: string;
   index?: number;
   /** primary = 首屏主推的大卡；compact =「更多软件」里的小卡 */
-  size?: "primary" | "compact";
+  size?: "primary" | "compact" | "desk";
+  detection?: "checking" | "unknown" | "present" | "missing";
+  onRecheck?: () => void;
   phase?: CardPhase | null;
   /** 首页有其他任务在进行时禁用主操作 */
   disabled?: boolean;
@@ -188,14 +193,45 @@ function describe(
   };
 }
 
+/** 只有被省略的名称才提供悬停和键盘焦点提示。 */
+function DeskGroupName({ children }: { children: string }) {
+  const label = React.useRef<HTMLElement>(null);
+  const [clipped, setClipped] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const el = label.current;
+    if (!el) return;
+    const measure = () => setClipped(el.scrollWidth > el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [children]);
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <dd ref={label} className="desk-group" dir="auto" tabIndex={clipped ? 0 : undefined}>{children}</dd>
+      </TooltipTrigger>
+      {clipped && (
+        <TooltipContent className="desk-popover desk-group-tip" sideOffset={6} collisionPadding={12}>
+          <bdi>{children}</bdi>
+        </TooltipContent>
+      )}
+    </Tooltip>
+  );
+}
+
 /**
  * 首页软件卡片：一句状态、一个主按钮、少量次要操作（恢复为官方、切换分组、本地管理）。
- * 服务地址、密钥、分组、端口等技术细节不在这里出现，统一收在「本地管理」里。
+ * 服务地址、密钥、端口等技术细节统一收在「本地管理」里。
  */
 export const AgentCard: React.FC<AgentCardProps> = ({
   agent,
+  groupName,
   index = 0,
   size = "compact",
+  detection,
+  onRecheck,
   phase = null,
   disabled = false,
   opening = false,
@@ -218,12 +254,92 @@ export const AgentCard: React.FC<AgentCardProps> = ({
     else if (view.mainAction === "attention") onResolveAttention(agent);
   };
 
+  if (size === "desk") {
+    const missing = detection === "missing";
+    const uncertain = detection === "unknown" || detection === "checking";
+    const failed = phase?.kind === "failed" || !!agent.attention;
+    const state = uncertain ? "unknown" : missing ? "missing" : failed ? "attention" : configured ? "ready" : "pending";
+    const badge = uncertain ? detection === "checking" ? "检测中" : "待检测"
+      : missing ? "未安装" : failed ? view.badge : configured ? view.badge : "待配置";
+    const StatusIcon = state === "ready" ? CheckCircle2
+      : state === "attention" ? CircleAlert : state === "missing" ? Download : CircleDashed;
+    const group = state === "ready" ? groupName : undefined;
+    const modelCount = agent.configuredModelCount ?? 0;
+    const detail = uncertain ? detection === "checking" ? "正在检查安装路径与配置…" : "未能确认软件状态，请重新检测。"
+      : missing ? agent.uninstalledNote || (configured ? "已保留配置，安装后可继续使用。" : agent.subtitle)
+      : failed || (phase && !group) ? view.sentence
+      : configured ? agent.configuredModel
+        ? `${agent.configuredModel}${modelCount > 1 ? ` 等 ${modelCount} 个模型` : ""}`
+        : "已配置可用模型"
+      : agent.subtitle;
+    const mainLabel = restoring ? "正在恢复…" : uncertain ? "重新检测"
+      : missing ? agent.installLabel ?? "去官网下载"
+      : view.mainAction !== "open" || opening ? view.mainLabel
+      : agent.running ? "重新打开" : agent.toolKey === "claude" ? "在终端打开" : "打开";
+    const ActionIcon = opening || restoring ? Loader2 : uncertain ? RefreshCw : missing ? Download
+      : view.mainAction === "open" ? ArrowUpRight : view.mainAction === "attention" ? RefreshCw : Layers;
+    return (
+      <article data-agent-card={agent.id} data-size="desk" data-state={state} className="desk-card">
+        <div className="desk-card-head">
+          <span className="desk-app-icon" aria-hidden="true"><Icon size={24} /></span>
+          <h3>{agent.name}</h3>
+          <span className="desk-badge" role="status"><StatusIcon size={13} />{badge}</span>
+        </div>
+        {group ? (
+          <dl className="desk-config">
+            <dt>分组</dt>
+            <DeskGroupName>{group}</DeskGroupName>
+            <dt>模型</dt>
+            <dd title={detail} dir="auto">{detail}</dd>
+          </dl>
+        ) : <p className="desk-detail" title={detail}>{detail}</p>}
+        <div className="desk-card-actions">
+          <button className="desk-main" type="button" disabled={disabled || opening || restoring || detection === "checking"}
+            onClick={uncertain ? onRecheck : missing ? () => onInstall(agent) : runMain}
+            title={uncertain || missing ? mainLabel : agent.doneHint || view.mainLabel}>
+            <ActionIcon size={15} className={opening || restoring ? "animate-spin" : ""} />{mainLabel}
+          </button>
+          {configured && !uncertain && (
+            <>
+              {!missing && phase?.kind !== "failed" && (
+                <button type="button" className="desk-switch" disabled={disabled || restoring}
+                  onClick={() => onConfigure(agent)}>切换分组</button>
+              )}
+              <Popover.Root>
+                <Popover.Trigger asChild>
+                  <button className="desk-more" type="button" disabled={disabled || restoring}
+                    aria-label={`${agent.name} 更多操作`}><Ellipsis size={19} /></button>
+                </Popover.Trigger>
+                <Popover.Portal>
+                  <Popover.Content align="end" sideOffset={6} collisionPadding={10}
+                    className="desk-popover desk-menu" aria-label={`${agent.name} 操作`}>
+                    {onOpenAdvanced && agent.toolKey && (
+                      <Popover.Close asChild>
+                        <button type="button" onClick={() => onOpenAdvanced(agent)}><Settings2 size={15} />本地管理</button>
+                      </Popover.Close>
+                    )}
+                    <Popover.Close asChild>
+                      <button type="button" disabled={disabled || restoring} onClick={() => onRestore(agent)}>
+                        <RotateCcw size={15} />恢复为官方
+                      </button>
+                    </Popover.Close>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            </>
+          )}
+        </div>
+      </article>
+    );
+  }
+
   const linkClass =
     "text-[11px] tall:text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline-offset-2 hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline transition-colors";
 
   return (
     <div
       data-agent-card={agent.id}
+      data-size={size}
       className={cn(
         "group relative flex flex-col justify-between rounded-[20px] tall:rounded-[24px] transition-all duration-250 select-none h-full min-h-0",
         isPrimary ? "gap-3 p-4 tall:p-5" : "gap-2 p-3 tall:p-4",
@@ -234,7 +350,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
       )}
     >
       {/* ── 顶部：Logo + 名称 + 状态 ── */}
-      <div className="flex items-center gap-2.5 relative z-10 min-w-0">
+      <div className="agent-heading flex items-center gap-2.5 relative z-10 min-w-0">
         <div
           className={cn(
             "flex-shrink-0 rounded-xl tall:rounded-2xl flex items-center justify-center bg-slate-50 dark:bg-white/5 border border-slate-100/80 dark:border-white/5",

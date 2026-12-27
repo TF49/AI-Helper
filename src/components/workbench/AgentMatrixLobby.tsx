@@ -1,11 +1,16 @@
 import React, { useState, useEffect, useRef } from "react";
-import { MousePointerClick, ShieldCheck, ChevronDown, Loader2, Users } from "lucide-react";
+import { MousePointerClick, ShieldCheck, ChevronDown, Loader2, Users, RefreshCw, Layers, ScanLine } from "lucide-react";
 import { toast } from "sonner";
 import { hasManagedCodexConfig } from "../../types";
-import type { QuickTarget as ApplyTarget } from "../../lib/quickConfig";
+import { isValidGroup, type QuickTarget as ApplyTarget } from "../../lib/quickConfig";
+import { readCardGroup } from "../../lib/useBoundTokenGroup";
 import { detectedTargets, type ProductResult } from "../../lib/groupSetup";
 import { CURSOR_RESTORE_NOTICE, isChatgptKeyRestoreWarning, isResetApplied, requireSavedConfig } from "../../lib/utils";
 import { BrandHero } from "./BrandHero";
+import { HomeBanner } from "./HomeBanner";
+import { isAppleSiliconMacBuild } from "../../lib/platform";
+import { isSvipGroup } from "../../lib/membership";
+import "./desk-home.css";
 import { AgentCard, type AgentCardItem, type CardPhase } from "./AgentCard";
 import {
   Dialog,
@@ -33,6 +38,7 @@ import {
   getWorkbuddyConfig,
   getAccioConfig,
   getDshConfig,
+  getUserTokens,
   startAccioBridge,
   startCursorBridge,
   getAccioBridgeStatus,
@@ -57,6 +63,7 @@ const FOCUS_REFRESH_MIN_INTERVAL_MS = 3000;
 
 interface AgentMatrixLobbyProps {
   onSelectTool: (tool: AgentTool) => void;
+  onOpenAccount: () => void;
   onOpenEnvironmentCheck: () => void;
   onOpenAppInstaller?: (appName: string) => void;
   /** 打开「加入社群」弹窗（QQ 群 / 微信群 / 抖音） */
@@ -174,6 +181,7 @@ const RESTART_TARGET_BY_CARD: Record<string, RestartTarget> = {
 
 export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   onSelectTool,
+  onOpenAccount,
   onOpenEnvironmentCheck,
   onOpenAppInstaller,
   onOpenCommunity,
@@ -207,7 +215,12 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
 
   const [installedTargets, setInstalledTargets] = useState<ApplyTarget[]>([]);
   const [setupTargets, setSetupTargets] = useState<ApplyTarget[]>([]);
-  const { authState, authSessionGeneration } = useAuth();
+  const { authState, authSessionGeneration, wallet } = useAuth();
+  const showDashboard = isAppleSiliconMacBuild ||
+    (authState.is_logged_in && !!authState.user && isSvipGroup(wallet?.group));
+  // 区分「没有安装」和「检测未完成」。本地残留的模型配置不能证明仍然安装着客户端。
+  const [unchecked, setUnchecked] = useState<ApplyTarget[] | null>(null);
+  const [scanning, setScanning] = useState(true);
   // 防止重复点击并发写入；会话切换或卸载后不再写入本地绑定记录
   const actionInFlight = useRef(false);
   const mountedRef = useRef(true);
@@ -307,6 +320,39 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     },
   ]);
 
+  const userId = authState.is_logged_in ? authState.user?.id : undefined;
+  const [cardGroups, setCardGroups] = useState<{
+    userId: number;
+    session: number;
+    names: Map<string, string>;
+  }>();
+  useEffect(() => {
+    if (!isAppleSiliconMacBuild) return;
+    const configured = agents.flatMap(agent => {
+      const target = APPLY_TARGET_BY_CARD[agent.id];
+      return agent.status === "installed" && agent.configuredKey && unchecked &&
+        installedTargets.includes(target) && !unchecked.includes(target)
+        ? [{ key: agent.configuredKey, toolId: dshBindingToolId(target) }] : [];
+    });
+    if (!userId || !configured.length) {
+      setCardGroups(undefined);
+      return;
+    }
+    let current = true;
+    // 使用账号缓存，分组跟随实际配置。同一个密钥可能被多款软件共用。
+    void getUserTokens(true).catch(() => null).then(async list => {
+      if (!current) return;
+      const tokens = list?.filter(token => token.user_id == null || token.user_id === userId) ?? null;
+      const names = new Map<string, string>();
+      await Promise.all(configured.map(async ({ key, toolId }) => {
+        const group = await readCardGroup(userId, toolId, key, tokens).catch(() => null);
+        if (isValidGroup(group)) names.set(key, group);
+      }));
+      if (current) setCardGroups({ userId, session: authSessionGeneration, names });
+    });
+    return () => { current = false; };
+  }, [agents, installedTargets, unchecked, userId, authSessionGeneration]);
+
   // 把已配置软件的状态同步到系统托盘菜单；登录状态变化时托盘也会重新读一次余额。
   // 用拼好的字符串做依赖，状态没变就不重复调用
   const trayKey = JSON.stringify([
@@ -331,6 +377,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
   // 手动修复连接后检查桥接状态。配置写入后的两轮复核由 applyGroup 负责。
   const refreshAgentStatuses = async (savedTarget?: "cursor" | "acciowork"): Promise<string[]> => {
     const refreshId = ++refreshIdRef.current;
+    setScanning(true);
     try {
       const [
         allPathsRes,
@@ -415,7 +462,15 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
         ...(accioAttention ? ["accio-work"] : []),
       ];
       if (!mountedRef.current || refreshId !== refreshIdRef.current) return attention;
-      setInstalledTargets(allPathsRes.status === "fulfilled" ? detectedTargets(allPathsRes.value) : []);
+      const detected = allPathsRes.status === "fulfilled" && Array.isArray(allPathsRes.value)
+        ? detectedTargets(allPathsRes.value) : [];
+      const configs = { workbuddy: workbuddyCfgRes, acciowork: accioCfgRes, claude: claudeCfgRes,
+        chatgpt: codexCfgRes, cursor: cursorCfgRes, dsh: dshCfgRes };
+      setUnchecked(Object.values(APPLY_TARGET_BY_CARD).filter(target => {
+        if (detected.includes(target)) return configs[target].status === "rejected";
+        return !pathMap[target] || (target === "chatgpt" && !pathMap.codex);
+      }));
+      setInstalledTargets(detected);
       if (allPathsRes.status === "fulfilled") {
         cachedClaudeDesktopInstalled = Boolean(pathMap["claude_desktop"]?.exists);
         setClaudeDesktopInstalled(cachedClaudeDesktopInstalled);
@@ -553,8 +608,14 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       return attention;
     } catch (e) {
       if (savedTarget) throw e;
+      if (mountedRef.current && refreshId === refreshIdRef.current) {
+        setUnchecked(Object.values(APPLY_TARGET_BY_CARD));
+        setInstalledTargets([]);
+      }
       console.warn("探测软件状态异常:", e);
       return [];
+    } finally {
+      if (mountedRef.current && refreshId === refreshIdRef.current) setScanning(false);
     }
   };
 
@@ -579,10 +640,12 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     };
     window.addEventListener("focus", handleFocus);
     window.addEventListener("ai_helper_sync_all_tokens", handleSync);
+    if (isAppleSiliconMacBuild) window.addEventListener("ai_helper_group_updated", handleSync);
 
     return () => {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("ai_helper_sync_all_tokens", handleSync);
+      if (isAppleSiliconMacBuild) window.removeEventListener("ai_helper_group_updated", handleSync);
     };
   }, []);
 
@@ -599,7 +662,7 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
       const card = agents.find(agent => APPLY_TARGET_BY_CARD[agent.id] === result.target);
       if (!card) continue;
       updates[card.id] = result.ok
-        ? { kind: "done", text: `${group} · ${result.message}` }
+        ? { kind: "done", text: isAppleSiliconMacBuild ? result.message : `${group} · ${result.message}` }
         : { kind: "failed", text: result.message };
       if (result.ok && results.length === 1) {
         try { localStorage.setItem(LAST_CONFIGURED_KEY, card.id); } catch { /* optional */ }
@@ -860,14 +923,20 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     if (target.toolKey) onSelectTool(target.toolKey);
   };
 
-  const renderCard = (agent: AgentCardItem, idx: number, size: "primary" | "compact") => (
+  const renderCard = (agent: AgentCardItem, idx: number, size: "primary" | "compact" | "desk") => (
     <AgentCard
       key={agent.id}
       agent={agent}
+      groupName={cardGroups && cardGroups.userId === userId && cardGroups.session === authSessionGeneration
+        && agent.configuredKey ? cardGroups.names.get(agent.configuredKey) : undefined}
       index={idx}
       size={size}
+      detection={size !== "desk" ? undefined : !unchecked ? "checking"
+        : unchecked.includes(APPLY_TARGET_BY_CARD[agent.id]) ? "unknown"
+        : installedTargets.includes(APPLY_TARGET_BY_CARD[agent.id]) ? "present" : "missing"}
+      onRecheck={() => void refreshAgentStatuses()}
       phase={cardPhase[agent.id] ?? null}
-      disabled={isBusy}
+      disabled={isBusy || (size === "desk" && scanning)}
       opening={openingAgentId === agent.id}
       restoring={restoringId === agent.id}
       onConfigure={(target) => void handleCardAction(target)}
@@ -879,9 +948,56 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
     />
   );
 
+  const readyCount = agents.filter(agent => agent.status === "installed" &&
+    installedTargets.includes(APPLY_TARGET_BY_CARD[agent.id]) &&
+    !unchecked?.includes(APPLY_TARGET_BY_CARD[agent.id]) && !agent.attention &&
+    cardPhase[agent.id]?.kind !== "failed").length;
+  const needsCheck = !!unchecked?.length;
+
   return (
-    // 窄窗口（< 900px）上下堆叠时整体可纵向滚动；≥ 900px 左右并排
-    <div className="w-full h-full flex items-start [@media(min-width:900px)]:items-center justify-center min-h-0 select-none py-1 lg:py-2 px-1 sm:px-2 overflow-x-hidden overflow-y-auto">
+    <div className={showDashboard ? "agent-lobby desk-home" : "agent-lobby w-full h-full flex items-start [@media(min-width:900px)]:items-center justify-center min-h-0 select-none py-1 lg:py-2 px-1 sm:px-2 overflow-x-hidden overflow-y-auto"}>
+      {showDashboard ? (
+        <div className="desk-content" data-mac={isAppleSiliconMacBuild || undefined}>
+          <HomeBanner key={authSessionGeneration} onOpenAccount={onOpenAccount} />
+          <div className="desk-tools">
+            <h2>软件接入</h2>
+            <span className="desk-count" role="status">
+              {scanning ? "检测中…" : needsCheck ? `${unchecked?.length} 款待检测`
+                : `已安装 ${installedTargets.length} 款 · 已配置 ${readyCount} 款`}
+            </span>
+            <button type="button" className="desk-refresh" onClick={() => void refreshAgentStatuses()}
+              title="重新检测软件" aria-label="重新检测软件" disabled={scanning || isBusy}>
+              <RefreshCw size={15} className={scanning ? "animate-spin" : ""} />
+            </button>
+            <div className="desk-actions">
+              <button type="button" className="desk-env" onClick={onOpenEnvironmentCheck}>
+                <ScanLine size={16} />检查环境
+              </button>
+              <button type="button" className="desk-batch" onClick={handleConfigureAll}
+                disabled={isBusy || scanning || needsCheck || !installedTargets.length}
+                title={installedTargets.includes("workbuddy")
+                  ? "仅配置已安装的软件。WorkBuddy 会先备份，再替换全部自定义模型。"
+                  : "选择一个分组，配置所有已安装的软件"}>
+                <Layers size={16} />一键配置所有软件
+              </button>
+            </div>
+          </div>
+          <div className="desk-grid">
+            {agents.map((agent, idx) => renderCard(agent, idx, "desk"))}
+          </div>
+          <div className="desk-note">
+            <ShieldCheck size={16} />
+            <span>{needsCheck ? "部分软件状态未确认，请重新检测后再批量配置。"
+              : !scanning && !installedTargets.length ? "未检测到已安装的软件。请先安装软件，或在「检查环境」中指定路径。"
+              : "一键配置仅应用于已安装的软件。选择分组后自动写入并核对配置。"}</span>
+            {claudeDesktopInstalled && (
+              <button type="button" onClick={() => void handleOpenApp(CLAUDE_DESKTOP_CARD)}
+                title={CLAUDE_DESKTOP_CARD.infoOnly?.text} disabled={isBusy}>打开 Claude App</button>
+            )}
+            {onOpenCommunity && <button type="button" onClick={onOpenCommunity}><Users size={14} />加入社群</button>}
+          </div>
+        </div>
+      ) : (
       <div className="w-full [@media(min-width:900px)]:h-full max-w-[1360px] 2xl:max-w-[1480px] [@media(min-width:900px)]:max-h-[860px] flex flex-col [@media(min-width:900px)]:flex-row items-stretch gap-5 [@media(min-width:900px)_and_(max-width:1023px)]:gap-4 lg:gap-6 xl:gap-8 min-h-0 mx-auto">
         {/* ──── 左侧：一句话说明这款工具做什么 ──── */}
         <div className="w-full [@media(min-width:900px)_and_(max-width:1023px)]:w-[300px] lg:w-[380px] xl:w-[410px] 2xl:w-[440px] flex-shrink-0 flex flex-col justify-between gap-4 [@media(min-width:900px)]:h-full py-1.5 lg:py-2.5 select-none">
@@ -1011,6 +1127,8 @@ export const AgentMatrixLobby: React.FC<AgentMatrixLobbyProps> = ({
           )}
         </div>
       </div>
+
+      )}
 
       {setupTargets.length > 0 && (
         <InitializationModal

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 280">
+  <defs>
+    <radialGradient id="silk" cx=".74" cy=".45" r=".65">
+      <stop stop-color="#b13542"/><stop offset=".52" stop-color="#591521"/><stop offset="1" stop-color="#210d14"/>
+    </radialGradient>
+    <linearGradient id="brass">
+      <stop stop-color="#a95939"/><stop offset=".24" stop-color="#ffd5a3"/><stop offset=".42" stop-color="#d48953"/>
+      <stop offset=".68" stop-color="#ffebc7"/><stop offset="1" stop-color="#b76f4b"/>
+    </linearGradient>
+    <pattern id="pin" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 0V8" stroke="#efad77" opacity=".26"/></pattern>
+    <g id="fan" stroke="url(#brass)" fill="none">
+      <path d="M-124 185V0a124 124 0 0 1 248 0v185" stroke-width="3"/>
+      <path d="M-115 184V0a115 115 0 0 1 230 0v184 M-105 184V0a105 105 0 0 1 210 0v184"/>
+      <path d="M-90 184V0a90 90 0 0 1 180 0v184" stroke-width="4"/>
+      <path d="M-82 184V0a82 82 0 0 1 164 0v184"/>
+    </g>
+    <path id="blade" d="M0 0L-15-80Q0-93 15-80Z" stroke="#ffc68d" fill="#42101f"/>
+    <g id="side">
+      <path d="M0 292V128l40-40 40 40V292Z" fill="#300b15" stroke="url(#brass)" stroke-width="3"/>
+      <path d="M10 292V131l30-30 30 30V292Z" fill="url(#pin)" stroke="url(#brass)"/>
+      <path d="M40 102V271 M19 195l21 23 21-23 M19 187l21 23 21-23" fill="none" stroke="url(#brass)" stroke-width="2"/>
+      <path d="M40 116L33 145 40 174 47 145Z" fill="url(#brass)"/>
+    </g>
+  </defs>
+  <path fill="url(#silk)" d="M0 0h600v280H0z"/>
+  <path fill="url(#pin)" d="M242 0h358v280H242z"/>
+  <g transform="translate(442 152)">
+    <use xlink:href="#fan"/>
+    <use xlink:href="#fan" transform="translate(0 98)"/>
+    <use xlink:href="#blade" transform="rotate(-80)"/><use xlink:href="#blade" transform="rotate(-60)"/>
+    <use xlink:href="#blade" transform="rotate(-40)"/><use xlink:href="#blade" transform="rotate(-20)"/>
+    <use xlink:href="#blade"/><use xlink:href="#blade" transform="rotate(20)"/>
+    <use xlink:href="#blade" transform="rotate(40)"/><use xlink:href="#blade" transform="rotate(60)"/>
+    <use xlink:href="#blade" transform="rotate(80)"/>
+    <path fill="url(#brass)" d="M0-78L22 0 0 116-22 0Z"/>
+    <path fill="#521022" d="M0-55L14 0 0 84-14 0Z"/>
+    <path fill="url(#brass)" d="M0-32L7 0 0 47-7 0Z"/>
+    <path d="M0-125V-85M-6-114L0-78 6-114" stroke="#ffcc9e" fill="none"/>
+  </g>
+  <use xlink:href="#side" x="250"/><use xlink:href="#side" x="554"/>
+  <path fill="none" stroke="url(#brass)" d="M0 10H600M0 270H600" opacity=".8"/>
+</svg>

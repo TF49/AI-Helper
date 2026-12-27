@@ -19,6 +19,8 @@ mod feedback;
 mod image_fetch;
 mod installer_download;
 mod instance_auth;
+#[cfg(target_os = "macos")]
+mod macos_updater;
 mod model_fetch;
 mod model_limits;
 mod network;
@@ -433,16 +435,43 @@ fn delete_workbuddy_model(
 }
 
 #[tauri::command]
-async fn check_for_updates() -> Result<updater::UpdateInfo, String> {
+async fn check_for_updates(refresh: Option<bool>) -> Result<updater::UpdateInfo, String> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = refresh;
+    #[cfg(target_os = "macos")]
+    if let Some(info) = macos_updater::pending_info(refresh.unwrap_or_default()).await {
+        return Ok(info);
+    }
     updater::check_for_updates().await
 }
 
+#[cfg(not(target_os = "macos"))]
 #[tauri::command]
 async fn download_and_install_update(
     version: String,
     on_event: tauri::ipc::Channel<updater::UpdateDownloadEvent>,
 ) -> Result<(), String> {
     updater::download_and_install_update(version, on_event).await
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn prepare_macos_update(
+    app: tauri::AppHandle,
+    version: String,
+    on_event: tauri::ipc::Channel<updater::UpdateDownloadEvent>,
+) -> Result<(), String> {
+    macos_updater::prepare(app, version, on_event).await
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+async fn install_macos_update(
+    app: tauri::AppHandle,
+    version: String,
+    automatic: bool,
+) -> Result<bool, String> {
+    macos_updater::install(app, version, automatic).await
 }
 
 #[tauri::command]
@@ -838,6 +867,12 @@ async fn get_token_key(token_id: i64) -> Result<String, String> {
     auth::get_token_key(token_id).await
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[tauri::command]
+async fn match_cached_card_token(user_id: i64, token_id: i64, fingerprint: String) -> bool {
+    auth::match_cached_card_token(user_id, token_id, &fingerprint).await
+}
+
 #[tauri::command]
 async fn update_user_token_group(
     token_id: i64,
@@ -917,6 +952,12 @@ async fn get_token_auto_groups() -> Result<Vec<String>, String> {
 #[tauri::command]
 async fn get_user_available_groups() -> Result<Vec<String>, String> {
     auth::get_user_available_groups().await
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[tauri::command]
+async fn get_user_group_options() -> Result<Vec<auth::AvailableGroup>, String> {
+    auth::get_user_group_options().await
 }
 
 #[tauri::command]
@@ -1043,7 +1084,12 @@ pub fn run() {
             install_skill,
             uninstall_skill,
             check_for_updates,
+            #[cfg(not(target_os = "macos"))]
             download_and_install_update,
+            #[cfg(target_os = "macos")]
+            prepare_macos_update,
+            #[cfg(target_os = "macos")]
+            install_macos_update,
             check_bob_api_network,
             test_codex_config,
             test_claude_config,
@@ -1094,6 +1140,8 @@ pub fn run() {
             logout_account,
             get_user_tokens,
             get_token_key,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            match_cached_card_token,
             update_user_token_group,
             create_user_token,
             ensure_user_token,
@@ -1101,6 +1149,8 @@ pub fn run() {
             update_user_token_status,
             get_token_auto_groups,
             get_user_available_groups,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            get_user_group_options,
             get_user_usage_logs,
             get_user_usage_stat,
             get_pricing_data,
@@ -1124,6 +1174,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building ai-helper")
         .run(|_app_handle, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::ExitRequested { code, api, .. } = &_event {
+                if macos_updater::defer_exit(*code) {
+                    api.prevent_exit();
+                }
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 if let Some(window) = _app_handle.get_webview_window("main") {

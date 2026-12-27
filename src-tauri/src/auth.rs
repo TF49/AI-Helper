@@ -2546,6 +2546,35 @@ fn register_listed_keys(items: &[TokenItem]) {
     }
 }
 
+// 旧版一键配置只保存绑定 ID，列表缓存又会清空明文。只在本机核对，不回源、不返回密钥。
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn cached_card_token_matches(
+    mgr: &mut AuthManager,
+    user_id: i64,
+    token_id: i64,
+    fingerprint: &str,
+) -> bool {
+    if token_id <= 0 || local_session_user(mgr).ok().flatten() != Some(user_id) {
+        return false;
+    }
+    let Some(key) = mgr.account_cache.token_key(user_id, token_id) else {
+        return false;
+    };
+    // 与 tokenKeyFingerprint.ts 中的 keyFingerprint 保持一致。
+    let key = key.trim();
+    let body = key.strip_prefix("sk-").unwrap_or(key);
+    let hash = Sha256::new()
+        .chain_update(b"ai-helper:token-key:v1:")
+        .chain_update(body)
+        .finalize();
+    !body.is_empty() && hex::encode(hash) == fingerprint
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub async fn match_cached_card_token(user_id: i64, token_id: i64, fingerprint: &str) -> bool {
+    cached_card_token_matches(&mut *AUTH_MGR.lock().await, user_id, token_id, fingerprint)
+}
+
 /// 获取某个 Token 的真实明文 API Key (调用 POST /api/token/:id/key)
 ///
 /// 同一令牌的明文不会变化：读到后加密保存在本地，登录期间不再重复请求（该接口会进入审计）。
@@ -3678,9 +3707,9 @@ fn parse_wallet_info(data: &serde_json::Value) -> Result<UserWalletInfo, String>
         .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| "服务端未返回有效原始已用额度，无法确认用量".to_string())?;
 
-    // Bob API 规范：500,000 点数 = $1.00，充值比例 1￥ = 4$
+    // 基础充值比例为 ¥1 = $1 额度。服务端返回的点数已计入适用的分组优惠。
     let quota_per_unit: i64 = 500_000;
-    let rmb_to_usd_rate: f64 = 4.0;
+    let rmb_to_usd_rate: f64 = 1.0;
 
     let quota_usd = quota as f64 / quota_per_unit as f64;
     let quota_cny = quota_usd / rmb_to_usd_rate;
@@ -3990,11 +4019,20 @@ pub async fn get_token_auto_groups() -> Result<Vec<String>, String> {
     Ok(vec![])
 }
 
+#[derive(Serialize)]
+pub struct AvailableGroup {
+    name: String,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    ratio: Option<f64>,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    svip_ratio: Option<f64>,
+}
+
 // /self/groups is the authorization source. Prices and old tokens may list
 // other groups. A failed lookup must not be treated as an empty permission set.
-fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<String>, String> {
+fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<AvailableGroup>, String> {
     const INVALID: &str = "账号分组列表格式异常，请稍后重试";
-    let mut names = Vec::new();
+    let mut groups: Vec<AvailableGroup> = Vec::new();
     let mut add = |name: &str, meta: &serde_json::Value| {
         let name = name.trim();
         let disabled = meta == false
@@ -4017,8 +4055,21 @@ fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<String>, S
                     .and_then(|v| v.as_i64())
                     .is_some_and(|t| t > 0 && t <= now)
             });
-        if !disabled && !name.is_empty() && !names.iter().any(|n| n == name) {
-            names.push(name.to_owned());
+        if !disabled && !name.is_empty() && !groups.iter().any(|group| group.name == name) {
+            // /self/groups can return translated text for automatic routing.
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            let rate = |key: &str| {
+                meta.get(key)?
+                    .as_f64()
+                    .filter(|v| v.is_finite() && *v > 0.0)
+            };
+            groups.push(AvailableGroup {
+                name: name.to_owned(),
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                ratio: rate("ratio"),
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                svip_ratio: rate("svip_ratio"),
+            });
         }
     };
     match data {
@@ -4039,11 +4090,19 @@ fn available_groups(data: &serde_json::Value, now: i64) -> Result<Vec<String>, S
         }
         _ => return Err(INVALID.into()),
     }
-    names.sort_by_key(|name| name != "auto");
-    Ok(names)
+    groups.sort_by_key(|group| group.name != "auto");
+    Ok(groups)
 }
 
 pub async fn get_user_available_groups() -> Result<Vec<String>, String> {
+    Ok(get_user_group_options()
+        .await?
+        .into_iter()
+        .map(|group| group.name)
+        .collect())
+}
+
+pub async fn get_user_group_options() -> Result<Vec<AvailableGroup>, String> {
     let (token, client, user_id, epoch) = token_request_context().await?;
     let url = format!("{BASE_URL}/api/user/self/groups");
     let resp = send_bob_request(
@@ -4359,7 +4418,10 @@ mod tests {
     #[test]
     fn groups_keep_authorized_names_only_and_distinguish_missing_data() {
         use serde_json::json;
-        let groups = super::available_groups;
+        let groups = |data: &serde_json::Value, now| {
+            super::available_groups(data, now)
+                .map(|groups| groups.into_iter().map(|g| g.name).collect::<Vec<_>>())
+        };
         assert_eq!(
             groups(&json!(["team", "auto", "Team", "team", " "]), 100).unwrap(),
             ["auto", "team", "Team"]
@@ -4379,6 +4441,47 @@ mod tests {
         assert!(groups(&json!([]), 100).unwrap().is_empty());
         assert!(groups(&json!(null), 100).is_err());
         assert!(groups(&json!([{}]), 100).is_err());
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn group_options_only_expose_rates_for_authorized_groups() {
+        use serde_json::json;
+        let groups = available_groups(
+            &json!({
+                "auto": {"ratio": "自动", "svip_ratio": "自动"},
+                "team": {"ratio": 0.375, "svip_ratio": 0.3, "extra": "omit"},
+                "blocked": {"available": false, "ratio": 1, "svip_ratio": 0.1},
+                "old": {"expires_at": 100, "ratio": 1, "svip_ratio": 0.5}
+            }),
+            100,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(groups).unwrap(),
+            json!([
+                {"name": "auto", "ratio": null, "svip_ratio": null},
+                {"name": "team", "ratio": 0.375, "svip_ratio": 0.3}
+            ])
+        );
+        let groups = available_groups(
+            &json!([
+                {"group": " team ", "ratio": 1, "svip_ratio": 0.8},
+                {"name": "team", "svip_ratio": 0.1},
+                {"name": "bad", "ratio": -1, "svip_ratio": "0.5"},
+                "legacy"
+            ]),
+            100,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(groups).unwrap(),
+            json!([
+                {"name": "team", "ratio": 1.0, "svip_ratio": 0.8},
+                {"name": "bad", "ratio": null, "svip_ratio": null},
+                {"name": "legacy", "ratio": null, "svip_ratio": null}
+            ])
+        );
     }
 
     use super::*;
@@ -4851,11 +4954,11 @@ mod tests {
         assert_eq!(wallet.quota, 163638029);
         assert_eq!(wallet.used_quota, 380572158);
         assert!((wallet.quota_usd - (163638029.0 / 500000.0)).abs() < 1e-6);
-        assert!((wallet.quota_cny - (wallet.quota_usd / 4.0)).abs() < 1e-6);
+        assert_eq!(wallet.quota_cny, wallet.quota_usd);
         assert!((wallet.used_quota_usd - (380572158.0 / 500000.0)).abs() < 1e-6);
-        assert!((wallet.used_quota_cny - (wallet.used_quota_usd / 4.0)).abs() < 1e-6);
+        assert_eq!(wallet.used_quota_cny, wallet.used_quota_usd);
         assert_eq!(wallet.quota_per_unit, 500000);
-        assert_eq!(wallet.rmb_to_usd_rate, 4.0);
+        assert_eq!(wallet.rmb_to_usd_rate, 1.0);
         assert_eq!(wallet.request_count, 22649);
 
         let zero = parse_wallet_info(&serde_json::json!({"quota": 0, "used_quota": 0})).unwrap();
@@ -5322,6 +5425,22 @@ mod tests {
             assert!(!store.path.exists());
             assert!(store.restore().unwrap().is_none());
         }
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn card_token_matches_only_the_signed_in_accounts_cached_key() {
+        let _scope = TestScope::new().enter();
+        let mut manager = AuthManager::new();
+        manager.complete_login(&login_data(42), None).unwrap();
+        manager
+            .account_cache
+            .store_token_key(42, 7, "sk-card-fixture");
+        let digest = "1b068278605c1e0234db4ee570c3930cd4f817d2ea5e7b87aa977b5ddc5ad21f";
+        assert!(!cached_card_token_matches(&mut manager, 43, 7, digest));
+        assert!(!cached_card_token_matches(&mut manager, 42, 1, digest));
+        assert!(!cached_card_token_matches(&mut manager, 42, 7, "changed"));
+        assert!(cached_card_token_matches(&mut manager, 42, 7, digest));
     }
 
     #[test]

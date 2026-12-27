@@ -28,6 +28,7 @@ interface WorkspaceViewProps {
   onSelectTool: (tool: AgentTool) => void;
   onSelectGroup: (tool: AgentTool) => void;
   configRevision: number;
+  onOpenAccount: () => void;
   onOpenEnvironmentCheck?: () => void;
   /** 打开「加入社群」弹窗 */
   onOpenCommunity?: () => void;
@@ -82,6 +83,7 @@ export function WorkspaceView({
   onSelectTool,
   onSelectGroup,
   configRevision,
+  onOpenAccount,
   onOpenEnvironmentCheck,
   onOpenCommunity,
 }: WorkspaceViewProps) {
@@ -209,6 +211,7 @@ export function WorkspaceView({
             >
               <AgentMatrixLobby
                 onSelectTool={handleOpenToolDetail}
+                onOpenAccount={onOpenAccount}
                 onOpenEnvironmentCheck={
                   onOpenEnvironmentCheck || (() => {})
                 }
