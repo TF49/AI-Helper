@@ -38,14 +38,14 @@
         "description": "Declare a custom model_provider in ~/.codex/config.toml so ChatGPT Desktop uses another API endpoint, or let AI Helper write it for you.",
         "inLanguage": "en",
         "datePublished": "2026-11-20",
-        "dateModified": "2026-12-23",
+        "dateModified": "2026-12-27",
         "translationOfWork": { "@type": "TechArticle", "url": "https://helper.bob-api.com/guides/codex-cli-custom-api.html", "inLanguage": "zh-CN" },
         "author": { "@type": "Person", "@id": "https://helper.bob-api.com/about.html#maintainer", "name": "TF49", "url": "https://helper.bob-api.com/about.html", "sameAs": ["https://github.com/TF49"] },
         "publisher": { "@type": "Organization", "@id": "https://helper.bob-api.com/#organization", "name": "Bob AI Helper" },
         "tool": [{ "@type": "HowToTool", "name": "Bob AI Helper" }, { "@type": "HowToTool", "name": "ChatGPT Desktop" }],
         "step": [
           { "@type": "HowToStep", "name": "Open the ChatGPT panel", "text": "Launch AI Helper and open the ChatGPT panel." },
-          { "@type": "HowToStep", "name": "Choose a node, enter the key and model", "text": "Choose the BobAPI official node (https://bob-api.com/, recommended) or the TaijiAI backup node (https://taijiai.online/), enter your API key (or sign in to a Bob API account for one-click setup), then pick a GPT model such as gpt-5.6-sol. ChatGPT cannot be configured with Claude models. The first time you use a hand-entered key with a node, click Confirm for this node (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node." },
+          { "@type": "HowToStep", "name": "Choose a node, enter the key and model", "text": "Choose the BobAPI official node (https://bob-api.com/, recommended) or the TaijiAI backup node (https://taijiai.online/), enter your API key (or sign in to a Bob API account for one-click setup), then pick a GPT model such as gpt-6.3-astra. ChatGPT cannot be configured with Claude models. The first time you use a hand-entered key with a node, click Confirm for this node (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node." },
           { "@type": "HowToStep", "name": "Test and save", "text": "Click Confirm and save ChatGPT config. Once the streaming connection test passes, AI Helper writes model, model_provider = \"custom\" and a [model_providers.custom] table to ~/.codex/config.toml. On Windows the key goes in the user environment variable CUSTOM_OPENAI_API_KEY; on macOS a login agent restores the same variable from Keychain." },
           { "@type": "HowToStep", "name": "Reopen ChatGPT Desktop", "text": "Quit ChatGPT Desktop completely and open it again (or launch it from AI Helper) so the new settings and key are picked up." }
         ]
@@ -108,7 +108,7 @@
     <p class="breadcrumb"><a href="/en/">Bob AI Helper</a> / <a href="/en/guides/">Guides</a> / Custom API for ChatGPT Desktop</p>
     <article id="article">
       <h1>ChatGPT Desktop — Use a custom endpoint</h1>
-      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.96</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-23">2026-12-23</time> · By <a href="/about.html">TF49</a></p>
+      <p class="doc-meta">For AI Helper <span class="current-version-tag">v1.0.97</span> · Windows &amp; macOS · Last updated <time class="last-updated" datetime="2026-12-27">2026-12-27</time> · By <a href="/about.html">TF49</a></p>
 
       <div class="tldr">
         <p>Select a provider and GPT model in config.toml. The key comes from the environment.</p>
@@ -118,7 +118,7 @@
       <h2 id="part-1">Option 1: edit config.toml by hand</h2>
       <p>Open (or create) <code>~/.codex/config.toml</code> — on Windows that is <code>C:\Users\&lt;your-username&gt;\.codex\config.toml</code>.</p>
       <h3>Windows</h3>
-      <pre><code>model = "gpt-5.6-sol"
+      <pre><code>model = "gpt-6.3-astra"
 model_provider = "custom"
 
 [model_providers.custom]
@@ -128,7 +128,7 @@ env_key = "CUSTOM_OPENAI_API_KEY"
 wire_api = "responses"</code></pre>
       <p>Then add a user variable named <code>CUSTOM_OPENAI_API_KEY</code> with your API key under <em>System Properties → Environment Variables</em>. Quit ChatGPT Desktop completely (including the tray process) and open it again.</p>
       <h3>macOS</h3>
-      <pre><code>model = "gpt-5.6-sol"
+      <pre><code>model = "gpt-6.3-astra"
 model_provider = "custom"
 
 [model_providers.custom]
@@ -137,12 +137,12 @@ base_url = "https://bob-api.com/v1"
 env_key = "CUSTOM_OPENAI_API_KEY"
 wire_api = "responses"</code></pre>
       <p>AI Helper stores the key in macOS Keychain and restores CUSTOM_OPENAI_API_KEY in the GUI session at login. Keep AI Helper in Applications, allow its background login item, then quit ChatGPT with ⌘Q and reopen it from the Dock. A shell profile alone does not set the environment for Dock launches. If ChatGPT reopened automatically before the login task finished, quit it and reopen it after login. Other applications in your session may also inherit this variable.</p>
-      <div class="note">ChatGPT Desktop only works with GPT models (for example <code>gpt-5.6-sol</code>) and cannot be configured with Claude models; AI Helper refuses to write a Claude model to the ChatGPT config. Use Claude models in Claude Code or Cursor.</div>
+      <div class="note">ChatGPT Desktop only works with GPT models (for example <code>gpt-6.3-astra</code>) and cannot be configured with Claude models; AI Helper refuses to write a Claude model to the ChatGPT config. Use Claude models in Claude Code or Cursor.</div>
 
       <h2 id="part-2">Option 2: configure it in one step with AI Helper</h2>
       <ol>
         <li>Launch AI Helper and open the <strong>ChatGPT</strong> panel.</li>
-        <li>Choose a node: the <strong>BobAPI official node</strong> (BobAPI 官方节点, <code>https://bob-api.com/</code>, recommended) or the <strong>TaijiAI accelerated node</strong> (TaijiAI 加速节点, <code>https://taijiai.online/</code>, a backup line). Enter your API key (or sign in to a Bob API account for one-click setup) and choose a GPT model (for example <code>gpt-5.6-sol</code>). The first time you use a hand-entered key with a node, click <em>Confirm for this node</em> (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node.</li>
+        <li>Choose a node: the <strong>BobAPI official node</strong> (BobAPI 官方节点, <code>https://bob-api.com/</code>, recommended) or the <strong>TaijiAI accelerated node</strong> (TaijiAI 加速节点, <code>https://taijiai.online/</code>, a backup line). Enter your API key (or sign in to a Bob API account for one-click setup) and choose a GPT model (for example <code>gpt-6.3-astra</code>). The first time you use a hand-entered key with a node, click <em>Confirm for this node</em> (确认用于此节点). Keys picked from your Bob API account, and one-click setup, only work with the BobAPI official node.</li>
         <li>Click <em>Confirm and save ChatGPT config</em> (确认并保存 ChatGPT 配置); AI Helper writes once the streaming connection test passes. On Windows it stores the key in the current user's <code>CUSTOM_OPENAI_API_KEY</code> environment variable and tells the system to refresh its environment. On macOS it saves the key to Keychain and sets the GUI session variable.</li>
         <li>Quit ChatGPT Desktop completely, then reopen it from the Dock, the Start menu or AI Helper.</li>
       </ol>
@@ -161,7 +161,7 @@ wire_api = "responses"</code></pre>
           </tbody>
         </table>
       </div>
-      <div class="note">AI Helper removes previous routing headers, query parameters and model catalog overrides when switching to BobAPI. Backups can contain old credentials. Keep them private. With one-click setup (which requires signing in to a Bob API account), ChatGPT uses the key from the <code>Codex-不降质</code> group — the key group in a Bob API account reserved for ChatGPT Desktop (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>gpt-5.6-sol</code>.</div>
+      <div class="note">AI Helper removes previous routing headers, query parameters and model catalog overrides when switching to BobAPI. Backups can contain old credentials. Keep them private. With one-click setup (which requires signing in to a Bob API account), ChatGPT uses the key from the <code>Codex-不降质</code> group — the key group in a Bob API account reserved for ChatGPT Desktop (see <a href="/about.html#groups">key groups</a>, in Chinese). The recommended model is <code>gpt-6.3-astra</code>.</div>
 
       <h2 id="part-3">Verify that BobAPI received the request</h2>
       <p>Restart ChatGPT, open a new local Codex task, check the selected model and ask it to reply with just <code>gateway-ok</code>. Follow <a href="https://learn.chatgpt.com/docs/enterprise/connect-to-a-gateway#verify-the-connection">OpenAI’s verification steps</a> and match the time, model and key group in the BobAPI request log. A reply alone cannot identify the route.</p>
