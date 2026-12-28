@@ -467,7 +467,9 @@ function initNavigation() {
   const bwShell = nav.querySelector(".bw-shell");
   function syncPillOffsets() {
     if (!bwShell || !desktopNav || window.innerWidth <= 960) return;
-    const actualTopW = Math.min(window.innerWidth - 40, 1240);
+    const rawMax = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--container-max"));
+    const containerMax = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 1240;
+    const actualTopW = Math.min(window.innerWidth - 40, containerMax);
     const navW = desktopNav.offsetWidth;
     if (!navW) return;
     const topX = Math.max(-navW / 2, actualTopW / 2 - navW - 8);
@@ -1519,27 +1521,74 @@ function initDualMarquee() {
   if (!rows.length) return;
 
   band.classList.add("is-gsap");
-  const tweens = rows.map(function (row, idx) {
-    const track = row.querySelector(".marquee-track");
-    if (!track) return null;
-    const isRight = row.getAttribute("data-marquee-dir") === "right";
-    return gsap.fromTo(
-      track,
-      { xPercent: isRight ? -50 : 0 },
-      {
-        xPercent: isRight ? 0 : -50,
-        duration: idx === 0 ? 32 : 38,
-        ease: "none",
-        repeat: -1
+
+  const tweens = [];
+
+  function syncMarqueeTracks() {
+    rows.forEach(function (row, idx) {
+      const track = row.querySelector(".marquee-track");
+      const baseGroup = track ? track.querySelector(".marquee-group:not([aria-hidden='true'])") : null;
+      if (!track || !baseGroup) return;
+      const baseWidth = baseGroup.getBoundingClientRect().width;
+      if (baseWidth < 10) return;
+      // Ensure each half of the track covers at least the full viewport width so 4K/ultrawide screens never show gaps.
+      const halfCopies = Math.max(1, Math.ceil((window.innerWidth + 160) / baseWidth));
+      const targetTotal = halfCopies * 2;
+      while (track.children.length < targetTotal) {
+        const clone = baseGroup.cloneNode(true);
+        clone.setAttribute("aria-hidden", "true");
+        track.appendChild(clone);
       }
-    );
-  }).filter(Boolean);
+      while (track.children.length > targetTotal && track.children.length > 2) {
+        track.removeChild(track.lastElementChild);
+      }
+      // Keep physical scroll velocity constant across all screen widths (~40 px/s and ~35 px/s).
+      const speedPxPerSec = idx === 0 ? 40 : 35;
+      const duration = Math.max(12, (baseWidth * halfCopies) / speedPxPerSec);
+      const existing = tweens[idx];
+      if (existing) {
+        const p = existing.progress();
+        existing.duration(duration).progress(p);
+      } else {
+        const isRight = row.getAttribute("data-marquee-dir") === "right";
+        tweens[idx] = gsap.fromTo(
+          track,
+          { xPercent: isRight ? -50 : 0 },
+          {
+            xPercent: isRight ? 0 : -50,
+            duration: duration,
+            ease: "none",
+            repeat: -1
+          }
+        );
+      }
+    });
+  }
+
+  syncMarqueeTracks();
+  let marqueeResizeTimer = 0;
+  window.addEventListener("resize", function () {
+    window.clearTimeout(marqueeResizeTimer);
+    marqueeResizeTimer = window.setTimeout(syncMarqueeTracks, 150);
+  });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncMarqueeTracks).catch(function () {});
+  }
+
+  function tweenSpeed(target, duration, ease, overwrite) {
+    tweens.forEach(function (tw) {
+      if (!tw) return;
+      const vars = { timeScale: target, duration: duration, overwrite: overwrite };
+      if (ease) vars.ease = ease;
+      gsap.to(tw, vars);
+    });
+  }
 
   band.addEventListener("pointerenter", function () {
-    tweens.forEach(function (tw) { gsap.to(tw, { timeScale: 0.15, duration: 0.35, overwrite: true }); });
+    tweenSpeed(0.15, 0.35, null, true);
   });
   band.addEventListener("pointerleave", function () {
-    tweens.forEach(function (tw) { gsap.to(tw, { timeScale: 1, duration: 0.45, overwrite: true }); });
+    tweenSpeed(1, 0.45, null, true);
   });
 
   if (window.ScrollTrigger) {
@@ -1550,14 +1599,10 @@ function initDualMarquee() {
       onUpdate: function (self) {
         const velocity = Math.min(Math.abs(self.getVelocity()), 2600);
         const boost = 1 + (velocity / 900);
-        tweens.forEach(function (tw) {
-          gsap.to(tw, { timeScale: boost, duration: 0.18, overwrite: "auto" });
-        });
+        tweenSpeed(boost, 0.18, null, "auto");
         window.clearTimeout(settleTimer);
         settleTimer = window.setTimeout(function () {
-          tweens.forEach(function (tw) {
-            gsap.to(tw, { timeScale: 1, duration: 0.65, ease: "power2.out", overwrite: "auto" });
-          });
+          tweenSpeed(1, 0.65, "power2.out", "auto");
         }, 120);
       }
     });
@@ -1684,11 +1729,14 @@ function initScrollNarrative() {
     narrativeScrollTrigger = window.ScrollTrigger.create({
       id: "narrative",
       trigger: section,
-      start: "top top+=58",
-      end: "+=150%",
+      start: "top top",
+      end: function () {
+        return "+=" + Math.round(Math.min(Math.max(window.innerHeight * 1.15, 960), 1500));
+      },
       pin: true,
       anticipatePin: 1,
       scrub: 0.35,
+      invalidateOnRefresh: true,
       onUpdate: function (self) {
         updateProgressBars(self.progress);
         const idx = Math.min(steps.length - 1, Math.floor(self.progress * steps.length));
@@ -3296,7 +3344,11 @@ function initHorizontalScroll() {
   if (window.gsap && window.ScrollTrigger) {
     window.gsap.registerPlugin(window.ScrollTrigger);
     window.gsap.matchMedia().add("(min-width: 960px) and (prefers-reduced-motion: no-preference)", function () {
-      const getDistance = function () { return Math.max(0, track.scrollWidth - viewport.clientWidth); };
+      const getDistance = function () {
+        const cs = window.getComputedStyle(viewport);
+        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        return Math.max(0, track.scrollWidth - Math.max(0, viewport.clientWidth - padX));
+      };
       if (getDistance() <= 10) return;
 
       section.classList.add("is-pinned");
@@ -3307,8 +3359,8 @@ function initHorizontalScroll() {
         scrollTrigger: {
           id: "showcase",
           trigger: section,
-          start: "top top+=58",
-          end: function () { return "+=" + Math.round(getDistance() * 0.92); },
+          start: "top top",
+          end: function () { return "+=" + Math.round(Math.min(Math.max(getDistance() * 0.92, 900), 1800)); },
           pin: true,
           scrub: 0.45,
           anticipatePin: 1,
