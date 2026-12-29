@@ -4,7 +4,7 @@
 >
 > Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的桌面工具，用于在 Windows 和 macOS 上一键配置 Cursor、Claude Code、ChatGPT Desktop、WorkBuddy、Accio Work 与 DeepSeek Harness 的 API 地址、API Key 和模型。
 
-- Current version: v1.0.97 (last updated: 2026-12-28)
+- Current version: v1.0.98 (last updated: 2026-12-29)
 - Platforms: Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon (aarch64) and Intel (x64)
 - License: MIT. The client is free; model usage is billed by Bob API.
 - Source code: https://github.com/TF49/AI-Helper
@@ -39,8 +39,8 @@
 
 - [Official download page](https://helper.bob-api.com/#downloads)
 - [GitHub Releases (latest)](https://github.com/TF49/AI-Helper/releases/latest)
-- [Windows x64 installer](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Setup.exe)
-- [Windows x64 portable ZIP](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Standalone.zip)
+- [Windows x64 installer](https://github.com/TF49/AI-Helper/releases/download/v1.0.98/AI-Helper-v1.0.98-Windows-x64-Setup.exe)
+- [Windows x64 portable ZIP](https://github.com/TF49/AI-Helper/releases/download/v1.0.98/AI-Helper-v1.0.98-Windows-x64-Standalone.zip)
 - [macOS Apple Silicon DMG (signed and notarized, maintained separately)](https://github.com/d100000/AI-Helper/releases/download/v1.0.97-macos.1/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg)
 - [macOS releases (separate repository, Intel build not yet published)](https://github.com/d100000/AI-Helper/releases)
 
@@ -194,7 +194,7 @@ Claude Code 和 Cursor 用 claude-sonnet-5-5，ChatGPT 用 gpt-6.3-astra，WorkB
 
 Source: https://helper.bob-api.com/en/guides/claude-code-custom-api.html
 
-For AI Helper v1.0.97 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.98 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
 
 Set the endpoint, key and model in the env block of settings.json, then restart Claude Code.
 
@@ -273,7 +273,7 @@ Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [Gi
 
 Source: https://helper.bob-api.com/en/guides/codex-cli-custom-api.html
 
-For AI Helper v1.0.97 · Windows & macOS · Last updated 2026-12-27 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.98 · Windows & macOS · Last updated 2026-12-27 · By [TF49](https://helper.bob-api.com/about.html)
 
 Select a provider and GPT model in config.toml. The key comes from the environment.
 
@@ -381,7 +381,7 @@ Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [Gi
 
 Source: https://helper.bob-api.com/en/guides/cursor-custom-model.html
 
-For AI Helper v1.0.97 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.98 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
 
 The local bridge translates Cursor Agent requests on port 8969.
 
@@ -465,7 +465,7 @@ Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [Gi
 
 Source: https://helper.bob-api.com/en/guides/deepseek-harness-custom-api.html
 
-For AI Helper v1.0.97 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.98 · Windows & macOS · Last updated 2026-12-23 · By [TF49](https://helper.bob-api.com/about.html)
 
 Launch the desktop app once, then import models with one key. Existing routes and your official account stay in place.
 
@@ -553,7 +553,7 @@ Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [Gi
 
 Source: https://helper.bob-api.com/en/guides/macos-app-damaged.html
 
-For AI Helper v1.0.97 · macOS 11 and later · Apple Silicon & Intel · Last updated 2026-12-27 · By [TF49](https://helper.bob-api.com/about.html)
+For AI Helper v1.0.98 · macOS 11 and later · Apple Silicon & Intel · Last updated 2026-12-27 · By [TF49](https://helper.bob-api.com/about.html)
 
 Verify the source, checksum and build for your Mac. Keep the app quarantined if you cannot verify it.
 
@@ -622,7 +622,7 @@ Source code and issues: [GitHub (MIT)](https://github.com/TF49/AI-Helper) · [Gi
 
 Source: https://helper.bob-api.com/guides/accio-work-custom-api.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 AI Helper 在本机 8787 端口运行 Bridge，转发 Accio Work 的模型请求。
 
@@ -746,7 +746,7 @@ Bridge 通过所选节点的 `/v1/models` 接口读取当前 Key 可用的模型
 
 Source: https://helper.bob-api.com/guides/ai-coding-config-paths.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 从总览定位客户端，再按需查看环境变量和本地 Bridge 端口。
 
@@ -915,7 +915,7 @@ Cursor 和 Accio Work 需要。Cursor 的 Bridge 默认监听 `127.0.0.1:8969`�
 
 Source: https://helper.bob-api.com/guides/claude-code-401-timeout.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 401 先查密钥，403 查权限，404 查地址和模型。超时则检查网络和代理。
 
@@ -1038,7 +1038,7 @@ AI Helper 的测试用 `x-api-key` 请求头发送 Key，而 Claude Code 使用 
 
 Source: https://helper.bob-api.com/guides/claude-code-custom-api.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 在 settings.json 的 env 中设置地址、密钥和模型，保存后重启 Claude Code。
 
@@ -1117,7 +1117,7 @@ macOS 上的图形应用不会继承终端的环境变量，所以 AI Helper 会
 
 Source: https://helper.bob-api.com/guides/codex-cli-custom-api.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-27 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-27 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 在 config.toml 中选择服务商和 GPT 模型，密钥由环境变量提供。
 
@@ -1224,7 +1224,7 @@ macOS 将密钥存入登录钥匙串，并通过用户登录任务恢复图形�
 
 Source: https://helper.bob-api.com/guides/codex-config-not-working.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-27 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-27 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 客户端只在启动时读取配置。确认文件位置、服务商和密钥后，完全退出并重启。
 
@@ -1367,7 +1367,7 @@ AI Helper 会保留无关设置，在修改前备份已有文件。切换到 Bob
 
 Source: https://helper.bob-api.com/guides/cursor-custom-model-not-working.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 先检查 Bridge 和客户端补丁，再确认模型名与密钥。
 
@@ -1517,7 +1517,7 @@ Cursor 更新会用新版本文件替换被修补的文件，Cursor 面板的状
 
 Source: https://helper.bob-api.com/guides/cursor-custom-model.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 Cursor 的 Agent 请求需要本地 Bridge 转换协议，默认端口为 8969。
 
@@ -1599,7 +1599,7 @@ Bridge 只允许 Cursor Agent 在已授权的工作区内写入或删除文件�
 
 Source: https://helper.bob-api.com/guides/deepseek-harness-custom-api.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 先启动一次桌面版，再用一个密钥导入可用模型。已有路由和官方账号会保留。
 
@@ -1754,7 +1754,7 @@ Apple Silicon 芯片（M1 至 M5 系列）推荐从官网下载 `d100000/AI-Help
 
 Source: https://helper.bob-api.com/guides/workbuddy-custom-api.html
 
-适用于 AI Helper v1.0.97 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
+适用于 AI Helper v1.0.98 · Windows 与 macOS · 最后更新 2026-12-23 · 作者 [TF49](https://helper.bob-api.com/about.html)
 
 模型保存在 ~/.workbuddy/models.json。每条记录对应一个模型，推荐模型排在最前。
 
