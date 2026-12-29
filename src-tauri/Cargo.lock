@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "ai-helper"
-version = "1.0.97"
+version = "1.0.98"
 dependencies = [
  "anyhow",
  "axum",

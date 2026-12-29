@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowRight, Check, CircleAlert, Crown, Loader2, RefreshCw, Search,
+  ArrowRight, Check, CircleAlert, Crown, Loader2, RefreshCw, RotateCcw, Search,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
-import { detectAllAppPaths, getPricingData, getUserGroupOptions } from "../lib/api";
+import {
+  checkAppProcessStatus, detectAllAppPaths, getCursorConfig, getPricingData,
+  getUserGroupOptions, restartTargetApp,
+} from "../lib/api";
 import { applyGroup, detectedTargets, PRODUCT_NAMES, type ProductResult } from "../lib/groupSetup";
 import { getValidGroupRatio, groupPickerRates, useGroupPricing } from "../lib/groupPricing";
 import { getGroupClientRestriction } from "../lib/groupRestrictions";
 import { isSvipGroup } from "../lib/membership";
 import { isValidGroup, QUICK_GROUP, type QuickTarget } from "../lib/quickConfig";
 import { useAuth } from "../lib/useAuth";
-import { cn } from "../lib/utils";
+import { cn, isChatgptKeyRestoreWarning } from "../lib/utils";
 
 interface InitializationModalProps {
   open: boolean;
@@ -21,6 +25,30 @@ interface InitializationModalProps {
 }
 
 type View = "loading" | "choose" | "running" | "result" | "error";
+type RestartTarget = "claude" | "chatgpt" | "codex" | "workbuddy" | "acciowork" | "cursor" | "dsh";
+type RestartStatus = "idle" | "restarting" | "done" | "warn" | "error";
+
+const RESTART_LABELS: Record<RestartTarget, string> = {
+  claude: "Claude Code",
+  chatgpt: "ChatGPT",
+  codex: "Codex CLI",
+  workbuddy: "WorkBuddy",
+  acciowork: "Accio Work",
+  cursor: "Cursor",
+  dsh: "DeepSeek Harness",
+};
+
+function expandRestartTargets(targets: QuickTarget[]): RestartTarget[] {
+  const expanded: RestartTarget[] = [];
+  for (const target of targets) {
+    if (target === "chatgpt") {
+      expanded.push("chatgpt", "codex");
+    } else {
+      expanded.push(target);
+    }
+  }
+  return Array.from(new Set(expanded));
+}
 
 const comparisonColumns = "grid grid-cols-[minmax(0,1fr)_52px_88px_15px] sm:grid-cols-[minmax(0,1fr)_70px_132px_15px] items-center gap-2 px-3";
 
@@ -45,10 +73,16 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
   const [chosen, setChosen] = useState("");
   const [progress, setProgress] = useState<{target: QuickTarget; text: string} | null>(null);
   const [results, setResults] = useState<ProductResult[]>([]);
+  const [checkingRunning, setCheckingRunning] = useState(false);
+  const [runningTargets, setRunningTargets] = useState<RestartTarget[]>([]);
+  const [restartStates, setRestartStates] = useState<Partial<Record<RestartTarget, RestartStatus>>>({});
+  const [restartError, setRestartError] = useState("");
+  const [isRestarting, setIsRestarting] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const retry = useRef<{ identity: string; products: QuickTarget[] } | null>(null);
   const generation = useRef(0);
   const busy = useRef(false);
+  const restartingRef = useRef(false);
   const targetKey = targets?.join(",");
   const session = useRef("");
   const identity = JSON.stringify([open, user, authSessionGeneration, targetKey]);
@@ -58,6 +92,7 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
     const revision = ++generation.current;
     const current = () => revision === generation.current && session.current === identity;
     busy.current = false;
+    restartingRef.current = false;
     setQuery("");
     setChosen("");
     setOptions([]);
@@ -65,13 +100,18 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
     setPricing(null);
     setProducts([]);
     setResults([]);
+    setCheckingRunning(false);
+    setRunningTargets([]);
+    setRestartStates({});
+    setRestartError("");
+    setIsRestarting(false);
     setProgress(null);
     setView("loading");
     setError("");
     if (retry.current?.identity !== identity) retry.current = null;
     if (!open || !user) return;
     const requested = retry.current?.products ?? targets;
-    const invalidate = () => { ++generation.current; busy.current = false; };
+    const invalidate = () => { ++generation.current; busy.current = false; restartingRef.current = false; };
     window.addEventListener("ai_helper_auth_changed", invalidate);
     void (async () => {
       try {
@@ -117,13 +157,54 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
     };
   }, [identity, refresh, setPricing]);
 
+  useEffect(() => {
+    if (view !== "result" || !open || !user) {
+      setCheckingRunning(false);
+      setRunningTargets([]);
+      setRestartStates({});
+      setRestartError("");
+      setIsRestarting(false);
+      restartingRef.current = false;
+      return;
+    }
+    const succeeded = results.filter(item => item.ok).map(item => item.target);
+    const candidates = expandRestartTargets(succeeded);
+    if (!candidates.length) {
+      setCheckingRunning(false);
+      setRunningTargets([]);
+      return;
+    }
+    let cancelled = false;
+    const revision = generation.current;
+    const active = () => !cancelled && revision === generation.current && session.current === identity;
+    setCheckingRunning(true);
+    setRunningTargets([]);
+    setRestartStates({});
+    setRestartError("");
+    void (async () => {
+      const checks = await Promise.all(
+        candidates.map(async target => {
+          try {
+            return (await checkAppProcessStatus(target)) ? target : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (!active()) return;
+      setRunningTargets(checks.filter((item): item is RestartTarget => item !== null));
+      setCheckingRunning(false);
+    })();
+    return () => { cancelled = true; };
+  }, [view, results, open, user, identity]);
+
   const close = () => {
-    if (busy.current) return;
+    if (busy.current || restartingRef.current) return;
     ++generation.current;
     onClose();
   };
   const reload = () => {
-    if (busy.current) return;
+    if (busy.current || restartingRef.current) return;
     ++generation.current;
     setView("loading");
     if (view === "result") {
@@ -131,6 +212,67 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
       retry.current = { identity, products: results.filter(r => !r.ok).map(r => r.target) };
     }
     setRefresh(n => n + 1);
+  };
+  const handleRestart = async (targetsToRestart: RestartTarget[]) => {
+    if (!targetsToRestart.length || busy.current || restartingRef.current || session.current !== identity) return;
+    restartingRef.current = true;
+    setIsRestarting(true);
+    setRestartError("");
+    const revision = generation.current;
+    const active = () => revision === generation.current && session.current === identity;
+    let succeededCount = 0;
+    let warningCount = 0;
+    const failedNames: string[] = [];
+    let lastError = "";
+    try {
+      for (const target of targetsToRestart) {
+        if (!active()) return;
+        setRestartStates(prev => ({ ...prev, [target]: "restarting" }));
+        try {
+          let customPath: string | undefined;
+          if (target === "cursor") {
+            try {
+              const cfg = await getCursorConfig();
+              customPath = cfg?.cursor_path || undefined;
+            } catch {
+              // 忽略读取异常，交由后端自动解析路径
+            }
+          }
+          if (!active()) return;
+          const result = await restartTargetApp(target, customPath);
+          if (!active()) return;
+          if (isChatgptKeyRestoreWarning(result)) {
+            warningCount += 1;
+            setRestartStates(prev => ({ ...prev, [target]: "warn" }));
+            toast.warning(result);
+          } else {
+            succeededCount += 1;
+            setRestartStates(prev => ({ ...prev, [target]: "done" }));
+          }
+        } catch (err) {
+          if (!active()) return;
+          const msg = err instanceof Error ? err.message : String(err);
+          failedNames.push(RESTART_LABELS[target]);
+          lastError = msg;
+          setRestartStates(prev => ({ ...prev, [target]: "error" }));
+        }
+      }
+      if (!active()) return;
+      if (failedNames.length > 0) {
+        const message = `${failedNames.join("、")} 重启失败：${lastError}`;
+        setRestartError(message);
+        toast.error(`${failedNames.join("、")} 重启失败`, { description: lastError });
+      } else if (succeededCount > 0 && warningCount === 0) {
+        toast.success(
+          targetsToRestart.length === 1
+            ? `已重启 ${RESTART_LABELS[targetsToRestart[0]]}`
+            : `已重启 ${succeededCount} 款客户端`,
+        );
+      }
+    } finally {
+      restartingRef.current = false;
+      if (active()) setIsRestarting(false);
+    }
   };
   const choose = async (group: string) => {
     if (view !== "choose" || !user || session.current !== identity || busy.current || !products.length || !options.includes(group)) return;
@@ -178,12 +320,19 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
   const filtered = rows.filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase()));
   const defaultBadge = <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-500/20 dark:text-blue-300">默认</span>;
   const login = !user || (view === "error" && error.includes("重新登录"));
+  const pendingRestartTargets = runningTargets.filter(target => {
+    const state = restartStates[target];
+    return state !== "done" && state !== "warn";
+  });
+  const hasRunningTargets = done && success > 0 && runningTargets.length > 0;
+  const allRestarted = hasRunningTargets && pendingRestartTargets.length === 0;
+  const locked = running || isRestarting;
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) close(); }}>
-      <DialogContent hideCloseButton={running}
-        onEscapeKeyDown={e => { if (busy.current) e.preventDefault(); }}
-        onInteractOutside={e => { if (busy.current) e.preventDefault(); }}
+      <DialogContent hideCloseButton={locked}
+        onEscapeKeyDown={e => { if (busy.current || restartingRef.current) e.preventDefault(); }}
+        onInteractOutside={e => { if (busy.current || restartingRef.current) e.preventDefault(); }}
         className={cn("flex max-h-[calc(100dvh-48px)] flex-col gap-0 overflow-hidden rounded-[22px] border-slate-200/80 bg-white p-0 dark:bg-neutral-950",
           compare ? "w-[min(504px,calc(100vw-32px))]" : "w-[min(460px,calc(100vw-32px))]")}>
         <div className="shrink-0 px-6 pb-4 pt-5">
@@ -305,14 +454,117 @@ export function InitializationModal({ open, targets, onClose, onFinish }: Initia
                 );
               })}
             </div>
-            {done && <div className="flex shrink-0 items-center justify-end gap-4 px-6 pb-5 pt-3">
+            {done && success > 0 && (checkingRunning || hasRunningTargets) && (
+              <div className="shrink-0 border-t border-slate-100 bg-slate-50/70 px-6 py-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+                {checkingRunning ? (
+                  <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-neutral-400">
+                    <Loader2 size={13} className="animate-spin" />正在检测运行中的客户端…
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-neutral-200">
+                        <RotateCcw size={13} className={allRestarted ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"} />
+                        {allRestarted
+                          ? "已重启所有检测到的客户端"
+                          : `检测到 ${runningTargets.length} 款客户端正在运行，重启后应用新配置`}
+                      </p>
+                    </div>
+                    {runningTargets.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {runningTargets.map(target => {
+                          const state = restartStates[target] ?? "idle";
+                          const doneItem = state === "done";
+                          const warnItem = state === "warn";
+                          const errItem = state === "error";
+                          const busyItem = state === "restarting";
+                          return (
+                            <button
+                              key={target}
+                              type="button"
+                              disabled={isRestarting || doneItem || warnItem}
+                              onClick={() => void handleRestart([target])}
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed",
+                                doneItem
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+                                  : warnItem
+                                    ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                                    : errItem
+                                      ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+                                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-neutral-200 dark:hover:bg-white/10",
+                              )}
+                            >
+                              {busyItem ? <Loader2 size={12} className="animate-spin" />
+                                : doneItem ? <Check size={12} />
+                                : warnItem || errItem ? <CircleAlert size={12} />
+                                : <RotateCcw size={12} />}
+                              <span>
+                                {doneItem
+                                  ? `${RESTART_LABELS[target]} 已重启`
+                                  : warnItem
+                                    ? `${RESTART_LABELS[target]} 需检查`
+                                    : errItem
+                                      ? `重试 ${RESTART_LABELS[target]}`
+                                      : `重启 ${RESTART_LABELS[target]}`}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {restartError && (
+                      <p role="alert" className="break-words text-xs leading-5 text-rose-600 dark:text-rose-400">
+                        {restartError}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            {done && <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 px-6 pb-5 pt-3">
               {success < products.length && (
-                <button type="button" onClick={close} className="text-sm text-slate-600 dark:text-neutral-300">关闭</button>
+                <button type="button" disabled={isRestarting} onClick={close}
+                  className="text-sm text-slate-600 disabled:opacity-50 dark:text-neutral-300">
+                  关闭
+                </button>
               )}
-              <button type="button" onClick={success < products.length ? reload : close}
-                className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white dark:bg-white dark:text-black">
-                {success === products.length ? "完成" : success ? "为失败的软件重新选择" : "重新选择分组"}
-              </button>
+              {pendingRestartTargets.length > 0 && success === products.length && (
+                <button type="button" disabled={isRestarting} onClick={close}
+                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-white/10">
+                  完成
+                </button>
+              )}
+              {success < products.length ? (
+                <button type="button" disabled={isRestarting} onClick={reload}
+                  className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-black">
+                  {success ? "为失败的软件重新选择" : "重新选择分组"}
+                </button>
+              ) : pendingRestartTargets.length === 0 ? (
+                <button type="button" disabled={isRestarting} onClick={close}
+                  className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-black">
+                  完成
+                </button>
+              ) : null}
+              {pendingRestartTargets.length > 0 && (
+                <button type="button" disabled={isRestarting}
+                  onClick={() => void handleRestart(pendingRestartTargets)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-medium transition-colors disabled:opacity-60",
+                    success === products.length
+                      ? "bg-slate-900 text-white hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200"
+                      : "bg-blue-600 text-white hover:bg-blue-700",
+                  )}>
+                  {isRestarting ? <Loader2 size={15} className="animate-spin" /> : <RotateCcw size={15} />}
+                  <span>
+                    {isRestarting
+                      ? "正在重启…"
+                      : pendingRestartTargets.length === 1
+                        ? `重启 ${RESTART_LABELS[pendingRestartTargets[0]]}`
+                        : `一键重启全部 (${pendingRestartTargets.length})`}
+                  </span>
+                </button>
+              )}
             </div>}
           </>
         )}

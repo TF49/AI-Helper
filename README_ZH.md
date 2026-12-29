@@ -31,7 +31,7 @@
 
 **Bob AI Helper（应用内显示为 AI Helper）是一款 MIT 开源的免费桌面工具。** 登录 Bob API 后，为已安装的客户端选一个分组，AI Helper 会读取可用模型、写入设置并复核本地配置。Cursor 和 Accio Work 使用内置的本地 Bridge。DeepSeek Harness 按协议自动分配 Claude、GPT 和国产模型。
 
-- **当前版本**：<!--ver-->v1.0.97<!--/ver-->（<!--date-->2026-12-27<!--/date-->）
+- **当前版本**：<!--ver-->v1.0.98<!--/ver-->（<!--date-->2026-12-29<!--/date-->）
 - **支持平台**：Windows 10 / 11 x64（需要 Microsoft Edge WebView2 Runtime）；macOS 11+，Apple Silicon 与 Intel 分别构建
 - **许可与费用**：MIT 开源，客户端免费；模型调用按 Bob API 的用量计费
 - **技术栈**：Tauri 2、Rust、React、TypeScript
@@ -83,12 +83,12 @@
 
 ## 下载与安装
 
-当前稳定版本：**<!--ver-->v1.0.97<!--/ver-->**
+当前稳定版本：**<!--ver-->v1.0.98<!--/ver-->**
 
 | 平台                       | 安装包                  | 官网直链                                                                                                 | GitHub                                                                                                                  |
 | -------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 🪟 Windows 10 / 11 x64     | 安装版 `Setup.exe`      | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-Windows-x64-Setup.exe)                    | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Setup.exe)             |
-| 🪟 Windows 10 / 11 x64     | 便携版 `Standalone.zip` | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-Windows-x64-Standalone.zip)               | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Standalone.zip)        |
+| 🪟 Windows 10 / 11 x64     | 安装版 `Setup.exe`      | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.98-Windows-x64-Setup.exe)                    | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.98/AI-Helper-v1.0.98-Windows-x64-Setup.exe)             |
+| 🪟 Windows 10 / 11 x64     | 便携版 `Standalone.zip` | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.98-Windows-x64-Standalone.zip)               | [下载](https://github.com/TF49/AI-Helper/releases/download/v1.0.98/AI-Helper-v1.0.98-Windows-x64-Standalone.zip)        |
 | 🍎 macOS 11+ Apple Silicon | `aarch64.dmg`（已签名公证 · `v1.0.97-macos.1`） | [下载](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg) | [下载](https://github.com/d100000/AI-Helper/releases/download/v1.0.97-macos.1/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg) |
 | 🍎 macOS 11+ Intel         | 暂未提供独立公证包                            | —                                                                                         | [发布页](https://github.com/d100000/AI-Helper/releases)                                                                |
 

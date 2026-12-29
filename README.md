@@ -29,7 +29,7 @@ English | [简体中文](./README_ZH.md)
 
 **Bob AI Helper** (shown in the app as "AI Helper") is a free, MIT-licensed desktop app for Windows and macOS. Sign in to Bob API and choose a group for your installed clients. AI Helper selects compatible models, saves each client’s settings and verifies them locally. Cursor and Accio Work use a built-in local bridge. DeepSeek Harness routes the models available to your key by protocol.
 
-- **Current version:** <!--ver-->v1.0.97<!--/ver--> (<!--date-->2026-12-27<!--/date-->)
+- **Current version:** <!--ver-->v1.0.98<!--/ver--> (<!--date-->2026-12-29<!--/date-->)
 - **Platforms:** Windows 10/11 x64 (requires Microsoft Edge WebView2 Runtime); macOS 11+ on Apple Silicon and Intel
 - **License:** MIT. The app is free; model usage is billed by Bob API.
 - **Built with:** Tauri 2, Rust, React, TypeScript
@@ -69,12 +69,12 @@ English | [简体中文](./README_ZH.md)
 
 ## Download
 
-Current release: **<!--ver-->v1.0.97<!--/ver-->**
+Current release: **<!--ver-->v1.0.98<!--/ver-->**
 
 | Platform | Package | Official mirror | GitHub |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Setup.exe) |
-| Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.97/AI-Helper-v1.0.97-Windows-x64-Standalone.zip) |
+| Windows 10/11 x64 | Installer `Setup.exe` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.98-Windows-x64-Setup.exe) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.98/AI-Helper-v1.0.98-Windows-x64-Setup.exe) |
+| Windows 10/11 x64 | Portable `Standalone.zip` | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.98-Windows-x64-Standalone.zip) | [Download](https://github.com/TF49/AI-Helper/releases/download/v1.0.98/AI-Helper-v1.0.98-Windows-x64-Standalone.zip) |
 | macOS 11+ Apple Silicon | `aarch64.dmg` (signed & notarized, `v1.0.97-macos.1`) | [Download](https://helper.bob-api.com/downloads/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg) | [Download](https://github.com/d100000/AI-Helper/releases/download/v1.0.97-macos.1/AI-Helper-v1.0.97-macos.1-macOS-aarch64.dmg) |
 | macOS 11+ Intel | Maintained separately (not yet published) | — | [Releases](https://github.com/d100000/AI-Helper/releases) |
 

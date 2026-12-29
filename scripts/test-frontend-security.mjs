@@ -98,6 +98,7 @@ function environment() {
     getUserGroupOptions: async () => (await env.api.getUserAvailableGroups()).map(name => ({ name })),
     updateUserTokenGroup: (id, group) => ({ ...fakeToken, id, group }), getAuthState: () => auth(null),
     getUserWallet: () => ({ balance: "fake-wallet" }), logoutAccount: () => undefined, openUrl: () => undefined,
+    checkAppProcessStatus: () => false, restartTargetApp: () => "ok",
     checkBobApiNetwork: () => ({ reachable: true }),
     getDshConfig: () => null, fetchDshModels: () => [],
     getUserUsageLogs: () => ({ items: [], total: 0, page: 1, page_size: 20 }),
@@ -2765,6 +2766,74 @@ test("retry after a partial batch success only reconfigures failed clients", asy
   await selectGroup(h);
   assert.deepEqual(notifications, [2,1]);
   assert.deepEqual(writes, ["claude","chatgpt","chatgpt"]);
+  h.unmount();
+});
+
+test("group setup result detects running clients and supports one-click restart all", async () => {
+  const env = environment(), restarted = [];
+  let cursorSaved = null;
+  env.api.ensureUserToken = async () => autoToken;
+  env.impl.fetchDshModels = () => ["claude-sonnet-5-5", "gpt-new"];
+  env.api.setCodexConfig = async () => {};
+  env.api.getCodexConfig = async () => ({ config_exists: true, api_key: autoToken.key,
+    base_url: "https://api.bob-api.com/", model: "gpt-new",
+    requires_key_migration: false, requires_login_repair: false });
+  env.api.getCursorConfig = async () => cursorSaved ?? { bridge_port: 8969, cursor_path: "/apps/Cursor.app" };
+  env.api.setCursorConfig = async (cfg) => { cursorSaved = { ...cfg, config_exists: true }; };
+  env.api.startCursorBridge = async () => {
+    cursorSaved = { ...cursorSaved, bridge_running: true, actual_port: 8969 };
+    return 8969;
+  };
+  env.api.getCursorBridgeStatus = async () => ({ is_running: true, port: 8969 });
+  env.api.patchCursorClient = async () => {};
+  env.api.getCursorPatchStatus = async () => ({ is_installed: true, is_patched: true,
+    core_files_readable: true, current_bridge_target: "http://127.0.0.1:8969" });
+  env.api.checkAppProcessStatus = async (appType) => appType === "chatgpt" || appType === "cursor";
+  env.api.restartTargetApp = async (...args) => { restarted.push(args); return "ok"; };
+  const h = await groupPicker(env, ["chatgpt", "cursor"]);
+  await selectGroup(h);
+  assert.match(textOf(h.tree), /检测到 2 款客户端正在运行/);
+  assert.ok(findButton(h.tree, "重启 ChatGPT"), textOf(h.tree));
+  assert.ok(findButton(h.tree, "重启 Cursor"), textOf(h.tree));
+  assert.equal(findButton(h.tree, "重启 Codex CLI"), undefined);
+  const restartAll = findButton(h.tree, "一键重启全部 (2)");
+  assert.ok(restartAll, textOf(h.tree));
+  restartAll.props.onClick();
+  await settle(h);
+  assert.deepEqual(restarted, [["chatgpt", undefined], ["cursor", "/apps/Cursor.app"]]);
+  assert.match(textOf(h.tree), /已重启所有检测到的客户端/);
+  assert.equal(findButton(h.tree, "一键重启全部 (2)"), undefined);
+  assert.ok(findButton(h.tree, "完成"), textOf(h.tree));
+  h.unmount();
+});
+
+test("group setup result handles restart failure and macOS keychain warning safely", async () => {
+  const env = environment(), calls = [];
+  env.api.ensureUserToken = async () => autoToken;
+  env.impl.fetchDshModels = () => ["claude-sonnet-5-5"];
+  env.api.setClaudeConfig = async () => {};
+  env.api.getClaudeConfig = async () => ({ config_exists: true, api_key: autoToken.key,
+    base_url: "https://api.bob-api.com/", model: "claude-sonnet-5-5" });
+  env.api.checkAppProcessStatus = async (appType) => appType === "claude";
+  let shouldFail = true;
+  env.api.restartTargetApp = async (appType) => {
+    calls.push(appType);
+    if (shouldFail) throw new Error("process busy");
+    return "ok";
+  };
+  const h = await groupPicker(env, ["claude"]);
+  await selectGroup(h);
+  const btn = findButton(h.tree, "重启 Claude Code");
+  assert.ok(btn, textOf(h.tree));
+  btn.props.onClick();
+  await settle(h);
+  assert.match(textOf(h.tree), /Claude Code 重启失败/);
+  assert.ok(findButton(h.tree, "重启 Claude Code"), textOf(h.tree));
+  shouldFail = false;
+  findButton(h.tree, "重启 Claude Code").props.onClick();
+  await settle(h);
+  assert.deepEqual(calls, ["claude", "claude"]);
+  assert.match(textOf(h.tree), /已重启所有检测到的客户端/);
   h.unmount();
 });
 
