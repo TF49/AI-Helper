@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>腾盘 · 接口配置说明</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #fafaf8;
+      --ink: #212827;
+      --muted: #505d5a;
+      --line: #d4dcd8;
+      --accent: #155a50;
+      --tint: #eaf1ed;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.75;
+      background: var(--paper);
+      color: var(--ink);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #161b19;
+        --ink: #ebf0eb;
+        --muted: #b4c1bb;
+        --line: #36463f;
+        --accent: #96d6bd;
+        --tint: #23342c;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100%, 47rem); margin: 0 auto; padding: clamp(2rem, 7vw, 4.5rem) clamp(1.25rem, 5vw, 2.75rem); }
+    header { padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+    h1, h2, h3, p, ol, ul { margin: 0; }
+    h1 { font-size: clamp(1.8rem, 5.5vw, 2.6rem); line-height: 1.25; letter-spacing: -.035em; }
+    h2 { font-size: 1.3rem; line-height: 1.45; margin: 1.75rem 0 .7rem; }
+    h3 { font-size: 1.08rem; line-height: 1.55; }
+    p { margin-top: .45rem; }
+    header p { color: var(--muted); margin-top: .75rem; }
+    ol, ul { padding-left: 1.55rem; }
+    ol > li { margin: 1.35rem 0; padding-left: .25rem; }
+    ol > li::marker { color: var(--accent); font-weight: 700; }
+    ul > li { margin-top: .45rem; }
+    dl { margin: .8rem 0 0; padding: .85rem 1rem; background: var(--tint); border-radius: .5rem; }
+    dt { font-weight: 600; }
+    dt + dd { margin: .1rem 0 0; }
+    dd + dt { margin-top: .65rem; }
+    code { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: .94em; overflow-wrap: anywhere; }
+    section + section { border-top: 1px solid var(--line); margin-top: 1.8rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>腾盘接口配置说明</h1>
+      <p>准备好模型服务提供的接口地址和已有的 API 密钥，回到 Mac 上的腾盘完成以下步骤。</p>
+    </header>
+    <section>
+      <h2>连接已有模型服务</h2>
+      <ol>
+        <li>
+          <h3>打开设置，选择接口格式</h3>
+          <p>在腾盘的「AI 助手」中点「填入已有密钥」，或直接进入「设置」。确认「启用 AI」已打开，在「服务商」中选择接口格式。下例中的域名请换成你的服务地址。</p>
+          <dl>
+            <dt>Claude 接口</dt>
+            <dd>适用于 Anthropic Messages 格式。地址示例为 <code>https://api.example.com</code>。</dd>
+            <dt>OpenAI 兼容接口</dt>
+            <dd>适用于 OpenAI Chat Completions 格式。地址示例为 <code>https://api.example.com/v1</code>。</dd>
+          </dl>
+        </li>
+        <li>
+          <h3>确认地址，保存密钥</h3>
+          <p>将服务提供的基础地址（Base URL）填入「接口地址」，保留服务指定的路径前缀。腾盘会补全具体调用路径，地址末尾无需添加 <code>/messages</code> 或 <code>/chat/completions</code>。修改地址后点击「使用这个地址」。</p>
+          <p>在腾盘的「API 密钥」栏粘贴密钥，核对页面提示的接收地址，再点「保存」。腾盘会把密钥存入这台 Mac 的系统钥匙串，并向该地址获取模型列表。</p>
+        </li>
+        <li>
+          <h3>选好模型，测试接口</h3>
+          <p>为「归类模型」和「对话与规划模型」分别选择可用模型。使用 AI 助手时，对话与规划模型需要支持工具调用。点击「测试接口」查看每一步的结果。更换服务商、地址或模型后，请重新测试。</p>
+        </li>
+      </ol>
+    </section>
+    <section>
+      <h2>如果连接失败</h2>
+      <ul>
+        <li><strong>找不到主机或连接超时。</strong>核对域名、端口和网络连接。远程接口使用 <code>https://</code> 地址。</li>
+        <li><strong>密钥没有通过（401 或 403）。</strong>核对「服务商」格式和接口地址，重新粘贴这个接口对应的密钥，再点「保存」。</li>
+        <li><strong>模型列表返回 404。</strong>检查基础地址和路径前缀，并确认服务提供模型列表接口。修改后在「模型列表」一行点「刷新」。</li>
+        <li><strong>工具调用测试未通过。</strong>在「对话与规划模型」中选择支持工具调用的模型，然后再次点击「测试接口」。</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
